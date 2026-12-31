@@ -440,7 +440,7 @@ fn crumbs(f: &Files, loc: &gio::File) {
         let dest = c.clone();
         drop.connect_drop(move |t, v, _, _| {
             let Ok(list) = v.get::<gdk::FileList>() else { return false };
-            ops::dropped(list.files(), &dest, t.current_event_state().contains(gdk::ModifierType::CONTROL_MASK));
+            ops::dropped(list.files(), &dest, t.current_event_state().contains(gdk::ModifierType::CONTROL_MASK) || kit::drag::keeps(t.current_drop()));
             true
         });
         b.add_controller(drop);
