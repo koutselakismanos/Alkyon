@@ -43,7 +43,7 @@ pub(crate) fn save_many(values: &[(&str, toml::Value)]) -> bool {
     }
     // Compositor settings (and the accent, which colors niri's window border) go straight into
     // digit's part of the compositor config.
-    if values.iter().any(|(key, _)| key.starts_with("hypr_") || key.starts_with("niri_") || matches!(*key, "spaces_always" | "window_rules" | kit::glass::KEY | "ui_accent" | "border_color" | "reduce_motion" | "reduced_effects" | "compositor_motion" | "terminal" | "theme_qt" | "nvidia_env" | "cursor_theme" | "cursor_size" | "hdr_fullscreen" | "hold_hints")) {
+    if values.iter().any(|(key, _)| key.starts_with("hypr_") || key.starts_with("niri_") || matches!(*key, "spaces_always" | "window_rules" | kit::glass::KEY | "ui_accent" | "border_color" | "reduce_motion" | "reduced_effects" | "compositor_motion" | "terminal" | "theme_qt" | "nvidia_env" | "cursor_theme" | "cursor_size" | "shake_pointer" | "hdr_fullscreen" | "hold_hints")) {
         apply_compositor();
     }
     if values.iter().any(|(key, _)| matches!(*key, "button_maximize" | "button_close")) {
@@ -1058,6 +1058,9 @@ fn cursor(card: &gtk::Box, t: &toml::Table) {
     });
     end.append(&pick);
     card.append(&row);
+    if kit::wm::which() == kit::wm::Wm::Hyprland {
+        toggle(card, "arrow_selector_tool", "Shake to find the pointer", "It grows while you shake the mouse", "shake_pointer", prefs::get_bool(t, "shake_pointer", true));
+    }
 }
 
 fn app_look(body: &gtk::Box, t: &toml::Table) {
@@ -2721,7 +2724,8 @@ fn screenshots(body: &gtk::Box, t: &toml::Table) {
     choice(&snap, "image", "File format", "", "snap_format", &[("png", "PNG (lossless)"), ("jpg", "JPEG (smaller)")], &prefs::get_str(&t, "snap_format", "png"));
     toggle(&snap, "zoom_in", "Magnifier", "", "snap_loupe", prefs::get_bool(&t, "snap_loupe", false));
     toggle(&snap, "arrow_selector_tool", "Include the pointer", "", "snap_cursor", prefs::get_bool(&t, "snap_cursor", false));
-    toggle(&snap, "notifications", "Notify when done", "", "snap_notify", prefs::get_bool(&t, "snap_notify", true));
+    toggle(&snap, "photo_library", "Preview in the corner", "Drag it into an app, or click it to mark up", "snap_float", prefs::get_bool(&t, "snap_float", true));
+    toggle(&snap, "notifications", "Notify when done", "Without the preview", "snap_notify", prefs::get_bool(&t, "snap_notify", true));
 }
 
 /// Adds an install notice before a page's sections, leaving its controls visible.

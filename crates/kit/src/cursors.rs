@@ -134,6 +134,27 @@ pub(crate) fn hypr(prefs: &toml::Table) -> String {
     out
 }
 
+/// Shaking the mouse makes the pointer large for a moment. Only Hyprland: niri tells nobody
+/// where the pointer is.
+pub(crate) fn shake(prefs: &toml::Table) -> String {
+    if !crate::prefs::flag(prefs, "shake_pointer", true) {
+        return String::new();
+    }
+    let (theme, size) = current(prefs);
+    // What isn't chosen here is whatever the session already uses, so shrinking puts it back.
+    let theme = if theme.is_empty() {
+        "os.getenv(\"HYPRCURSOR_THEME\") or os.getenv(\"XCURSOR_THEME\") or \"default\"".to_string()
+    } else {
+        crate::hyprconf::lua_str(&theme)
+    };
+    let size = if prefs.contains_key("cursor_size") {
+        size.to_string()
+    } else {
+        "tonumber(os.getenv(\"HYPRCURSOR_SIZE\") or os.getenv(\"XCURSOR_SIZE\")) or 24".to_string()
+    };
+    include_str!("../../../data/hypr/digit-shake.lua").replace("@theme@", &theme).replace("@size@", &size)
+}
+
 pub(crate) fn niri(prefs: &toml::Table) -> Vec<String> {
     let (theme, size) = current(prefs);
     let mut out = vec![format!("    xcursor-size {size}")];
@@ -173,6 +194,42 @@ pub(crate) fn apply_live() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shake_keeps_the_chosen_pointer_and_can_be_off() {
+        let chosen = shake(&"cursor_theme = 'My cursor'\ncursor_size = 32".parse().unwrap());
+        assert!(chosen.contains("My cursor") && chosen.contains("local size = 32"));
+        assert!(shake(&toml::Table::new()).contains("XCURSOR_SIZE"));
+        assert!(shake(&"shake_pointer = false".parse().unwrap()).is_empty());
+    }
+
+    /// Runs the generated Lua against a made-up pointer, where Lua is installed.
+    #[test]
+    fn shake_grows_the_pointer_and_puts_it_back() {
+        let script = format!(
+            "local said, pos, full, step = {{}}, {{ x = 500, y = 500 }}, false, nil\n\
+             hl = {{ exec_cmd = function(c) said[#said + 1] = c end, get_cursor_pos = function() return pos end,\n\
+             get_active_window = function() return {{ fullscreen = full and 2 or 0 }} end,\n\
+             timer = function(f) step = f end }}\n{}\n\
+             local function run(n, move) for i = 1, n do if move then move(i) end step() end end\n\
+             run(60, function(i) pos = {{ x = 100 + i * 20, y = 500 }} end)\n\
+             assert(#said == 0, 'a straight move grew it')\n\
+             local function shake(i) pos = {{ x = (i // 3) % 2 == 0 and 400 or 640, y = 500 }} end\n\
+             run(30, shake)\n\
+             assert(#said == 1 and said[1]:find(\"setcursor 'My' 128\", 1, true), said[1] or 'no growth')\n\
+             run(60)\n\
+             assert(#said == 2 and said[2]:find(\"setcursor 'My' 32\", 1, true), 'not put back')\n\
+             full = true\nrun(30, shake)\nassert(#said == 2, 'grew over a full-screen window')\n",
+            shake(&"cursor_theme = 'My'\ncursor_size = 32".parse().unwrap())
+        );
+        let path = std::env::temp_dir().join(format!("digit-shake-{}.lua", std::process::id()));
+        std::fs::write(&path, script).unwrap();
+        let ran = std::process::Command::new("lua").arg(&path).output();
+        let _ = std::fs::remove_file(&path);
+        if let Ok(out) = ran {
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        }
+    }
+
     #[test]
     fn cursor_environment_requires_an_explicit_choice() {
         assert!(hypr(&toml::Table::new()).is_empty());
