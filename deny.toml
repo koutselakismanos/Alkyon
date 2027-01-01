@@ -7,6 +7,8 @@ allow = [
     "MIT",
     "Unicode-3.0",
 ]
+# Only its own files are under it, and they are used unchanged.
+exceptions = [{ allow = ["MPL-2.0"], crate = "spellbook" }]
 
 [bans]
 multiple-versions = "warn"

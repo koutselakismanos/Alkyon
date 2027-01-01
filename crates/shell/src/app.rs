@@ -433,6 +433,7 @@ impl App {
             launcher.refresh_palette();
         }
         crate::helper::restyle();
+        crate::typing::restyle(self);
         crate::gamebar::appearance_changed();
         crate::paint::refresh_palette(if kit::motion::reduced() { now } else { now + PALETTE_FADE_US });
         let notches: Vec<_> = self.notches.borrow().iter().cloned().collect();
@@ -761,6 +762,7 @@ impl App {
         if before.apps_hidden != next.apps_hidden || before.apps_shown != next.apps_shown {
             crate::appgrid::refresh_search();
         }
+        crate::typing::apply(self);
         kit::appearance::apply_gtk();
         kit::motion::refresh();
         let motion = kit::motion::reduced();
@@ -911,6 +913,7 @@ impl App {
         // A window that came or went leaves the workspaces themselves as they were.
         crate::overview::changed();
         if moved {
+            crate::typing::front(self);
             if let Some(id) = now_focused.filter(|i| !i.is_empty()) {
                 let stamp = glib::real_time() / 1_000_000;
                 let list = self.apps.list();
