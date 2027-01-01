@@ -10,6 +10,9 @@ esac
 export ALKYON_SESSION="$wm"
 config="${XDG_CONFIG_HOME:-$HOME/.config}/alkyon/$wm/$main"
 bin=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
+if [ -x "$bin/alkyon-migrate" ]; then
+    "$bin/alkyon-migrate" || echo "Digit's settings could not all be brought over; they are still in ~/.config/digit." >&2
+fi
 prepare="$bin/alkyon-settings"
 [ -x "$prepare" ] || prepare=alkyon-settings
 # An older installer may have written the entry before its includes.

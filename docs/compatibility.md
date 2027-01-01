@@ -9,9 +9,9 @@ need testing on your hardware.
 
 | Target | Installation | Compositor selection |
 | --- | --- | --- |
-| [Arch Linux and Arch-based systems](install.md#arch-linux-aur) | AUR `alkyon-git` | Install Hyprland or niri explicitly. |
-| [Fedora 44+](install.md#fedora-copr) | COPR `alkyon-git` | For niri, request `alkyon-git niri` together. Check the Hyprland COPR if choosing Hyprland. |
-| [openSUSE Tumbleweed](install.md#opensuse-tumbleweed-copr) | COPR `alkyon-git` | Hyprland and niri come from the distribution. |
+| [Arch Linux and Arch-based systems](install.md#from-source) | From source | Install Hyprland or niri explicitly. |
+| [Fedora 44+](install.md#from-source) | From source | `install.sh` covers Hyprland. Check the Hyprland COPR. |
+| [openSUSE Tumbleweed](install.md#from-source) | From source | Hyprland and niri come from the distribution. |
 
 RPM packages recommend a compositor and matching portal. If you disable weak
 dependencies, check that both are installed. The Arch recipe targets x86-64.
@@ -87,4 +87,4 @@ program does not establish that a particular device or encoder works.
   compositor, driver and display details to that issue.
 
 For other problems, start with [troubleshooting](troubleshooting.md) or
-[search existing issues](https://github.com/altugcetin/digit/issues).
+[search existing issues](https://github.com/koutselakismanos/Alkyon/issues).

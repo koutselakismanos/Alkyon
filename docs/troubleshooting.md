@@ -228,7 +228,7 @@ The previous log is `shell.log.old` in the same directory. A shell started
 from a terminal may print errors there instead. If the shell never started,
 the log may be absent or from an earlier session. Check timestamps.
 
-[Choose an issue form](https://github.com/altugcetin/digit/issues/new/choose).
+[Choose an issue form](https://github.com/koutselakismanos/Alkyon/issues/new/choose).
 Include the steps, expected result, diagnostics and last working version if
 known. Review the report before sharing. Include only relevant log lines and
 remove private paths, window titles, credentials and device identifiers.

@@ -1,7 +1,7 @@
 # <img src="docs/alkyon.svg" width="220" alt="Alkyon">
 
 Our version of [Digit](https://github.com/altugcetin/digit) by altugcetin, under its MIT [licence](LICENSE).
-The commands, settings folder and app ids are still called `alkyon`, so Alkyon's updates fit and settings carry over.
+Settings made while it was still called `digit` are copied over at the first login; the old folders stay as they were.
 
 **What is different:** four hot corners, recent files that can be dragged out of the dock, a full-screen Workspaces
 view with window pictures, speaking instead of typing in any app, a key on every window while Super is held, macOS-style
@@ -38,6 +38,7 @@ bird) and say or type what you want. It chooses the projects, asks or tells them
 can only read a project; what may change something waits four seconds so you can stop it, and permissions come to you.
 Settings > Spotlight > Helper has who decides (Claude, Codex or a local model) and the rest.
 
+<<<<<<< HEAD
 **Bring in a newer Digit:** `git pull --no-rebase https://github.com/altugcetin/digit main`. Git keeps our changes and
 names the files where the two clash. Alkyon's own README follows.
 
@@ -144,6 +145,10 @@ If neither compositor is installed, the package pulls in Hyprland.
 For niri, use `sudo zypper install alkyon-git niri` in the second step.
 
 </details>
+=======
+**Bring in a newer Digit:** run `scripts/bring-digit.sh` on a branch. It renames what is new in Digit and merges it,
+and Git names the files where the two clash.
+>>>>>>> origin/main
 
 ### Building from source
 
@@ -183,8 +188,8 @@ sudo zypper install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland
 Build as your regular user, then install to `/usr/local`.
 
 ```bash
-git clone https://github.com/altugcetin/digit.git
-cd alkyon
+git clone https://github.com/koutselakismanos/Alkyon.git
+cd Alkyon
 make
 sudo make install
 ```
@@ -214,10 +219,8 @@ Log out and select **Hyprland with Alkyon** or **niri with Alkyon** on the login
 To add your own compositor rules, edit `~/.config/alkyon/hyprland/user.lua` or
 `~/.config/alkyon/niri/user.kdl`. Alkyon loads your file last and never overwrites it.
 
-[Modes](https://digit.rocks/customize/#modes) &emsp; [Hooks](https://digit.rocks/customize/#hooks) &emsp; [Command line](https://digit.rocks/customize/#cli) &emsp; [Security](docs/security.md)
-
 ## Contributing
 
-[Chat on Discord](https://discord.gg/A9VF7gcgNN) · [Issue tracker](https://issues.digit.rocks/) · [Report a bug or suggest a feature](https://github.com/altugcetin/digit/issues/new/choose) · [Contribution guide](CONTRIBUTING.md) · [Security guidelines](SECURITY.md)
+[Report a bug or suggest a feature](https://github.com/koutselakismanos/Alkyon/issues/new/choose) · [Contribution guide](CONTRIBUTING.md) · [Security](docs/security.md)
 
 Alkyon is [MIT licensed](LICENSE). Fonts and third-party components retain their own licenses.

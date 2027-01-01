@@ -343,7 +343,7 @@ fn red_pick(found: &Value, title: &str, artist: &str, length: f64) -> Option<Str
 }
 
 /// lrc.red asks programs to say which they are, and where to find them.
-const AGENT: &str = "alkyon (+https://github.com/altugcetin/digit)";
+const AGENT: &str = "alkyon (+https://github.com/koutselakismanos/Alkyon)";
 
 /// What the web answers, when it does.
 async fn fetch(url: &str) -> Option<String> {
