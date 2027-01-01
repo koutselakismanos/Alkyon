@@ -1,0 +1,67 @@
+#!/bin/sh
+# Brings the settings over from Digit, Alkyon's old name. It copies once, at the first start, and leaves
+# Digit's folders as they were.
+set -eu
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+cache=${XDG_CACHE_HOME:-$HOME/.cache}
+done_mark=$config/alkyon/.moved-from-digit
+[ ! -e "$done_mark" ] || exit 0
+
+# Text inside settings that names the old commands, files, app ids or values.
+rewrite() {
+    sed -i \
+        -e 's#dev\.digit\.#dev.alkyon.#g' \
+        -e 's#X-Digit-AppImage#X-Alkyon-AppImage#g' \
+        -e 's#Digit\.\(conf\|colors\)#Alkyon.\1#g' \
+        -e 's#^\(Name\|ColorScheme\)=Digit$#\1=Alkyon#' \
+        -e "s#\(\.config\|\.local/state\|\.local/share\|\.cache\|share/fonts\)/digit\([/\"']\|\$\)#\1/alkyon\2#g" \
+        -e 's#\bdigit\(ctl\b\|-\(files\|snap\|store\|settings\|session\|still\|appimage\)\b\)#alkyon\1#g' \
+        -e "s#\(^\|[\"';&| (]\)digit \(msg\|theme\|wallpaper\|doctor\)\b#\1alkyon \2#g" \
+        -e "s#\([\"']\)digit\([\"']\)#\1alkyon\2#g" \
+        "$1"
+}
+
+if [ -d "$config/digit" ]; then
+    for base in "$config" "$state" "$data" "$cache"; do
+        [ -d "$base/digit" ] || continue
+        # Something of Alkyon's may have started before this, from the session Digit was still running.
+        [ ! -e "$base/alkyon" ] || mv -- "$base/alkyon" "$base/alkyon.before-digit.$$"
+        cp -a --reflink=auto -- "$base/digit" "$base/alkyon"
+    done
+    # Files and folders that carry the name: the deepest first.
+    for base in "$config" "$state" "$data"; do
+        [ -d "$base/alkyon" ] || continue
+        find "$base/alkyon" -depth \( -name digit -o -name 'digit-*' -o -name 'digit.*' -o -name '*Digit.colors' \) |
+            while IFS= read -r old; do
+                name=$(printf '%s' "${old##*/}" | sed 's#digit#alkyon#g; s#Digit#Alkyon#g')
+                mv -- "$old" "${old%/*}/$name"
+            done
+    done
+    find "$config/alkyon" -type f -size -1024k -exec grep -Iq . {} \; -print |
+        while IFS= read -r file; do rewrite "$file"; done
+    for base in "$state" "$data"; do
+        [ -d "$base/alkyon" ] || continue
+        find "$base/alkyon" -type f \( -name '*.json' -o -name '*.toml' -o -name '*.conf' -o -name '*.colors' -o -name 'published-*' \) |
+            while IFS= read -r file; do rewrite "$file"; done
+    done
+
+    # What Digit left in other programs' folders.
+    for pair in "$config/qt6ct/colors/Digit.conf" "$data/color-schemes/Digit.colors"; do
+        [ -f "$pair" ] || continue
+        new=${pair%/*}/Alkyon.${pair##*.}
+        cp -- "$pair" "$new"
+        rewrite "$new"
+    done
+    [ ! -d "$data/icons/digit-appimage" ] || cp -a --reflink=auto -- "$data/icons/digit-appimage" "$data/icons/alkyon-appimage"
+    for file in "$config/qt6ct/qt6ct.conf" "$config/mimeapps.list" "$data/applications/mimeapps.list"; do
+        [ ! -f "$file" ] || rewrite "$file"
+    done
+    for file in "$data"/applications/*.desktop; do
+        if [ -f "$file" ] && grep -q '^X-Digit-AppImage' "$file"; then rewrite "$file"; fi
+    done
+fi
+
+mkdir -p "$config/alkyon"
+: > "$done_mark"

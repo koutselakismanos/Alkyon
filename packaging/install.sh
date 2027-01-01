@@ -45,6 +45,7 @@ fi
 for b in $BINS; do add 755 "target/release/$b" "$bin/$b"; done
 add 755 target/release/alkyon-device-support "$root/usr/lib/alkyon/device-support"
 add 755 data/session/alkyon-session "$bin/alkyon-session"
+add 755 data/session/alkyon-migrate "$bin/alkyon-migrate"
 add 644 data/wallpapers/Still.png "$share/backgrounds/alkyon-still.png"
 for app in $APPS; do
     add 644 "data/applications/dev.alkyon.$app.desktop" "$share/applications/dev.alkyon.$app.desktop"

@@ -5,9 +5,9 @@ or sending a patch. For security concerns, follow [SECURITY.md](SECURITY.md).
 
 ## Report a problem
 
-[Search existing issues](https://github.com/altugcetin/digit/issues) first.
+[Search existing issues](https://github.com/koutselakismanos/Alkyon/issues) first.
 If you find a match, add any new reproduction steps or affected versions there.
-Otherwise [choose a report form](https://github.com/altugcetin/digit/issues/new/choose).
+Otherwise [choose a report form](https://github.com/koutselakismanos/Alkyon/issues/new/choose).
 
 Run `alkyon doctor` or choose **Settings → About → Copy diagnostics** to collect
 system details locally. Use `alkyon doctor --json` for structured output or
