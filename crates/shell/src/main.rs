@@ -356,9 +356,7 @@ fn run(supervised: bool) {
     let frost = if cfg.dock == config::Dock::Screen && !gtk_owns_blur { blur::Blur::new(&display) } else { None };
     let app = App::new(cfg, frost);
     *app.awake.borrow_mut() = awake::Awake::new(&display);
-    if app.cfg.icon_theme.is_some() {
-        icons::theme(app.cfg.icon_theme.as_deref());
-    }
+    icons::theme(app.cfg.icon_theme.as_deref());
     if app.cfg.wallpaper {
         let initial = wallpaper::current().or_else(wallpaper::found)
             .or_else(|| app.cfg.wallpapers.values().find(|p| std::path::Path::new(p).is_file()).cloned())

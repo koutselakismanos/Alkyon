@@ -21,16 +21,17 @@ pub fn install(display: &gdk::Display) {
 
 pub fn theme(name: Option<&str>) {
     let Some(settings) = gtk::Settings::default() else { return };
-    match name.filter(|n| !n.is_empty() && !n.chars().any(char::is_control)) {
-        Some(n) => settings.set_gtk_icon_theme_name(Some(n)),
-        None => settings.set_gtk_icon_theme_name(Some("Adwaita")),
+    let name = name.filter(|n| !n.is_empty() && !n.chars().any(char::is_control)).unwrap_or_else(|| kit::appearance::default_icons());
+    // Setting the same theme again makes GTK reload every icon.
+    if settings.gtk_icon_theme_name().as_deref() != Some(name) {
+        settings.set_gtk_icon_theme_name(Some(name));
     }
 }
 
-/// Styled icons use the original application artwork (Adwaita/hicolor), never
-/// replacements from the desktop's selected icon pack.
+/// Styled icons use our own set or the original application artwork (Adwaita/hicolor),
+/// never replacements from another icon pack.
 pub fn source_theme(style: Style, active: &str) -> &str {
-    if style == Style::Native { active } else { "Adwaita" }
+    if style == Style::Native { active } else { kit::appearance::styled_icons(active) }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,7 +78,7 @@ pub fn dock_theme(display: &gdk::Display, key: &DockKey) -> gtk::IconTheme {
 
 pub fn stack_icon(key: &DockKey, own: &str, themed: &[&str]) -> gio::Icon {
     let own = [own];
-    gio::ThemedIcon::from_names(if key.theme == "Adwaita" { &own } else { themed }).upcast()
+    gio::ThemedIcon::from_names(if ["Adwaita", kit::appearance::OWN_ICONS].contains(&key.theme.as_str()) { &own } else { themed }).upcast()
 }
 
 pub fn dock_icon(theme: &gtk::IconTheme, icon: Option<&gio::Icon>, app_id: &str, key: &DockKey) -> Option<gdk::Paintable> {
@@ -99,6 +100,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn our_own_icons_keep_their_artwork_in_every_style() {
+        for style in [Style::Native, Style::Light, Style::Graphite, Style::Mono, Style::Tinted] {
+            assert_eq!(source_theme(style, "Alkyon"), "Alkyon");
+        }
+    }
+
+    #[test]
     fn only_original_uses_the_selected_icon_pack() {
         for active in ["Adwaita", "Papirus-Dark", "Tela-circle-dark"] {
             assert_eq!(source_theme(Style::Native, active), active);
@@ -117,6 +125,7 @@ mod tests {
         };
         assert_eq!(first(Style::Light, "Papirus"), "digit-trash");
         assert_eq!(first(Style::Native, "Adwaita"), "digit-trash");
+        assert_eq!(first(Style::Native, "Alkyon"), "digit-trash");
         assert_eq!(first(Style::Native, "Papirus"), "user-trash");
         assert!(["digit-recent", "digit-trash", "digit-trash-full"].iter().all(|n| BUNDLED.iter().any(|b| b.0 == *n)));
     }

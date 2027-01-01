@@ -58,4 +58,9 @@ jobs=$(awk '/^MemTotal/ {n = int($2 / 1572864); print n < 1 ? 1 : n}' /proc/memi
 CARGO_BUILD_JOBS=$((jobs < $(nproc) ? jobs : $(nproc))) make
 echo "4/4  Installing"
 sudo make install
+# Other apps use the same icons, unless another set was chosen.
+if [ "${1:-}" != --original ] && [ "$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null)" = "'Adwaita'" ] \
+    && ! grep -qs '^icon_theme' "${XDG_CONFIG_HOME:-$HOME/.config}/digit/config.toml"; then
+    gsettings set org.gnome.desktop.interface icon-theme Alkyon || true
+fi
 echo "Done. Log out and back in, and choose \"Hyprland with Alkyon\"."

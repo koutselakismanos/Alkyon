@@ -1,12 +1,28 @@
 //! Toolkit appearance shared by Digit apps and the owned desktop session.
 
-/// Automatic GTK icons use Adwaita. Qt follows explicit icon preferences.
+/// Alkyon's own icon theme (packaging/icons.sh). Packages and plain Digit don't have it.
+pub const OWN_ICONS: &str = "Alkyon";
+
+/// The icon theme used until the user picks one: our own where it is installed.
+pub fn default_icons() -> &'static str {
+    let here = |dir: &std::path::Path| dir.join("icons").join(OWN_ICONS).join("index.theme").is_file();
+    let found = here(&gtk::glib::user_data_dir()) || gtk::glib::system_data_dirs().iter().any(|d| here(d));
+    if found { OWN_ICONS } else { "Adwaita" }
+}
+
+/// Where the restyled app icons (Big Sur, Graphite…) take their artwork from while `active` is the
+/// icon theme: our own set or the apps' original icons, never another icon pack.
+pub fn styled_icons(active: &str) -> &'static str {
+    if active == OWN_ICONS { OWN_ICONS } else { "Adwaita" }
+}
+
+/// The chosen icon theme, or the default one. Qt follows explicit icon preferences.
 pub fn icon_theme(prefs: &toml::Table) -> String {
     prefs
         .get("icon_theme")
         .and_then(toml::Value::as_str)
         .filter(|s| !s.is_empty() && !s.chars().any(char::is_control))
-        .unwrap_or("Adwaita")
+        .unwrap_or_else(|| default_icons())
         .to_owned()
 }
 
@@ -156,7 +172,7 @@ mod tests {
     fn qt_icons_follow_the_preference_and_automatic_default() {
         for (prefs, expected) in [
             ("icon_theme = 'Papirus-Dark'", "Papirus-Dark"),
-            ("", "Adwaita"),
+            ("", default_icons()),
         ] {
             let icons = icon_theme(&prefs.parse().unwrap());
             let text = ini(
