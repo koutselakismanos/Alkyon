@@ -914,11 +914,37 @@ pub fn layouts() -> Option<(Vec<String>, usize)> {
             let kb = v.get("keyboards")?.as_array()?.iter().find(|k| k.get("main").and_then(Value::as_bool).unwrap_or(false))?.clone();
             let names: Vec<String> = kb.get("layout")?.as_str()?.split(',').map(|s| s.trim().to_string()).collect();
             let active = kb.get("active_keymap")?.as_str()?.to_string();
-            let idx = names.iter().position(|n| active.to_lowercase().contains(&n.to_lowercase())).unwrap_or(0);
+            // Newer versions say which; "us" isn't always in the name of what it is.
+            let told = kb.get("active_layout_index").and_then(Value::as_u64).map(|i| i as usize).filter(|i| *i < names.len());
+            let idx = told.or_else(|| names.iter().position(|n| active.to_lowercase().contains(&n.to_lowercase()))).unwrap_or(0);
             Some((names, idx))
         }
         _ => None,
     }
+}
+
+/// Switches every keyboard to the layout at `index` of [`layouts`].
+pub fn set_layout(index: usize) -> bool {
+    match which() {
+        Wm::Niri => niri(json!({ "Action": { "SwitchLayout": { "layout": { "Index": index } } } })).is_some(),
+        Wm::Hyprland => hypr(&format!("switchxkblayout all {index}")).is_some_and(|r| r.trim() == "ok"),
+        Wm::Other => false,
+    }
+}
+
+/// Takes Esc from the app in front, or gives it back. It also gives itself back once pressed, so
+/// it's never gone for longer than one press. niri has no keys that come and go.
+pub fn take_escape(on: bool) -> bool {
+    if which() != Wm::Hyprland {
+        return false;
+    }
+    let lua = if on {
+        let keep = crate::hyprconf::lua_str(&format!("{} key keep-word", crate::hyprconf::bin().join("digitctl").display()));
+        format!("if not digit_escape then digit_escape = hl.bind(\"ESCAPE\", function() digit_escape:set_enabled(false); hl.exec_cmd({keep}) end) end digit_escape:set_enabled(true)")
+    } else {
+        "if digit_escape then digit_escape:set_enabled(false) end".into()
+    };
+    hypr(&format!("eval {lua}")).is_some_and(|r| r.trim() == "ok")
 }
 
 #[cfg(test)]

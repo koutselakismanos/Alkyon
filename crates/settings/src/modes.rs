@@ -261,7 +261,7 @@ fn group(content: &gtk::Box, title: &str) {
     content.append(&l);
 }
 
-fn catalog() -> Catalog {
+pub(crate) fn catalog() -> Catalog {
     let mut apps: Vec<_> = gio::AppInfo::all().into_iter().filter(|a| a.should_show())
         .filter_map(|a| Some((a.id()?.to_string(), a.display_name().to_string(), kit::terminal::icon(&a)))).collect();
     apps.sort_by_cached_key(|e| e.1.to_lowercase());
@@ -358,7 +358,7 @@ fn editor(state: &Rc<State>, content: &gtk::Box, head: &gtk::Box, name: &Name, w
 
     group(content, "While it's on");
     tri(content, name, "do_not_disturb_on", "Do not disturb", m.dnd, |m, v| m.dnd = v);
-    app_list(content, &apps, "notifications_active", "Allow notifications from", "Even during Do not disturb", &m.allow, name, |m, v| m.allow = v);
+    app_list(content, &apps, "notifications_active", "Allow notifications from", "Even during Do not disturb", &m.allow, of(name, |m, v| m.allow = v));
     tri(content, name, "coffee", "Keep awake", m.awake, |m, v| m.awake = v);
     tri(content, name, "nightlight", "Night Light", m.night, |m, v| m.night = v);
     power(content, name, m.power.as_deref());
@@ -446,7 +446,7 @@ fn editor(state: &Rc<State>, content: &gtk::Box, head: &gtk::Box, name: &Name, w
     ui::bind_entry(&wifi, |_| Ok(()), move |text| change(&mine, |m| m.triggers.wifi = text.to_string()));
     end.append(&wifi);
     content.append(&row);
-    app_list(content, &apps, "apps", "While an app is open", "", &t.apps, name, |m, v| m.triggers.apps = v);
+    app_list(content, &apps, "apps", "While an app is open", "", &t.apps, of(name, |m, v| m.triggers.apps = v));
 }
 
 /// Default, On or Off for one of the shell's switches.
@@ -489,9 +489,14 @@ fn power(content: &gtk::Box, name: &Name, value: Option<&str>) {
     content.append(&row);
 }
 
+/// Saves a list of apps in the mode `name`.
+fn of(name: &Name, set: fn(&mut Mode, Vec<String>)) -> impl Fn(Vec<String>) -> bool + 'static {
+    let name = name.clone();
+    move |next| change(&name, |m| set(m, next.clone()))
+}
+
 /// A row that adds apps from a searchable list, with the chosen ones set in under it.
-#[allow(clippy::too_many_arguments)]
-fn app_list(content: &gtk::Box, apps: &Catalog, icon: &str, title: &str, sub: &str, initial: &[String], name: &Name, set: fn(&mut Mode, Vec<String>)) {
+pub(crate) fn app_list(content: &gtk::Box, apps: &Catalog, icon: &str, title: &str, sub: &str, initial: &[String], set: impl Fn(Vec<String>) -> bool + 'static) {
     let (row, end) = ui::row(Some(icon), title, sub);
     let mut labels = vec!["Add an app…"];
     labels.extend(apps.iter().map(|a| a.1.as_str()));
@@ -504,9 +509,9 @@ fn app_list(content: &gtk::Box, apps: &Catalog, icon: &str, title: &str, sub: &s
     content.append(&rows);
     let chosen = Rc::new(RefCell::new(initial.to_vec()));
     let save = {
-        let (chosen, name) = (chosen.clone(), name.clone());
+        let chosen = chosen.clone();
         Rc::new(move |next: Vec<String>| {
-            let ok = change(&name, |m| set(m, next.clone()));
+            let ok = set(next.clone());
             if ok { *chosen.borrow_mut() = next; }
             ok
         })

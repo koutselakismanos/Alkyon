@@ -50,6 +50,7 @@ pub mod prefs;
 pub mod wallfocus;
 pub mod recent;
 pub mod trash;
+pub mod typing;
 pub mod screentime;
 pub mod batterylog;
 pub mod screens;

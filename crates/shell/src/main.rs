@@ -22,6 +22,7 @@ mod compositor;
 mod config;
 mod confignote;
 mod control;
+mod correct;
 mod corners;
 mod datepop;
 mod batteries;
@@ -104,6 +105,7 @@ mod syschart;
 mod sysmon;
 mod theming;
 mod tray;
+mod typing;
 mod wallpaper;
 mod weather;
 mod winshot;
@@ -142,6 +144,7 @@ fn main() {
         Some("wallpaper") => wallpaper_cli(&args[1..]),
         Some("key") => key_cli(&args[1..]),
         Some("hear") => hear::run(),
+        Some("correct") => correct::run(),
         Some("auth") => auth::helper(args.get(1).is_some_and(|a| a == auth::KEYRING)),
         Some("supervise") if args.len() == 1 => {
             // Compatibility with existing session files. Replace this GTK process.
@@ -444,6 +447,7 @@ fn run(supervised: bool) {
     brightness::watch_keyboard();
     glib::spawn_future_local(brightness::restore_keyboard(false));
     screentime::start(&app);
+    typing::apply(&app);
     sysmon::start(&app);
     night::start(&app);
     sni::start(&app);
