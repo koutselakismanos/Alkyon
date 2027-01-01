@@ -98,7 +98,7 @@ impl View {
             0.55 + 0.45 * ((now as f64 / 1_000_000.0) * std::f64::consts::PI).sin().abs()
         };
         s.push_rounded_clip(&gsk::RoundedRect::from_rect(dot, 4.0));
-        s.append_color(&GREEN.alpha(pulse).rgba(), &dot);
+        s.append_color(&pal.green().alpha(pulse).rgba(), &dot);
         s.pop();
         let t = ((now - since).max(0) / 1_000_000) as u64;
         let clock = if t >= 3600 { format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60) } else { format!("{}:{:02}", t / 60, t % 60) };
@@ -106,13 +106,13 @@ impl View {
         let place = self.app.call_place.borrow().clone();
         match place {
             Some((channel, server)) => {
-                self.text(s, &format!("On a call · {who}"), 13.0, REST, GREEN, left + 96.0, top + 16.0, text_w - 14.0, start);
+                self.text(s, &format!("On a call · {who}"), 13.0, REST, pal.green(), left + 96.0, top + 16.0, text_w - 14.0, start);
                 self.text(s, &channel, 17.0, Face::Text(620), pal.ink_main, left + 82.0, top + 38.0, text_w, start);
                 let sub = if server.is_empty() { clock.clone() } else { format!("{server} · {clock}") };
                 self.text(s, &sub, 14.0, Face::Text(480), pal.ink_meta, left + 82.0, top + 60.0, text_w, start);
             }
             None => {
-                self.text(s, "On a call", 13.0, REST, GREEN, left + 96.0, top + 16.0, text_w - 14.0, start);
+                self.text(s, "On a call", 13.0, REST, pal.green(), left + 96.0, top + 16.0, text_w - 14.0, start);
                 self.text(s, &who, 17.0, Face::Text(620), pal.ink_main, left + 82.0, top + 38.0, text_w, start);
                 self.text(s, &clock, 15.0, Face::Number(560), pal.ink_meta, left + 82.0, top + 60.0, text_w, start);
             }

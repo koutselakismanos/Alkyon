@@ -103,7 +103,7 @@ fn build_page(name: &str) -> gtk::Widget {
         "compositor" => compositor::build(),
         "rules" => rules::build(),
         "screentime" => screentime::build(),
-        "appearance" => desktop::build(name, "Appearance", "How digit and its apps look. Changes apply right away."),
+        "appearance" => desktop::build(name, "Appearance", "How Alkyon and its apps look. Changes apply right away."),
         "dock" => desktop::build(name, "Dock", ""),
         "notch" => desktop::build(name, "Notch and menu bar", "The notch, the bar beside it and the panels they open."),
         "modes" => modes::build(),
@@ -224,6 +224,7 @@ fn brand() -> gtk::DrawingArea {
 }
 
 fn refresh_brand() {
+    desktop::rename_surfaces();
     kit::pictures::redraw_live();
     SHELL.with(|s| {
         if let Some(shell) = s.borrow().as_ref() {

@@ -136,10 +136,10 @@ impl View {
         for (i, c) in calls.iter().enumerate() {
             let r = self.note_rect(i);
             let mid = r.y + r.h / 2.0;
-            self.icon(s, "call", 18.0, true, GREEN, r.x + 16.0, mid);
+            self.icon(s, "call", 18.0, true, pal.green(), r.x + 16.0, mid);
             let room = r.w - 44.0 - if c.ringing { 80.0 } else { 40.0 };
             self.text(s, &c.label(), 13.0, Face::Text(560), pal.ink_main, r.x + 36.0, mid, room, start);
-            for (yes, icon, color) in [(true, "call", GREEN), (false, "call_end", RED)] {
+            for (yes, icon, color) in [(true, "call", pal.green()), (false, "call_end", RED)] {
                 if c.ringing || !yes {
                     let key = Hot::PhoneCall(i, yes);
                     let alpha = 0.22 + 0.16 * self.feel.glow(key, now);

@@ -1082,7 +1082,7 @@ impl Picker {
     fn fetch(&self, job: Job, sf: f64) {
         let bundled = job.path.ends_with("/digit-still.png") && wallpaper::bundled().as_ref() == Some(&job.path);
         let accent = if bundled {
-            kit::style::custom_accent(&self.0.borrow().app.prefs.borrow().ui_accent).map(|a| a.0)
+            kit::style::custom_accent(&self.0.borrow().app.prefs.borrow().ui_accent, false).map(|a| a.0)
         } else { None };
         let weak = Rc::downgrade(&self.0);
         glib::spawn_future_local(async move {
@@ -1098,7 +1098,7 @@ impl Picker {
                     s.pending.retain(|p| *p != tag);
                 }
                 s.busy = s.busy.saturating_sub(1);
-                if bundled && s.open && accent != kit::style::custom_accent(&s.app.prefs.borrow().ui_accent).map(|a| a.0) {
+                if bundled && s.open && accent != kit::style::custom_accent(&s.app.prefs.borrow().ui_accent, false).map(|a| a.0) {
                     drop(s);
                     Picker(state).request_thumbs();
                     return;

@@ -853,7 +853,7 @@ impl Wallpapers {
     }
 
     pub fn set_accent(self: &Rc<Self>, value: &str) {
-        let next = kit::style::custom_accent(value).map(|a| a.0);
+        let next = kit::style::custom_accent(value, false).map(|a| a.0);
         if self.accent.replace(next) == next || self.is_empty() { return; }
         self.refresh_still();
     }

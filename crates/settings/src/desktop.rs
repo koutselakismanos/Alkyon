@@ -1,7 +1,7 @@
 use crate::{prefs, ui};
 use gtk::{gio, glib, prelude::*};
 use kit::motion::Part;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -87,6 +87,8 @@ pub(crate) fn accent_swatches(card: &gtk::Box, current: &str, inherit: bool, pic
         b.add_css_class("swatch");
         b.set_halign(gtk::Align::Center);
         b.set_valign(gtk::Align::Center);
+        // White is drawn black on light surfaces.
+        let name = if name == "White" && kit::theme::light() { "Black" } else { name };
         b.set_tooltip_text(Some(name));
         b.update_property(&[gtk::accessible::Property::Label(name)]);
         if matches!(value, "" | "wallpaper") {
@@ -366,13 +368,46 @@ pub(crate) fn corners(card: &gtk::Box, icon: &str, title: &str, sub: &str, key: 
     tiles(card, icon, title, sub, items, at, move |i| save(key, toml::Value::Float(CORNERS[i].0)))
 }
 
+pub(crate) const SURFACES: [&str; 3] = ["black", "graphite", "tinted"];
+
+thread_local! {
+    /// The surfaces' names under their pictures, which change with light and dark.
+    static SURFACE_NAMES: RefCell<Vec<[glib::WeakRef<gtk::Label>; 3]>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Keeps the names under a block of surface tiles right as surfaces turn light or dark.
+fn name_surfaces(block: &gtk::Box) {
+    fn labels(w: &gtk::Widget, out: &mut Vec<glib::WeakRef<gtk::Label>>) {
+        if let Some(l) = w.downcast_ref::<gtk::Label>().filter(|l| l.has_css_class("corner-name")) { out.push(l.downgrade()); }
+        let mut child = w.first_child();
+        while let Some(c) = child {
+            labels(&c, out);
+            child = c.next_sibling();
+        }
+    }
+    let mut found = Vec::new();
+    labels(block.upcast_ref(), &mut found);
+    if let Ok(names) = found.try_into() { SURFACE_NAMES.with(|s| s.borrow_mut().push(names)); }
+}
+
+pub(crate) fn rename_surfaces() {
+    let light = kit::theme::light();
+    SURFACE_NAMES.with(|s| {
+        let mut all = s.borrow_mut();
+        all.retain(|names| names.iter().any(|l| l.upgrade().is_some()));
+        for (value, label) in all.iter().flat_map(|names| SURFACES.iter().zip(names)) {
+            if let Some(l) = label.upgrade() { l.set_text(kit::style::surface_name(value, light)); }
+        }
+    });
+}
+
 /// App surfaces, each pictured as the corner of a window in that surface with a card inside.
 pub(crate) fn surfaces(card: &gtk::Box, icon: &str, title: &str, sub: &str, current: &str) -> gtk::Box {
-    const SURFACES: [(&str, &str); 3] = [("black", "Black"), ("graphite", "Graphite"), ("tinted", "Tinted")];
-    let at = SURFACES.iter().position(|s| s.0 == current).unwrap_or(0);
+    let at = SURFACES.iter().position(|s| *s == current).unwrap_or(0);
+    let light = kit::theme::light();
     let items = SURFACES
         .into_iter()
-        .map(|(value, name)| {
+        .map(|value| {
             let tile = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             let win = gtk::Box::new(gtk::Orientation::Vertical, 5);
             win.add_css_class("surf-win");
@@ -396,10 +431,12 @@ pub(crate) fn surfaces(card: &gtk::Box, icon: &str, title: &str, sub: &str, curr
             inner.append(&pill);
             win.append(&inner);
             tile.append(&win);
-            (name, tile.upcast())
+            (kit::style::surface_name(value, light), tile.upcast())
         })
         .collect();
-    tiles(card, icon, title, sub, items, at, move |i| save("ui_surface", toml::Value::String(SURFACES[i].0.to_string())))
+    let block = tiles(card, icon, title, sub, items, at, move |i| save("ui_surface", toml::Value::String(SURFACES[i].to_string())));
+    name_surfaces(&block);
+    block
 }
 
 fn find_switch(w: &gtk::Widget) -> Option<ui::Switch> {
@@ -775,18 +812,25 @@ fn icon_style(card: &gtk::Box, t: &toml::Table) {
     tiles(card, "style", "App icon style", "", items, STYLES.iter().position(|s| s.0 == style).unwrap_or(0), |i| save("dock_icons", toml::Value::String(STYLES[i].0.into())));
 }
 
+/// Light, dark, or light by day and dark by night.
+pub(crate) fn color_mode(card: &gtk::Box, t: &toml::Table) {
+    choice(card, "contrast", "Light and dark", "Alkyon and the apps that follow it. Automatic is light by day", kit::theme::COLOR_MODE, &kit::theme::COLOR_MODES, &kit::theme::color_mode(t));
+}
+
 fn shell_look(body: &gtk::Box, t: &toml::Table) {
     let look = section(body, "Shell");
-    const SURFACES: [(&str, &str); 3] = [("black", "Black"), ("graphite", "Graphite"), ("tinted", "Tinted")];
+    color_mode(&look, t);
     // "frosted", from older configs, reads as tinted.
     let current = match prefs::get_str(t, "surface", "black").as_str() {
         "frosted" => "tinted".to_string(),
         s => s.to_string(),
     };
-    let at = SURFACES.iter().position(|s| s.0 == current).unwrap_or(0);
+    let at = SURFACES.iter().position(|s| *s == current).unwrap_or(0);
     // The same colors as App surfaces: panels are the window color and their tiles the cards.
-    let items = SURFACES.iter().map(|(value, name)| (*name, kit::pictures::shell_surface(value).upcast())).collect();
-    tiles(&look, "dark_mode", "Shell surfaces", "Notch, dock, menus and panels", items, at, |i| save("surface", toml::Value::String(SURFACES[i].0.into())));
+    let light = kit::theme::light();
+    let items = SURFACES.iter().map(|value| (kit::style::surface_name(value, light), kit::pictures::shell_surface(value).upcast())).collect();
+    let block = tiles(&look, "dark_mode", "Shell surfaces", "Notch, dock, menus and panels", items, at, |i| save("surface", toml::Value::String(SURFACES[i].into())));
+    name_surfaces(&block);
     scheme_choice(&look, t);
     icon_theme_choice(&look, t);
     icon_style(&look, t);
@@ -855,7 +899,7 @@ fn scheme_choice(card: &gtk::Box, t: &toml::Table) {
     let current = theme.as_ref().map(|t| t.scheme.clone()).unwrap_or_else(|| prefs::get_str(t, "scheme", "content"));
     let source = theme.map(|t| t.source).unwrap_or_else(|| "#6750a4".into());
     let at = kit::theme::SCHEMES.iter().position(|s| *s == current).unwrap_or(0);
-    let colors: Vec<[(f64, f64, f64); 4]> = kit::theme::SCHEMES.iter().map(|s| kit::theme::preview(&source, s).map(|c| c.map(|c| (c.r, c.g, c.b))).unwrap_or([(0.15, 0.15, 0.17), (0.6, 0.5, 0.9), (0.6, 0.6, 0.7), (0.8, 0.6, 0.6)])).collect();
+    let colors: Vec<[(f64, f64, f64); 4]> = kit::theme::SCHEMES.iter().map(|s| kit::theme::preview(&source, s, kit::theme::light()).map(|c| c.map(|c| (c.r, c.g, c.b))).unwrap_or([(0.15, 0.15, 0.17), (0.6, 0.5, 0.9), (0.6, 0.6, 0.7), (0.8, 0.6, 0.6)])).collect();
     let accepted = Rc::new(Cell::new(at as u32));
     let undoing = Rc::new(Cell::new(false));
     let (accepted2, undoing2) = (accepted.clone(), undoing.clone());

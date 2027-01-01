@@ -7,7 +7,7 @@ use crate::config::Config;
 use crate::draw::{self, Face};
 use crate::feel::{self, Feel};
 use gtk::{glib, graphene, gsk, pango, prelude::*};
-use kit::palette::{GREEN, Palette, Rgb};
+use kit::palette::{GREEN, GREEN_DEEP, Palette, Rgb};
 
 /// Space above the card, between it and the rings.
 const TOP: f64 = 4.0;
@@ -186,7 +186,9 @@ fn stepped(run: &[Mark]) -> Vec<Mark> {
 /// green where it is `alt`. A run of one reading is a dot.
 pub(crate) fn line(s: &gtk::Snapshot, run: &[Mark], x_at: &impl Fn(f64) -> f64, y_at: &impl Fn(f64) -> f64, accent: Rgb, area: f64) {
     let at = |m: &Mark| (x_at(m.at) as f32, y_at(m.value) as f32);
-    let tint = |m: &Mark| if m.alt { GREEN } else { accent };
+    // A line this deep is on something light.
+    let green = if kit::palette::apca(accent, Rgb::new(1.0, 1.0, 1.0)).abs() >= 48.0 { GREEN_DEEP } else { GREEN };
+    let tint = |m: &Mark| if m.alt { green } else { accent };
     let [first, .., last] = run else {
         if let [only] = run {
             let (x, y) = at(only);

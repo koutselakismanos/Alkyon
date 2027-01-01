@@ -554,7 +554,8 @@ impl Strip {
         let bar = menu * (1.0 - t);
         let glass = bar * look.glass;
         let clear = bar * (1.0 - look.glass);
-        let dark = look.dark();
+        // Light glass takes dark ink, whatever the wallpaper.
+        let dark = look.dark().max(if pal.light() { look.glass } else { 0.0 });
         let stop = |at: f32, c: kit::palette::Rgb| gtk::gsk::ColorStop::new(at, c.rgba());
         // Each side slides on its own, and as one while they go together.
         let sides = if look.up[0] == look.up[1] && look.card[0] == look.card[1] { vec![(0.0, w, 0)] } else { vec![(0.0, (w / 2.0).round(), 0), ((w / 2.0).round(), w - (w / 2.0).round(), 1)] };
@@ -565,7 +566,7 @@ impl Strip {
             }
             s.save();
             s.translate(&graphene::Point::new(x as f32, -look.up[i].round() as f32));
-            let tint = pal.body.alpha((if look.blur { 0.46 } else { 0.86 }) * glass);
+            let tint = pal.body.alpha((if look.blur { if pal.light() { 0.66 } else { 0.46 } } else { 0.86 }) * glass);
             s.append_color(&tint.rgba(), &graphene::Rect::new(0.0, 0.0, w as f32, band as f32));
             s.append_linear_gradient(
                 &graphene::Rect::new(0.0, 0.0, w as f32, band as f32),
@@ -573,7 +574,7 @@ impl Strip {
                 &graphene::Point::new(0.0, band as f32),
                 &[stop(0.0, kit::palette::Rgb::new(1.0, 1.0, 1.0).alpha(0.07 * glass)), stop(1.0, kit::palette::Rgb::new(1.0, 1.0, 1.0).alpha(0.0))],
             );
-            s.append_color(&kit::palette::Rgb::new(1.0, 1.0, 1.0).alpha(0.075 * glass).rgba(), &graphene::Rect::new(0.0, (band - 1.0) as f32, w as f32, 1.0));
+            s.append_color(&pal.ink_main.alpha(0.075 * glass).rgba(), &graphene::Rect::new(0.0, (band - 1.0) as f32, w as f32, 1.0));
             s.append_linear_gradient(
                 &graphene::Rect::new(0.0, band as f32, w as f32, 10.0),
                 &graphene::Point::new(0.0, band as f32),

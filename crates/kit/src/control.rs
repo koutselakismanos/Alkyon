@@ -6,7 +6,7 @@
 use crate::prefs;
 
 /// The buttons, as they are by default.
-pub const BUTTONS: [&str; 8] = ["network", "bluetooth", "quiet", "awake", "night", "keyboard", "power", "modes"];
+pub const BUTTONS: [&str; 9] = ["network", "bluetooth", "quiet", "awake", "night", "light", "keyboard", "power", "modes"];
 /// The parts of the panel from its top, as they are by default.
 pub const SECTIONS: [&str; 6] = ["weather", "buttons", "system", "batteries", "volume", "notifications"];
 
@@ -144,7 +144,7 @@ mod tests {
     fn unknown_names_go_and_missing_ones_join_where_they_belong() {
         let t = table("control_buttons = ['modes', 'network', 'gone', 'modes', 'quiet']\ncontrol_sections = 'broken'");
         let layout = read(&t);
-        assert_eq!(layout.buttons.names(), ["modes", "network", "bluetooth", "quiet", "awake", "night", "keyboard", "power"]);
+        assert_eq!(layout.buttons.names(), ["modes", "network", "bluetooth", "quiet", "awake", "night", "light", "keyboard", "power"]);
         assert_eq!(layout.sections, Layout::default().sections);
     }
 
@@ -153,8 +153,8 @@ mod tests {
         let mut order = Layout::default().buttons;
         let seen = ["network", "quiet", "night", "modes"];
         order.place("modes", 1, &seen);
-        assert_eq!(order.names(), ["network", "bluetooth", "modes", "quiet", "awake", "night", "keyboard", "power"]);
+        assert_eq!(order.names(), ["network", "bluetooth", "modes", "quiet", "awake", "night", "light", "keyboard", "power"]);
         order.place("network", 3, &seen);
-        assert_eq!(order.names(), ["bluetooth", "modes", "quiet", "awake", "night", "network", "keyboard", "power"]);
+        assert_eq!(order.names(), ["bluetooth", "modes", "quiet", "awake", "night", "network", "light", "keyboard", "power"]);
     }
 }

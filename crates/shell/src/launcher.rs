@@ -251,13 +251,14 @@ fn find_settings<'a>(list: impl IntoIterator<Item = &'a Setting>, q: &str, limit
     hits
 }
 
-const POWER: [(&str, &str, &str, &str); 6] = [
+const POWER: [(&str, &str, &str, &str); 7] = [
     ("lock", "Lock Screen", "lock", "lock screen away secure"),
     ("sleep", "Sleep", "bedtime", "sleep suspend"),
     ("session", "Restart…", "restart_alt", "restart reboot"),
     ("session", "Shut Down…", "power_settings_new", "shut down shutdown power off poweroff"),
     ("session", "Log Out…", "logout", "log out logout sign out exit quit session"),
     ("night", "Night Light", "light_mode", "night light shift warm blue light"),
+    ("light", "Light or Dark Mode", "contrast", "light mode dark mode theme appearance bright"),
 ];
 
 enum Look {
@@ -533,13 +534,14 @@ fn pill(h: f64, round: f64) -> f64 {
 }
 
 fn slab(s: &gtk::Snapshot, shape: &gsk::RoundedRect, fill: Rgb) {
-    shadow(s, shape);
+    shadow(s, shape, fill);
+    draw::edge(s, shape, None, fill);
     face(s, shape, fill);
 }
 
-fn shadow(s: &gtk::Snapshot, shape: &gsk::RoundedRect) {
+fn shadow(s: &gtk::Snapshot, shape: &gsk::RoundedRect, fill: Rgb) {
     if !kit::effects::reduced() {
-        s.append_outset_shadow(shape, &gdk::RGBA::new(0.0, 0.0, 0.0, 0.34), 0.0, 10.0, 0.0, 30.0);
+        s.append_outset_shadow(shape, &Rgb::new(0.0, 0.0, 0.0).alpha(kit::style::shadow(0.34, fill.light())).rgba(), 0.0, 10.0, 0.0, 30.0);
     }
 }
 
@@ -1916,7 +1918,8 @@ impl State {
                 let grow = if motion::reduced() { 0.0 } else { 1.5 * glow + give };
                 // The shadow keeps the resting size: a blurred shadow whose size changes every frame
                 // gets re-rendered by the GL renderer and flickers, so only the face grows on hover.
-                shadow(s, &rounded(x, PAD, BUBBLE, BUBBLE, corner));
+                shadow(s, &rounded(x, PAD, BUBBLE, BUBBLE, corner), pal.body);
+                draw::edge(s, &rounded(x, PAD, BUBBLE, BUBBLE, corner), None, pal.body);
                 let (cx, cy) = (x + BUBBLE / 2.0, PAD + BUBBLE / 2.0);
                 feel::flood(s, &rounded(x - grow, PAD - grow, BUBBLE + 2.0 * grow, BUBBLE + 2.0 * grow, corner + grow), pal.tile(0.09 * glow), pal.accent, lit, cx, cy);
                 let ink = pal.on_accent.mix(pal.ink_main.mix(pal.ink_sec, glow), lit);
@@ -1940,7 +1943,8 @@ impl State {
                 let size = self.feel.scale(Part::Clear, feel::SMALL, now);
                 let grow = if motion::reduced() { 0.0 } else { 1.5 * glow + (size - 1.0) * BUBBLE / 2.0 };
                 let (x, y) = (cx - BUBBLE / 2.0, cy - BUBBLE / 2.0);
-                shadow(s, &rounded(x, y, BUBBLE, BUBBLE, corner));
+                shadow(s, &rounded(x, y, BUBBLE, BUBBLE, corner), pal.body);
+                draw::edge(s, &rounded(x, y, BUBBLE, BUBBLE, corner), None, pal.body);
                 face(s, &rounded(x - grow, y - grow, BUBBLE + 2.0 * grow, BUBBLE + 2.0 * grow, corner + grow), pal.tile(0.09 * glow));
                 feel::scaled(s, size, cx, cy, || draw::icon(s, &canvas, cfg, "delete_sweep", 24.0, false, pal.ink_main.mix(pal.ink_sec, glow), cx, cy));
             }
@@ -1981,7 +1985,7 @@ impl State {
         s.push_rounded_clip(&sw);
         s.append_color(&gdk::RGBA::new(c.color.r as f32, c.color.g as f32, c.color.b as f32, c.color.a as f32), sw.bounds());
         s.pop();
-        let edge = if on { pal.on_accent.alpha(0.3).rgba() } else { gdk::RGBA::new(1.0, 1.0, 1.0, 0.22) };
+        let edge = if on { pal.on_accent.alpha(0.3).rgba() } else { pal.ink_main.alpha(0.22).rgba() };
         s.append_border(&sw, &[1.0; 4], &[edge, edge, edge, edge]);
         let mid = g.card.y + g.card.h / 2.0;
         let x = PAD + INSET + 52.0;
@@ -2058,7 +2062,7 @@ impl State {
                             s.push_rounded_clip(&r);
                             s.append_color(&gdk::RGBA::new(c.r as f32, c.g as f32, c.b as f32, c.a as f32), r.bounds());
                             s.pop();
-                            let edge = gdk::RGBA::new(1.0, 1.0, 1.0, 0.22);
+                            let edge = pal.ink_main.alpha(0.22).rgba();
                             s.append_border(&r, &[1.0; 4], &[edge, edge, edge, edge]);
                             None
                         }

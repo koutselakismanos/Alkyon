@@ -708,7 +708,7 @@ button.pill.tab.on {{ background: alpha({main}, 0.12); color: {main}; }}
 entry.search.big {{ min-height: 34px; border-radius: 999px; padding: 4px 16px; font-size: 15px; background: @d_raised; }}
 /* Three radii, all following Roundness: hero surfaces, cards and the rows in them, screenshots. */
 .banner {{ border-radius: var(--r-hero); }}
-.banner.brandless, .spot.brandless {{ background: linear-gradient(135deg, alpha({accent}, 0.45), @d_card); }}
+.banner.brandless, .spot.brandless {{ background: {brandless}; }}
 .lifted {{ border-radius: var(--r-ctl); box-shadow: 0 14px 40px rgba(0,0,0,0.45); }}
 button.dot {{ min-width: 8px; min-height: 8px; padding: 0; border-radius: 999px; background: alpha({main}, 0.25); border: none; box-shadow: none; }}
 button.dot.on {{ background: {main}; min-width: 22px; }}
@@ -754,7 +754,9 @@ flowbox > flowboxchild:hover, flowbox > flowboxchild:selected, flowbox > flowbox
 .verified {{ color: {accent}; }}
 window.install-sheet {{ background: transparent; }}
 "#,
-        base = kit::style::css()
+        base = kit::style::css(),
+        // White text sits on it, so a light window takes the accent whole.
+        brandless = if kit::theme::light() { format!("linear-gradient(135deg, {accent}, mix({accent}, #ffffff, 0.25))") } else { format!("linear-gradient(135deg, alpha({accent}, 0.45), @d_card)") }
     )
 }
 

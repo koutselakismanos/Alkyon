@@ -192,11 +192,12 @@ fn step(index: usize, t: &toml::Table) -> gtk::Widget {
             page.append(&card);
         }
         2 => {
-            page.append(&header("palette", "Look and feel", "Choose surfaces and corners for Alkyon apps."));
+            page.append(&header("palette", "Look and feel", "Choose light or dark, and the surfaces and corners of Alkyon apps."));
             let card = ui::card();
+            crate::desktop::color_mode(&card, t);
             surfaces(&card, "layers", "App surfaces", "", &prefs::get_str(t, "ui_surface", "black"));
             corners(&card, "rounded_corner", "Corners", "", "ui_round", prefs::get_f64(t, "ui_round", 1.0));
-            choice(&card, "dark_mode", "Notch and dock", "", "surface", &[("black", "Black"), ("graphite", "Graphite"), ("tinted", "Tinted")], &prefs::get_str(t, "surface", "black"));
+            choice(&card, "dark_mode", "Notch and dock", "", "surface", &crate::desktop::SURFACES.map(|s| (s, kit::style::surface_name(s, kit::theme::light()))), &prefs::get_str(t, "surface", "black"));
             page.append(&card);
         }
         3 => {

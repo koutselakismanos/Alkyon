@@ -164,7 +164,7 @@ impl Menu {
         let (w, h) = (self.width, self.shown());
         s.push_opacity(fade);
         draw::fill(s, &draw::round(0.0, 0.0, w, h, 14.0), pal.body.alpha(1.0));
-        let edge = gdk::RGBA::new(1.0, 1.0, 1.0, 0.07);
+        let edge = pal.ink_main.alpha(0.07).rgba();
         s.append_border(&draw::round(0.0, 0.0, w, h, 14.0), &[1.0; 4], &[edge, edge, edge, edge]);
         s.push_rounded_clip(&draw::round(0.0, 0.0, w, h, 14.0));
         s.save();

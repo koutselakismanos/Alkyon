@@ -231,6 +231,7 @@ impl Card {
         let radius = 20.0 * app.round();
         s.push_opacity(self.fade.get().value(now));
         draw::fill(s, &draw::round(0.0, 0.0, w, h, radius), pal.body.alpha(1.0));
+        draw::rim(s, &draw::round(0.0, 0.0, w, h, radius), pal.body);
         if self.tiles.is_empty() {
             draw::text(s, &self.paint, &app.cfg, "Empty", 13.0, Face::Text(500), pal.ink_faint, 0.0, h / 2.0, w, pango::Alignment::Center);
         }
