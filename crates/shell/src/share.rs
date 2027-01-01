@@ -13,6 +13,8 @@ pub enum To {
     Device(Via),
     App(String),
     Tray,
+    /// The Convert card.
+    Convert,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -51,9 +53,9 @@ pub fn status(to: &To) -> Option<Status> {
     STATE.with(|s| s.borrow().sends.iter().find(|(t, ..)| t == to).map(|(_, status, _)| status.clone()))
 }
 
-/// How the sends to devices go.
-pub fn sends() -> Vec<(Via, Status)> {
-    STATE.with(|s| s.borrow().sends.iter().filter_map(|(to, status, _)| if let To::Device(via) = to { Some((via.clone(), status.clone())) } else { None }).collect())
+/// How the sends to devices and the converting go: what fills a card.
+pub fn sends() -> Vec<(To, Status)> {
+    STATE.with(|s| s.borrow().sends.iter().filter(|(to, ..)| matches!(to, To::Device(_) | To::Convert)).map(|(to, status, _)| (to.clone(), status.clone())).collect())
 }
 
 pub fn busy(via: &Via) -> bool {
@@ -85,7 +87,7 @@ pub fn scan(app: &Rc<App>) {
 }
 
 /// The number of this change, by which `finish` knows whether another came after it.
-fn set_status(app: &std::rc::Weak<App>, to: &To, status: Option<Status>) -> u64 {
+pub fn set_status(app: &std::rc::Weak<App>, to: &To, status: Option<Status>) -> u64 {
     let n = STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.count += 1;
@@ -105,7 +107,7 @@ pub fn failed(app: &Rc<App>, to: To, message: &str) {
 }
 
 /// Shows how it ended for a few seconds.
-fn finish(weak: std::rc::Weak<App>, to: To, status: Status) {
+pub fn finish(weak: std::rc::Weak<App>, to: To, status: Status) {
     let shown = if status == Status::Sent { 3900 } else { 8000 };
     let n = set_status(&weak, &to, Some(status));
     glib::timeout_add_local_once(Duration::from_millis(shown), move || {

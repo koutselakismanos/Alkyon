@@ -9,6 +9,7 @@ pub(super) enum List {
     Files,
     Devices,
     Notes,
+    Formats,
 }
 
 #[derive(Default)]
@@ -29,6 +30,7 @@ impl View {
             List::Files => reach(crate::tray::len(), TILE, 6.0, 14.0, self.tiles_rect().w),
             List::Devices => reach(self.card_count(), DEVICE, 8.0, 0.0, self.share_rect().h),
             List::Notes => reach(self.note_count(), NOTE, 2.0, 4.0, self.phone_section_rect().h),
+            List::Formats => reach(formats::rows(self.formats.len()), formats::CHIP_PITCH, formats::CHIP_GAP, 0.0, formats::chips_room(&self.share_rect()).h),
         }
     }
 
@@ -42,7 +44,7 @@ impl View {
         let (x, y) = self.pointer.filter(|_| self.open)?;
         let list = match self.tab {
             Tab::Tray if self.tiles_rect().contains(x, y) => List::Files,
-            Tab::Tray if self.share_rect().contains(x, y) => List::Devices,
+            Tab::Tray if self.share_rect().contains(x, y) => if self.formats.open { List::Formats } else { List::Devices },
             Tab::Phone if self.phone_section_rect().contains(x, y) => List::Notes,
             _ => return None,
         };
@@ -62,7 +64,7 @@ impl View {
     /// Takes the lists' glides on; whether any still moves.
     pub(super) fn scroll_step(&mut self, now: i64) -> bool {
         let mut busy = false;
-        for list in [List::Files, List::Devices, List::Notes] {
+        for list in [List::Files, List::Devices, List::Notes, List::Formats] {
             let glide = &mut self.scrolls[list as usize].glide;
             if glide.left == 0.0 {
                 continue;
@@ -128,6 +130,7 @@ impl Notch {
                 List::Files => (if dx.abs() > dy.abs() { dx } else { dy }, TILE),
                 List::Devices => (dy, DEVICE),
                 List::Notes => (dy, NOTE),
+                List::Formats => (dy, formats::CHIP_PITCH),
             };
             if wheel && kit::scroll::enabled() {
                 v.scrolls[list as usize].glide.push(d * step, WHEEL_TAU, App::now());

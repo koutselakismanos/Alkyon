@@ -1165,7 +1165,7 @@ pub fn menu(p: &Rc<Pane>, at: Option<(f64, f64)>, items: bool) {
             }
             let conv = tools::targets(&picked);
             if !conv.is_empty() {
-                let items = conv.into_iter().map(|(label, ext)| act_with("transform", label, "win.convert", ext.to_variant())).collect();
+                let items = conv.into_iter().map(|f| act_with("transform", f.label, "win.convert", f.ext.to_variant())).collect();
                 m.push(sub("transform", "Convert To", items));
             }
             if tools::shrinkable(&picked) {

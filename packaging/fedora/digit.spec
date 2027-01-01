@@ -95,6 +95,11 @@ Recommends:     python3-cairo
 Recommends:     python3-pillow
 Recommends:     python3-gobject
 Recommends:     python3-numpy
+Recommends:     /usr/bin/ffmpeg
+Recommends:     ImageMagick
+Recommends:     poppler-utils
+Suggests:       pandoc
+Suggests:       libreoffice
 Recommends:     7zip
 Recommends:     zip
 Recommends:     unzip
