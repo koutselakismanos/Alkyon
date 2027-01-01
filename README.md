@@ -10,11 +10,14 @@ every app ([Colloid](https://github.com/vinceliuice/Colloid-icon-theme) by vince
 with our own on top),
 and [Tether](https://github.com/zackb/tether) for the iPhone in place of KDE Connect.
 
-**Install or update** on Fedora 44 or newer, with Hyprland already installed:
+**Install or update** on Fedora 44 or newer:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/koutselakismanos/Alkyon/main/install.sh && bash install.sh
 ```
+
+Without Hyprland or niri it also installs Hyprland, from the COPR
+[lionheartp/Hyprland](https://copr.fedorainfracloud.org/coprs/lionheartp/Hyprland/). One that is already there keeps its version.
 
 If GitHub shows Alkyon as private, that address doesn't work. Sign in once and use this instead:
 
