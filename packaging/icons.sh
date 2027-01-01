@@ -33,6 +33,10 @@ own data/icons/digit-trash-full.svg places/user-trash-full.svg
 # Colloid's software shops carry the App Store's letter.
 own data/icons/hicolor/scalable/apps/dev.digit.Store.svg apps/gnome-software.svg
 find "$new" -xtype l -delete
+# GTK blurs the pages' shadows far wider than they were drawn for and cuts them off in a box. A thin
+# edge in the shadow's place looks the same everywhere and shows a white page on a light window.
+find "$new/mimetypes" -type f -name '*.svg' -exec sed -i -z -E \
+    's/(stdDeviation="([^"]*)".*)filter="url\([^)]*\)" opacity="\.15"/\1stroke="#000" stroke-width="\2" opacity=".3"/' {} +
 find "$new" -type f ! -name '*.svg' ! -name index.theme -delete
 own "$work/src/LICENSE" LICENSE-Colloid
 echo "$stamp" > "$new/.made"
