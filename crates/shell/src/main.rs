@@ -4,6 +4,7 @@ mod appgrid;
 mod appwindows;
 mod appmenu;
 mod apps;
+mod archives;
 mod art;
 mod ask;
 mod auth;

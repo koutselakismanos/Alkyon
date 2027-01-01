@@ -1140,18 +1140,41 @@ fn a_name_in_use_gets_the_next_number_and_copies_leave_the_source() {
 #[test]
 fn menus_follow_files_order_and_undo_shows_only_when_possible() {
     use MenuAction::*;
-    let empty = menu_entries(false, 0, false, false);
+    let empty = menu_entries(false, 0, false, false, false, false);
     assert_eq!(&empty[..3], &[NewFolder, Paste, SelectAll]);
     assert!(!empty.contains(&Undo));
-    assert!(menu_entries(false, 3, true, false).contains(&Undo));
-    assert_eq!(menu_entries(true, 1, true, false), vec![Open, QuickLook, Reveal, Separator, Cut, Copy, CopyPath, Separator, Rename, Duplicate, Separator, Trash]);
-    assert_eq!(menu_entries(true, 1, false, true)[..4], [Open, QuickLook, AllowLaunching, Reveal]);
+    assert!(menu_entries(false, 3, true, false, false, false).contains(&Undo));
+    assert_eq!(menu_entries(true, 1, true, false, false, false), vec![Open, QuickLook, Reveal, Separator, Cut, Copy, CopyPath, Separator, Rename, Duplicate, Separator, Compress, CompressAs, Separator, Trash]);
+    assert_eq!(menu_entries(true, 1, false, true, false, false)[..4], [Open, QuickLook, AllowLaunching, Reveal]);
     for count in [2, 20] {
-        assert_eq!(menu_entries(true, count, false, false), vec![Open, QuickLook, Separator, Cut, Copy, Duplicate, Separator, Trash]);
+        assert_eq!(menu_entries(true, count, false, false, true, false), vec![Open, QuickLook, Separator, Cut, Copy, Duplicate, Separator, Compress, CompressAs, Separator, Trash]);
     }
-    for action in menu_entries(true, 1, false, true).into_iter().chain(menu_entries(false, 0, true, false)) {
+    assert_eq!(menu_entries(true, 1, false, false, true, false)[..3], [Extract, QuickLook, Reveal]);
+    assert_eq!(menu_entries(true, 1, false, false, true, true)[..3], [Stop, Separator, Extract]);
+    for action in menu_entries(true, 1, false, true, true, true).into_iter().chain(menu_entries(false, 0, true, false, false, false)) {
         assert_eq!(action.glyph().is_empty(), action == Separator);
     }
+}
+#[test]
+fn what_an_archive_makes_takes_the_selection_only_from_what_it_came_of() {
+    let set = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<BTreeSet<_>>();
+    let made = ["f".to_string()];
+    assert_eq!(swapped(&set(&["a.zip", "b.zip"]), &set(&["a.zip"]), &made), Some(set(&["b.zip", "f"])));
+    assert_eq!(swapped(&set(&["else"]), &set(&["a.zip"]), &made), None);
+    assert_eq!(swapped(&set(&[]), &set(&["a.zip"]), &made), None);
+}
+#[test]
+fn what_comes_out_sits_beside_its_archive_or_as_near_as_there_is_room() {
+    let grid = Grid::new(1440, 900, 24);
+    let at = FreePos { x: 500.0, y: 300.0, page: 0 };
+    let mut taken = Positions::from([("a.zip".to_string(), at)]);
+    let right = beside(at, &taken, grid).unwrap();
+    assert_eq!((right.x, right.y), (612.0, 300.0));
+    taken.insert("b".into(), right);
+    assert_eq!(beside(at, &taken, grid).map(|p| (p.x, p.y)), Some((388.0, 300.0)));
+    let corner = grid.nth(0);
+    let p = beside(corner, &Positions::from([("a.zip".to_string(), corner)]), grid).unwrap();
+    assert!(p.x < corner.x && p.y == corner.y, "the right edge has no room");
 }
 #[test]
 fn next_folder_name_starts_at_two_and_fills_gaps() {

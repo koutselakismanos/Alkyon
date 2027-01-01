@@ -316,6 +316,31 @@ struct Folder {
     drag_names: BTreeSet<String>,
     moved_out: BTreeSet<String>,
     importing: bool,
+    arrivals: Vec<Arrival>,
+}
+
+/// Archives made or taken apart, waiting to be listed to be selected.
+struct Arrival {
+    /// What they came of, which they take the selection from.
+    gone: BTreeSet<String>,
+    /// What came of it, the one waited for last.
+    made: Vec<String>,
+    /// Where it goes, by screen, until it's put there.
+    seat: Option<(FreePos, String)>,
+    rename: bool,
+}
+/// The free place nearest to `at`, right beside it if it can be.
+fn beside(at: FreePos, taken: &Positions, grid: Grid) -> Option<FreePos> {
+    let (w, h) = (f64::from(CELL_W), f64::from(CELL_H));
+    let free = |p: &FreePos| grid.clamp(*p) == *p && !grid.reserved(*p) && !taken.values().any(|other| p.overlaps(*other));
+    let far = |p: &FreePos| (p.x - at.x).powi(2) + (p.y - at.y).powi(2);
+    let next = [(w, 0.0), (-w, 0.0), (0.0, h), (0.0, -h)].map(|(x, y)| FreePos { x: at.x + x, y: at.y + y, ..at });
+    next.into_iter().find(free).or_else(|| grid.automatic_cells().into_iter().map(|c| FreePos { page: at.page, ..c }).filter(free).min_by(|a, b| far(a).total_cmp(&far(b))))
+}
+/// The selection with what was `made` in place of what is `gone`; nothing when the person has
+/// selected something else since.
+fn swapped(selected: &BTreeSet<String>, gone: &BTreeSet<String>, made: &[String]) -> Option<BTreeSet<String>> {
+    selected.iter().any(|n| gone.contains(n) || made.contains(n)).then(|| selected.difference(gone).chain(made).cloned().collect())
 }
 
 fn item_output<'a>(saved: Option<&'a str>, connected: &[String], primary: &'a str) -> &'a str {
@@ -1267,7 +1292,8 @@ fn animate_surface(d: &Rc<RefCell<Desktop>>) {
             let busy = !d.closed
                 && d.items
                     .iter()
-                    .any(|i| !i.x.settled(now) || !i.y.settled(now) || !i.selected.settled(now) || !i.over.settled(now) || !i.appear.settled(now));
+                    .any(|i| !i.x.settled(now) || !i.y.settled(now) || !i.selected.settled(now) || !i.over.settled(now) || !i.appear.settled(now))
+                || !d.closed && !crate::archives::settled(now);
             if !busy {
                 d.ticking = false;
             }
@@ -1431,6 +1457,13 @@ fn refresh(d: &Rc<RefCell<Desktop>>) {
                 f.saved.retain(|n, _| names.contains(n));
                 f.outputs.retain(|n, _| names.contains(n));
                 f.files = files.clone();
+                let Folder { arrivals, saved, outputs, .. } = &mut *f;
+                for a in arrivals.iter_mut().filter(|a| a.made.last().is_some_and(|n| names.contains(n))) {
+                    if let (Some((pos, output)), Some(name)) = (a.seat.take(), a.made.last()) {
+                        saved.insert(name.clone(), pos);
+                        outputs.insert(name.clone(), output);
+                    }
+                }
             }
             let first = shared.borrow().monitor.is_none();
             watch_folder(&shared, &folder);
@@ -1637,6 +1670,88 @@ async fn materialize(d: Rc<RefCell<Desktop>>, files: Vec<FileData>) {
     if rename_ready {
         rename(&d);
     }
+    welcome(&d);
+}
+
+/// Selects the archives, or what came out of them, that this screen now shows.
+fn welcome(d: &Rc<RefCell<Desktop>>) {
+    loop {
+        let (arrival, selected) = {
+            let state = d.borrow();
+            if state.drag.is_some() || state.rubber.is_some() || surfaces().iter().any(|d| d.borrow().renaming.is_some()) {
+                return;
+            }
+            let mut shared = state.shared.borrow_mut();
+            let Some(at) = shared.arrivals.iter().position(|a| a.made.last().is_some_and(|n| state.positions.contains_key(n))) else { return };
+            (shared.arrivals.remove(at), shared.selected.clone())
+        };
+        let Some(selected) = swapped(&selected, &arrival.gone, &arrival.made) else { continue };
+        let alone = selected.len() == 1;
+        {
+            let mut state = d.borrow_mut();
+            if let Some(pos) = arrival.made.last().and_then(|n| state.positions.get(n)) {
+                state.page = pos.page;
+            }
+            state.select(selected);
+        }
+        animate(d);
+        // Not when the person has gone on to a window: naming it would take their keys.
+        if arrival.rename && alone && surfaces().iter().any(|d| d.borrow().keyboard) {
+            rename(d);
+        }
+    }
+}
+
+/// Selects `made` in place of `gone`, once it's listed, at `seat` if it has one. `rename` starts
+/// naming it then.
+fn arrived(gone: &[PathBuf], made: &[PathBuf], seat: Option<(FreePos, String)>, rename: bool) {
+    let Some(d) = surfaces().into_iter().next() else { return };
+    let (shared, folder) = {
+        let d = d.borrow();
+        (d.shared.clone(), d.folder.clone())
+    };
+    let names = |paths: &[PathBuf]| paths.iter().filter(|p| p.parent() == Some(&folder)).filter_map(|p| p.file_name()).map(name_key).collect::<Vec<_>>();
+    let made = names(made);
+    if made.is_empty() {
+        return;
+    }
+    shared.borrow_mut().arrivals.push(Arrival { gone: names(gone).into_iter().collect(), made, seat, rename });
+    refresh(&d);
+}
+
+fn unpack(app: &Rc<App>, path: PathBuf) {
+    crate::archives::extract(app, path.clone(), move |made| {
+        let seat = surfaces().iter().find_map(|d| {
+            let d = d.borrow();
+            let at = d.positions.get(&name_key(path.file_name()?))?;
+            Some((beside(*at, &d.positions, d.grid)?, d.output.clone()))
+        });
+        arrived(&[path], &[made], seat, false);
+    });
+}
+
+/// Draws the bars of what is being compressed or extracted.
+pub fn working() {
+    surfaces().iter().for_each(animate_surface);
+}
+
+/// The screen whose desktop shows `path`.
+pub fn output_of(path: &Path) -> Option<String> {
+    surfaces().iter().find_map(|d| {
+        let d = d.borrow();
+        d.items.iter().any(|i| i.data.path == path && d.positions.contains_key(&i.data.name)).then(|| d.output.clone())
+    })
+}
+
+/// Takes the keyboard back for a selection Files was asked about, once its card has closed.
+pub fn take_back(path: &Path) {
+    let on = surfaces().into_iter().find(|d| {
+        let d = d.borrow();
+        !d.closed && d.items.iter().any(|i| i.data.path == path && d.selected.contains(&i.data.name) && d.positions.contains_key(&i.data.name))
+    });
+    if let Some(d) = on {
+        reclaim_keyboard(&d);
+    }
 }
 
 fn open(app: Option<&Rc<App>>, data: &FileData) {
@@ -1656,6 +1771,8 @@ fn open(app: Option<&Rc<App>>, data: &FileData) {
                 eprintln!("alkyon: desktop launcher: {e}");
             }
         });
+    } else if let Some(app) = app.filter(|_| crate::archives::opens(&data.path)) {
+        unpack(app, data.path.clone());
     } else {
         let uri = gio::File::for_path(&data.path).uri();
         gio::AppInfo::launch_default_for_uri_async(

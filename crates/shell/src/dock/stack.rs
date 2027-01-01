@@ -500,6 +500,12 @@ fn show(st: &Shared, monitor: Option<gdk::Monitor>, from: ((f64, f64), f64), sid
             Some(uri) if uri.is_empty() => {
                 let _ = gio::Subprocess::newv(&[std::ffi::OsStr::new("alkyon-files"), std::ffi::OsStr::new("recent:///")], gio::SubprocessFlags::NONE);
             }
+            Some(uri) if gio::File::for_uri(&uri).path().is_some_and(|p| crate::archives::opens(&p)) => {
+                let app = m.borrow().dock.upgrade().map(|d| d.borrow().app.clone());
+                if let (Some(app), Some(path)) = (app, gio::File::for_uri(&uri).path()) {
+                    crate::archives::extract_and_show(&app, path);
+                }
+            }
             Some(uri) => {
                 gio::AppInfo::launch_default_for_uri_async(&uri, None::<&gio::AppLaunchContext>, None::<&gio::Cancellable>, |r| {
                     if let Err(e) = r {

@@ -26,7 +26,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap
-          rustc --edition=2024 --test crates/files/src/unpack/sandbox.rs -o "$RUNNER_TEMP/sandbox-test"
+          rustc --edition=2024 --test crates/kit/src/sandbox.rs -o "$RUNNER_TEMP/sandbox-test"
           "$RUNNER_TEMP/sandbox-test"
 
   rpm:
