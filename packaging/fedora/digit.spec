@@ -113,6 +113,8 @@ Recommends:     squashfs
 Recommends:     libfuse2
 Recommends:     gvfs-backends
 Recommends:     breeze6-style
+# pdftotext, for the words inside PDFs in Spotlight.
+Recommends:     poppler-tools
 %else
 Recommends:     ppd-service
 Recommends:     squashfs-tools
@@ -121,6 +123,7 @@ Recommends:     gvfs-mtp
 Recommends:     adw-gtk3-theme
 Recommends:     plasma-breeze-qt6
 Recommends:     plasma-breeze-common
+Recommends:     poppler-utils
 %endif
 
 Suggests:       fwupd

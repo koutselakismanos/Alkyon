@@ -44,6 +44,7 @@ fn page_words(page: &str) -> &'static str {
 /// Words for rows whose name doesn't have what one may look them up by.
 fn row_words(title: &str) -> &'static str {
     match title {
+        "Find files" | "Search inside files" | "Skipped folders" | "Index" => "documents find pdf text content typo fuzzy index",
         "Accent" => "buttons switches highlights color",
         "App icon style" => "big sur original dock grid",
         "Style" => "notch dynamic island bar pill",
@@ -166,7 +167,7 @@ fn walk(w: &gtk::Widget, page: &'static str, section: &mut String, out: &mut Vec
                 let keys = row_words(&title).into();
                 out.push(Hit { page, section: section.clone(), title, sub, icon, keys });
             }
-        } else {
+        } else if !c.has_css_class("user-list") {
             walk(&c, page, section, out);
         }
         child = c.next_sibling();

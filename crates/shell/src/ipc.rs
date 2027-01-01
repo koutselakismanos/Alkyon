@@ -375,6 +375,10 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
                 _ => "unhandled".into(),
             }
         }
+        "files" if words.get(1).is_some_and(|w| w == "rebuild") => {
+            crate::fileindex::start(true);
+            "ok".into()
+        }
         "launcher" => {
             crate::launcher::show(app, &words[1..].join(" "));
             "ok".into()

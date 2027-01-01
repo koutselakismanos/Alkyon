@@ -95,8 +95,9 @@ You can also arrange monitors, remap shortcuts and set window rules.
 [its own Hyprland or niri config](https://digit.rocks/#compositor) under
 `~/.config/digit/`. You can switch back to your usual session at login.
 
-Digit also includes a menu bar, Spotlight search, Control Center, a lock screen,
-Files, Store, screenshots and a screen recorder with instant replay.
+Digit also includes a menu bar, Spotlight search (files by name or by the words
+inside them), Control Center, a lock screen, Files, Store, screenshots and a screen
+recorder with instant replay.
 
 ## Install
 

@@ -100,7 +100,7 @@ impl Ask {
 }
 
 fn row(title: &str, detail: &str, symbol: &'static str, act: Act, score: i32) -> Item {
-    Item { kind: Kind::Ask, act, title: title.into(), detail: detail.into(), look: Look::Symbol(symbol.into()), score }
+    Item { kind: Kind::Ask, act, title: title.into(), detail: detail.into(), sub: None, look: Look::Symbol(symbol.into()), score }
 }
 
 impl State {

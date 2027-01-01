@@ -735,7 +735,7 @@ pub fn sections(page: &str) -> &'static [Section] {
         "dock" => &[dock],
         "notch" => &[notch, menu_bar, workspaces],
         "desktop" => &[crate::wallpaper::section_for, desktop, desktop_effects, screen_edges],
-        "spotlight" => &[search, quick_ask, helper, scopes, clipboard],
+        "spotlight" => &[file_search, search, quick_ask, helper, scopes, clipboard],
         "compositor" => &[session],
         "displays" => &[night_light],
         "power" => &[power, crate::battery::section_for],
@@ -2538,6 +2538,138 @@ fn draw_percent(cr: &gtk::cairo::Context, (x, y, rw, rh): Rect, k: f64) {
     kit::paint::show(cr, &l);
 }
 
+/// Spotlight's own search for files.
+fn file_search(body: &gtk::Box, t: &toml::Table) {
+    use kit::search::{FILES, FILES_INSIDE};
+    let card = section(body, "Files");
+    let find = toggle(&card, "draft", "Find files", "By name, even with typos", FILES, prefs::get_bool(t, FILES, true));
+    let inside = toggle(&card, "find_in_page", "Search inside files", "PDF, Word, Excel, PowerPoint, LibreOffice, notes and code", FILES_INSIDE, prefs::get_bool(t, FILES_INSIDE, true));
+    when_on(&find, &inside);
+
+    let (row, end) = ui::row(Some("folder_off"), "Skipped folders", "Hidden folders, node_modules and build folders are always left out");
+    let add = ui::button("Add…", "");
+    end.append(&add);
+    card.append(&row);
+    when_on(&find, &row);
+    // The folders are the person's own, not settings to search for.
+    let list = ui::group();
+    list.add_css_class("user-list");
+    fill_skipped(&list);
+    card.append(&list);
+    when_on(&find, &list);
+    let weak = list.downgrade();
+    add.connect_clicked(move |b| {
+        let weak = weak.clone();
+        choose_folder_titled(ui::root(b), "Choose a folder to skip", &glib::home_dir(), move |path| {
+            if let Some(list) = weak.upgrade() { skip_folder(&list, &path); }
+        });
+    });
+
+    let index = index_row(&card);
+    when_on(&inside, &index);
+}
+
+/// `path` as it's written in the settings and shown: under home, it starts with ~.
+fn tilde(path: &std::path::Path) -> Option<String> {
+    match path.strip_prefix(glib::home_dir()) {
+        Ok(rest) => std::path::Path::new("~").join(rest).to_str().map(str::to_string),
+        Err(_) => path.to_str().map(str::to_string),
+    }
+}
+
+fn skipped() -> Vec<String> {
+    kit::prefs::list(&prefs::read(), kit::search::FILES_SKIP)
+}
+
+fn save_skipped(list: &gtk::Box, all: Vec<String>) {
+    if !save(kit::search::FILES_SKIP, toml::Value::Array(all.into_iter().map(toml::Value::String).collect())) { return; }
+    // Redrawn once the click that changed it is over: its button is among the ones replaced.
+    let weak = list.downgrade();
+    glib::idle_add_local_once(move || if let Some(list) = weak.upgrade() { fill_skipped(&list); });
+}
+
+fn skip_folder(list: &gtk::Box, path: &std::path::Path) {
+    let mut all = skipped();
+    if path == glib::home_dir() { return ui::fail("Turn off Find files instead of skipping your whole home folder"); }
+    if all.iter().any(|p| kit::prefs::home(p) == path) { return ui::fail("That folder is already skipped"); }
+    let Some(shown) = tilde(path) else { return ui::fail("That folder's name can't be used") };
+    all.push(shown);
+    save_skipped(list, all);
+}
+
+fn fill_skipped(list: &gtk::Box) {
+    while let Some(child) = list.first_child() { list.remove(&child); }
+    for stored in skipped() {
+        let path = kit::prefs::home(&stored);
+        let name = path.file_name().map_or_else(|| stored.clone(), |n| n.to_string_lossy().into_owned());
+        let (row, end) = ui::row(Some("folder"), &name, &tilde(&path).unwrap_or_else(|| stored.clone()));
+        let remove = kit::app::control("close", "on-hover");
+        remove.set_tooltip_text(Some("Remove"));
+        let weak = list.downgrade();
+        remove.connect_clicked(move |_| {
+            let Some(list) = weak.upgrade() else { return };
+            let mut all = skipped();
+            all.retain(|p| *p != stored);
+            save_skipped(&list, all);
+        });
+        end.append(&remove);
+        list.append(&row);
+    }
+}
+
+/// 12480 as "12,480".
+fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 { out.push(','); }
+        out.push(c);
+    }
+    out
+}
+
+/// What the index of words inside files is doing.
+fn index_said(status: Option<finder::Status>) -> String {
+    const NOT_YET: &str = "Not made yet. It starts by itself a little after you log in";
+    let Some(s) = status else { return NOT_YET.into() };
+    let said = match s.state.as_str() {
+        "reading" => format!("Reading files… {} of {}", thousands(s.done), thousands(s.total)),
+        "ready" => format!("Up to date · {} {} · {} · stays on this computer", thousands(s.files), if s.files == 1 { "file" } else { "files" }, crate::system::bytes(s.bytes)),
+        _ => NOT_YET.into(),
+    };
+    if s.no_pdf { format!("{said}. Install poppler-utils and bubblewrap to read PDFs") } else { said }
+}
+
+fn index_row(card: &gtk::Box) -> gtk::Box {
+    let (row, end) = ui::row(Some("database"), "Index", &index_said(finder::status()));
+    let rebuild = ui::button("Rebuild", "");
+    rebuild.connect_clicked(|_| {
+        let argv = ["digitctl", "msg", "files", "rebuild"].map(std::ffi::OsStr::new);
+        if gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE).is_err() {
+            ui::fail("Couldn't rebuild the index");
+        }
+    });
+    end.append(&rebuild);
+    card.append(&row);
+    // Followed only while it's on screen.
+    let timer: Rc<Cell<Option<glib::SourceId>>> = Rc::default();
+    let running = timer.clone();
+    row.connect_map(move |row| {
+        let Some(label) = sub_label(row.upcast_ref()) else { return };
+        label.set_text(&index_said(finder::status()));
+        let label = label.downgrade();
+        let tick = glib::timeout_add_seconds_local(1, move || {
+            let Some(label) = label.upgrade() else { return glib::ControlFlow::Continue };
+            let said = index_said(finder::status());
+            if label.text() != said { label.set_text(&said); }
+            glib::ControlFlow::Continue
+        });
+        if let Some(old) = running.replace(Some(tick)) { old.remove(); }
+    });
+    row.connect_unmap(move |_| if let Some(tick) = timer.take() { tick.remove(); });
+    row
+}
+
 fn search(body: &gtk::Box, t: &toml::Table) {
     let find = section(body, "Search");
     toggle(&find, "deployed_code", "Minecraft instances", "From PrismLauncher; pl and a space lists them all", "spotlight_prism", prefs::get_bool(&t, "spotlight_prism", false));
@@ -2797,7 +2929,7 @@ fn recording_saving(body: &gtk::Box, t: &toml::Table) {
     pick.connect_clicked(move |b| {
         let path = recording_folder(&prefs::read());
         let target = target.clone();
-        choose_recording_folder(ui::root(b), &path, move |path| {
+        choose_folder_titled(ui::root(b), "Save recordings to", &path, move |path| {
             if let Some(entry) = target.upgrade() {
                 entry.set_text(&path.display().to_string());
                 entry.emit_activate();
@@ -2820,11 +2952,11 @@ fn recording_saving(body: &gtk::Box, t: &toml::Table) {
     saving.append(&row);
 }
 
-// Match ui::choose_folder's portal and layer-shell handling with a recording-specific title.
-fn choose_recording_folder(parent: Option<gtk::Window>, initial: &std::path::Path, done: impl FnOnce(std::path::PathBuf) + 'static) {
+// Match ui::choose_folder's portal and layer-shell handling with a title of its own.
+fn choose_folder_titled(parent: Option<gtk::Window>, title: &str, initial: &std::path::Path, done: impl FnOnce(std::path::PathBuf) + 'static) {
     use gtk4_layer_shell::LayerShell;
     let chooser = gtk::FileDialog::new();
-    chooser.set_title("Save recordings to");
+    chooser.set_title(title);
     chooser.set_accept_label(Some("Choose"));
     if initial.is_dir() { chooser.set_initial_folder(Some(&gio::File::for_path(initial))); }
     let overlay = parent.as_ref().is_some_and(|w| w.is_layer_window());

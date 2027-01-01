@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 kit = { path = "../kit" }
+finder = { path = "../finder" }
 async-lock = "3.4.2"
 async-channel = "2.5.0"
 futures-util = "0.3.34"

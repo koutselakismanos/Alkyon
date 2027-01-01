@@ -69,6 +69,8 @@ pub struct Pane {
     hunt_debounce: RefCell<Option<glib::SourceId>>,
     hunt_generation: Cell<u64>,
     search_cache: RefCell<Option<search::Cache>>,
+    /// The found names only come close to what was typed: the filter leaves them in.
+    near: Rc<Cell<bool>>,
     pub cut: Rc<RefCell<Vec<String>>>,
     pending: RefCell<Option<String>>,
     /// A just-created item to rename in place as soon as it shows up in the view.
@@ -332,14 +334,15 @@ impl Pane {
         let dir = crate::listing::Listing::new(ATTRS, start);
         let query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
         let hidden = Rc::new(Cell::new(kit::prefs::flag(&kit::prefs::read(), "files_hidden", false)));
-        let (q, h) = (query.clone(), hidden.clone());
+        let near = Rc::new(Cell::new(false));
+        let (q, h, n) = (query.clone(), hidden.clone(), near.clone());
         let filter = gtk::CustomFilter::new(move |o| {
             let Some(info) = o.downcast_ref::<gio::FileInfo>() else { return false };
             if !h.get() && (info.is_hidden() || info.is_backup()) {
                 return false;
             }
             let q = q.borrow();
-            q.is_empty() || search::matches(&info.display_name(), &q)
+            q.is_empty() || n.get() || search::matches(&info.display_name(), &q)
         });
         let filtered = gtk::FilterListModel::new(Some(dir.model().clone()), Some(filter.clone()));
         // In one step: done in parts, a folder shows unsorted and then reorders before the eyes.
@@ -487,6 +490,7 @@ impl Pane {
             hunt_debounce: RefCell::new(None),
             hunt_generation: Cell::new(0),
             search_cache: RefCell::new(None),
+            near,
             cut: Rc::new(RefCell::new(Vec::new())),
             pending: RefCell::new(None),
             rename_new: RefCell::new(None),
@@ -1931,6 +1935,7 @@ impl Pane {
         let reuse = self.search_cache.borrow().as_ref().is_some_and(|cache| cache.can_narrow(&previous, &q));
         self.stop_hunt();
         *self.query.borrow_mut() = q.clone();
+        self.near.set(false);
         self.hush.set(true);
         if !recursive {
             self.filtered.set_model(Some(self.dir.model()));
@@ -1973,10 +1978,17 @@ impl Pane {
         let show_hidden = self.hidden.get();
         let (tx, rx) = std::sync::mpsc::sync_channel(2);
         std::thread::spawn(move || {
-            let outcome = search::scan(&root, &q, show_hidden, &cancel,
-                |path| search::Hit::read(path, ATTRS, show_hidden, &cancel),
-                |batch| search::send(&tx, search::Message::Batch(batch), &cancel));
-            search::send(&tx, search::Message::Finished(outcome), &cancel);
+            let some = std::cell::Cell::new(false);
+            let read = |path| search::Hit::read(path, ATTRS, show_hidden, &cancel);
+            let give = |batch| { some.set(true); search::send(&tx, search::Message::Batch(batch), &cancel) };
+            let mut outcome = search::scan(&root, |name| search::matches(name, &q), show_hidden, &cancel, read, give);
+            // Nothing has just that in its name: a typo, or the words in another order.
+            let near = outcome == search::Outcome::Complete && !some.get();
+            if near && search::send(&tx, search::Message::Near, &cancel) {
+                let query = finder::Query::new(&q);
+                outcome = search::scan(&root, |name| query.matches(name), show_hidden, &cancel, read, give);
+            }
+            search::send(&tx, search::Message::Finished(outcome, near), &cancel);
         });
         let me = self.weak();
         let source = glib::timeout_add_local(search::BATCH_INTERVAL, move || {
@@ -1990,8 +2002,13 @@ impl Pane {
                     p.add_found(batch);
                     return glib::ControlFlow::Continue;
                 }
-                Ok(search::Message::Finished(outcome)) => {
-                    *p.search_cache.borrow_mut() = Some(search::Cache { query: searched.clone(), outcome });
+                Ok(search::Message::Near) => {
+                    p.near.set(true);
+                    p.filter.changed(gtk::FilterChange::LessStrict);
+                    return glib::ControlFlow::Continue;
+                }
+                Ok(search::Message::Finished(outcome, near)) => {
+                    *p.search_cache.borrow_mut() = Some(search::Cache { query: searched.clone(), near, outcome });
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {}

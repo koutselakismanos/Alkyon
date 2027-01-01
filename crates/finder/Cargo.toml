@@ -1,0 +1,15 @@
+[package]
+name = "finder"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
+# zip's own "deflate" pulls zlib-rs, whose licence isn't in deny.toml, so the Rust backend is picked here.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rustix = { version = "1", features = ["fs"] }
+tempfile = "3"
