@@ -284,7 +284,11 @@ impl Editor {
                 return Some(edit);
             }
         }
-        let added = added(&last?, &now, TYPED + ahead)?;
+        // An app may tell less than that by now.
+        let added = match ahead {
+            0 => added(&last?, &now, TYPED)?,
+            n => now.char_indices().rev().take(n).last().map(|(i, _)| &now[i..])?,
+        };
         let start = before.len() - added.len();
         let (stop, word, right) = added.char_indices().filter(|(_, c)| ends(*c)).find_map(|(at, end)| {
             let text = &before[..start + at];
@@ -445,7 +449,7 @@ mod tests {
     }
 
     /// Types into an app where a change arrives `lag` after what it answers, with a key every
-    /// `gap`, and which tells three words at most, as GTK does.
+    /// `gap`, and which tells a few words at most, as GTK does.
     fn late(keys: &str, gap: usize, lag: usize) -> String {
         let (mut e, s) = (Editor::default(), speller());
         let (mut text, mut told, mut quiet) = (String::new(), vec![String::new()], 0);
@@ -465,7 +469,7 @@ mod tests {
                 told.push(text.clone());
             }
             let hold = match known { Some(l) if l < 3 => 0, l => l.map_or(40, |l| (2 * l).max(40)) };
-            let window = |t: &str| t[t.rmatch_indices(' ').nth(2).map_or(0, |(i, _)| i + 1)..].to_string();
+            let window = |t: &str| t[t.rmatch_indices(' ').nth(3).map_or(0, |(i, _)| i + 1)..].to_string();
             quiet = if told.is_empty() { quiet + 1 } else { 0 };
             let mut send = |e: &mut Editor, now: &str, edit: Edit, mend: bool| {
                 if !mend { e.send(now, &edit); }
@@ -505,6 +509,7 @@ mod tests {
             assert_eq!(late("so teh other", gap, lag), "so the other", "{gap} {lag}");
         }
         assert_eq!(late("i send tommorow", 10, 4), "I send tommorow");
+        assert_eq!(late("it is one of those and we will tihnk ", 10, 4), "it is one of those and we will think ");
         assert_eq!(late("i dont ", 10, 4), "I don't ");
         // Whatever the app is like, a word is as it was typed or as it's fixed.
         for (gap, lag) in [(10, 1), (20, 1), (10, 4), (20, 5), (20, 9), (30, 20), (8, 2), (4, 2), (10, 25), (10, 60)] {

@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::os::fd::{AsFd, AsRawFd};
 use std::time::{Duration, Instant, SystemTime};
-use wayland_client::protocol::{wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_subcompositor};
+use wayland_client::protocol::{wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
 use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_v3::{ContentHint, ContentPurpose};
 use wayland_protocols_misc::zwp_input_method_v2::client::{zwp_input_method_manager_v2 as manager, zwp_input_method_v2 as method};
@@ -65,7 +65,8 @@ struct Typist {
     speller: Speller,
     seen: Option<SystemTime>,
     compositor: Option<wl_compositor::WlCompositor>,
-    subs: Option<wl_subcompositor::WlSubcompositor>,
+    /// The word a fix on its way puts there.
+    mark: Option<String>,
     shm: Option<wl_shm::WlShm>,
     pointer: Option<wl_pointer::WlPointer>,
     bubble: Option<Bubble>,
@@ -122,7 +123,7 @@ fn serve() -> Result<(), String> {
         speller: Speller::load(kit::typing::words().into_iter()),
         seen: kit::typing::changed(),
         compositor: None,
-        subs: None,
+        mark: None,
         shm: None,
         pointer: None,
         bubble: None,
@@ -140,8 +141,8 @@ fn serve() -> Result<(), String> {
     queue.roundtrip(&mut t).map_err(|e| e.to_string())?;
     let (Some(seat), Some(manager)) = (&t.seat, &t.manager) else { return Err("the compositor has no input methods".into()) };
     let method = manager.get_input_method(seat, &qh, ());
-    if let (Some(c), Some(s), Some(m)) = (&t.compositor, &t.subs, &t.shm) {
-        t.bubble = Some(Bubble::new(c, s, m, &method, &qh));
+    if let (Some(c), Some(m)) = (&t.compositor, &t.shm) {
+        t.bubble = Some(Bubble::new(c, m, &method, &qh));
     }
     t.method = Some(method);
     let (mut input, mut buf) = (Vec::new(), [0u8; 4096]);
@@ -358,6 +359,9 @@ impl Typist {
         if self.editor.open() {
             return self.answer();
         }
+        if let (Some(word), Some(b)) = (self.mark.take(), &mut self.bubble) {
+            b.mark(&word, &text[..cursor], &self.qh);
+        }
         if let Some(offer) = offered
             && let Some(picked) = offer.number(&text, cursor).and_then(|i| offer.take(i, true)) {
             return self.take(picked);
@@ -394,9 +398,7 @@ impl Typist {
         if let Some(edit) = self.editor.typed(&text[..cursor], &self.speller, self.sentences) {
             self.write(&edit);
             self.rest = None;
-            if let (Some(word), Some(b)) = (self.editor.fixed.take(), &mut self.bubble) {
-                b.mark(&word, &text[..cursor], &edit, &self.qh);
-            }
+            self.mark = self.editor.fixed.take();
         }
         if let Some(word) = self.editor.refused.take() {
             self.leave(&word);
@@ -410,7 +412,6 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Typist {
             match interface.as_str() {
                 "wl_seat" if t.seat.is_none() => t.seat = Some(r.bind(name, 1, qh, ())),
                 "wl_compositor" => t.compositor = Some(r.bind(name, version.min(6), qh, ())),
-                "wl_subcompositor" => t.subs = Some(r.bind(name, 1, qh, ())),
                 "wl_shm" => t.shm = Some(r.bind(name, 1, qh, ())),
                 "zwp_input_method_manager_v2" => t.manager = Some(r.bind(name, 1, qh, ())),
                 _ => {}

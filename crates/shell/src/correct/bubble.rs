@@ -2,7 +2,7 @@
 //! from once the cursor rests at one that looks wrong. The compositor places it, as an input
 //! method's popup, below the line that is written in.
 
-use super::{Typist, editor::Edit};
+use super::Typist;
 use gtk::{cairo, pango};
 use kit::paint;
 use kit::palette::Rgb;
@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::io::Write;
 use std::os::fd::{AsFd, FromRawFd, OwnedFd};
 use std::time::{Duration, Instant};
-use wayland_client::protocol::{wl_buffer, wl_compositor, wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface};
+use wayland_client::protocol::{wl_buffer, wl_compositor, wl_shm, wl_shm_pool, wl_surface};
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 use wayland_protocols_misc::zwp_input_method_v2::client::{zwp_input_method_v2::ZwpInputMethodV2, zwp_input_popup_surface_v2::{self as popup, ZwpInputPopupSurfaceV2}};
 
@@ -20,6 +20,8 @@ const IN: f64 = 0.14;
 const LINE: f64 = 1.1;
 const LINE_IN: f64 = 0.18;
 const LINE_OUT: f64 = 0.4;
+/// Wider than what is left of the screen after any cursor.
+const STRIP: f64 = 4096.0;
 /// Room around the pill for its shadow.
 const EDGE: f64 = 14.0;
 const TOP: f64 = 5.0;
@@ -75,18 +77,16 @@ pub struct Chip {
 
 enum Shown {
     Nothing,
-    /// A line under `word`, which ends `at` bytes into the text, this long and this far from the
-    /// cursor.
-    Line { since: Instant, word: String, at: usize, width: f64, away: f64 },
+    /// A line under a word that ends `away` before the cursor, in a strip that starts far to the
+    /// left. Where in there it goes isn't known before the compositor has placed the strip, and
+    /// stays as it is once more is typed.
+    Line { since: Instant, width: f64, away: f64, x: Option<f64>, text: String },
     Chips { since: Instant, chips: Vec<Chip>, hover: Option<usize> },
 }
 
 pub struct Bubble {
     shm: wl_shm::WlShm,
     surface: wl_surface::WlSurface,
-    /// The line lies to the left of the cursor, where the popup itself can't reach.
-    line: wl_surface::WlSurface,
-    sub: wl_subsurface::WlSubsurface,
     _popup: ZwpInputPopupSurfaceV2,
     shown: Shown,
     /// Where each chip is, from left to right.
@@ -99,14 +99,10 @@ pub struct Bubble {
 }
 
 impl Bubble {
-    pub fn new(compositor: &wl_compositor::WlCompositor, subs: &wl_subcompositor::WlSubcompositor, shm: &wl_shm::WlShm, method: &ZwpInputMethodV2, qh: &QueueHandle<Typist>) -> Bubble {
-        let (surface, line) = (compositor.create_surface(qh, ()), compositor.create_surface(qh, ()));
-        let none = compositor.create_region(qh, ());
-        line.set_input_region(Some(&none));
-        none.destroy();
+    pub fn new(compositor: &wl_compositor::WlCompositor, shm: &wl_shm::WlShm, method: &ZwpInputMethodV2, qh: &QueueHandle<Typist>) -> Bubble {
+        let surface = compositor.create_surface(qh, ());
         let popup = method.get_input_popup_surface(&surface, qh, ());
-        let sub = subs.get_subsurface(&line, &surface, qh, ());
-        Bubble { shm: shm.clone(), surface, line, sub, _popup: popup, shown: Shown::Nothing, spots: Vec::new(), scale: 1, tall: 18.0, next: None, look: Look::default() }
+        Bubble { shm: shm.clone(), surface, _popup: popup, shown: Shown::Nothing, spots: Vec::new(), scale: 1, tall: 18.0, next: None, look: Look::default() }
     }
 
     /// When it wants to be drawn again.
@@ -128,28 +124,35 @@ impl Bubble {
         }
     }
 
-    /// Marks `word`, which `edit` puts into the text `before` the cursor.
-    pub fn mark(&mut self, word: &str, before: &str, edit: &Edit, qh: &QueueHandle<Typist>) {
-        let text = format!("{}{}", &before[..before.len() - edit.delete], edit.insert);
-        let Some(at) = text.rfind(word).map(|i| i + word.len()) else { return };
+    /// Marks `word`, the last one like it in the text `before` the cursor.
+    pub fn mark(&mut self, word: &str, before: &str, qh: &QueueHandle<Typist>) {
+        let Some(at) = before.rfind(word).map(|i| i + word.len()) else { return };
         // What the app writes with isn't known; most text is about this wide for its height.
         let px = self.tall * 0.74;
-        let (width, away) = (self.measure(word, px), self.measure(&text[at..], px));
-        self.shown = Shown::Line { since: Instant::now(), word: word.into(), at, width, away };
+        let (width, away) = (self.measure(word, px), self.measure(&before[at..], px));
+        self.shown = Shown::Line { since: Instant::now(), width, away, x: None, text: before.into() };
         self.draw(qh);
     }
 
-    /// The popup goes along with the cursor, so the line stays behind by what was typed since.
+    /// The compositor put the popup so that the cursor is at `x` in it.
+    fn placed(&mut self, cursor: f64, qh: &QueueHandle<Typist>) {
+        if let Shown::Line { since, width, away, x, text } = &mut self.shown
+            && !text.is_empty() {
+            let to = cursor - *away - width.ceil();
+            if *x != Some(to) && to >= 0.0 {
+                if x.replace(to).is_none() { *since = Instant::now(); }
+                self.draw(qh);
+            }
+        }
+    }
+
+    /// The line stays where it is when the cursor moves on, but not on another line of text.
     pub fn moved(&mut self, before: &str, qh: &QueueHandle<Typist>) {
-        let px = self.tall * 0.74;
-        let Shown::Line { word, at, .. } = &self.shown else { return };
-        // Until the word is there, or once the line is another one, there's nothing to measure by.
-        let Some(rest) = before.get(*at..).filter(|r| before[..*at].ends_with(word.as_str()) && !r.contains('\n')) else { return };
-        let now = self.measure(rest, px);
-        if let Shown::Line { away, .. } = &mut self.shown
-            && (*away - now).abs() > 0.5 {
-            *away = now;
-            self.draw(qh);
+        let Shown::Line { text, .. } = &mut self.shown else { return };
+        if before.is_empty() || before.ends_with('\n') {
+            self.hide(qh);
+        } else if text != before {
+            text.clear();
         }
     }
 
@@ -191,41 +194,39 @@ impl Bubble {
         let again = now + FRAME;
         match &self.shown {
             Shown::Nothing => {
-                self.line.attach(None, 0, 0);
-                self.line.commit();
                 self.surface.attach(None, 0, 0);
                 self.surface.commit();
                 self.spots.clear();
             }
-            Shown::Line { since, width, away, .. } => {
+            Shown::Line { since, width, x, .. } => {
                 let t = (now - *since).as_secs_f64();
                 if t >= LINE || *width < 2.0 {
                     self.shown = Shown::Nothing;
                     return self.draw(qh);
                 }
-                let (w, accent) = (width.ceil() + 2.0, self.look.accent);
+                let (w, accent) = (width.ceil(), middle(self.look.accent));
                 let come = if self.look.still { 1.0 } else { ease(t / LINE_IN) };
                 let go = ((LINE - t) / LINE_OUT).clamp(0.0, 1.0);
-                // It starts at the cursor and runs back over the word.
-                let image = self.image(w, 2.0, |cr| {
-                    let from = w * (1.0 - come);
-                    let fade = cairo::LinearGradient::new(from, 0.0, w, 0.0);
+                // A popup starts at the cursor, unless it's so wide that it has to move left.
+                let image = self.image(STRIP, 2.0, |cr| {
+                    let Some(x) = *x else {
+                        // Something has to be there for it to be shown at all.
+                        cr.set_source_rgba(accent.r, accent.g, accent.b, 0.01);
+                        let _ = cr.paint();
+                        return;
+                    };
+                    // It starts at the cursor and runs back over the word.
+                    let from = x + w * (1.0 - come);
+                    let fade = cairo::LinearGradient::new(from, 0.0, x + w, 0.0);
                     let stop = |at, a| fade.add_color_stop_rgba(at, accent.r, accent.g, accent.b, a);
                     stop(0.0, 0.0);
                     stop((8.0 / w).min(0.5), go);
                     stop(1.0, go);
                     let _ = cr.set_source(&fade);
-                    paint::rounded(cr, from, 0.0, w - from, 2.0, 1.0);
+                    paint::rounded(cr, from, 0.0, x + w - from, 2.0, 1.0);
                     let _ = cr.fill();
                 });
-                // Something has to be on the popup itself for it to be shown at all.
-                let speck = self.image(1.0, 1.0, |cr| {
-                    cr.set_source_rgba(accent.r, accent.g, accent.b, 0.01);
-                    let _ = cr.paint();
-                });
-                self.sub.set_position(-(w as i32) - away.round() as i32, 0);
-                self.put(&self.line, image, qh);
-                self.put(&self.surface, speck, qh);
+                self.put(&self.surface, image, qh);
                 self.next = Some(if come < 1.0 || go < 1.0 { again } else { *since + Duration::from_secs_f64(LINE - LINE_OUT) }.max(again));
             }
             Shown::Chips { since, chips, hover } => {
@@ -284,8 +285,6 @@ impl Bubble {
                     let _ = cr.pop_group_to_source();
                     let _ = cr.paint_with_alpha(come);
                 });
-                self.line.attach(None, 0, 0);
-                self.line.commit();
                 self.put(&self.surface, image, qh);
                 self.spots = spots;
                 self.next = (come < 1.0).then_some(again);
@@ -327,6 +326,19 @@ impl Bubble {
     }
 }
 
+/// `c` neither too light for a white page nor too dark for a black one, as the app's isn't known.
+fn middle(c: Rgb) -> Rgb {
+    let luma = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+    let most = c.r.max(c.g).max(c.b);
+    let least = c.r.min(c.g).min(c.b);
+    // A pale colour gets its own hue back before it is darkened.
+    let strong = |v: f64| if most - least > 0.06 { (v - least) / (most - least) * 0.7 + 0.25 } else { v };
+    let c = if luma > 0.6 { Rgb::new(strong(c.r), strong(c.g), strong(c.b)) } else { c };
+    let luma = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+    let to = |v: f64| if luma > 0.5 { v * 0.5 / luma } else if luma < 0.3 { v + (1.0 - v) * (0.3 - luma) / (1.0 - luma) } else { v };
+    Rgb::new(to(c.r), to(c.g), to(c.b))
+}
+
 fn ease(t: f64) -> f64 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
 }
@@ -351,18 +363,18 @@ impl Dispatch<wl_surface::WlSurface, ()> for Typist {
 }
 
 impl Dispatch<ZwpInputPopupSurfaceV2, ()> for Typist {
-    fn event(t: &mut Self, _: &ZwpInputPopupSurfaceV2, e: popup::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let popup::Event::TextInputRectangle { height, .. } = e
-            && let Some(b) = &mut t.bubble
-            && (8..=120).contains(&height) {
-            b.tall = height.into();
+    fn event(t: &mut Self, _: &ZwpInputPopupSurfaceV2, e: popup::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let popup::Event::TextInputRectangle { x, height, .. } = e
+            && let Some(b) = &mut t.bubble {
+            if (8..=120).contains(&height) {
+                b.tall = height.into();
+            }
+            b.placed(x.into(), qh);
         }
     }
 }
 
 delegate_noop!(Typist: ignore wl_compositor::WlCompositor);
-delegate_noop!(Typist: ignore wl_subcompositor::WlSubcompositor);
-delegate_noop!(Typist: ignore wl_subsurface::WlSubsurface);
 delegate_noop!(Typist: ignore wl_shm::WlShm);
 delegate_noop!(Typist: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Typist: ignore wayland_client::protocol::wl_region::WlRegion);
