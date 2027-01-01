@@ -39,6 +39,7 @@ mod free;
 mod gamebar;
 mod glide;
 mod glow;
+mod hints;
 mod gpu;
 mod gsr;
 mod hooks;

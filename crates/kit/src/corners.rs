@@ -37,6 +37,15 @@ pub enum Panel {
 }
 
 impl Panel {
+    /// What the panel is called, as people read it.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::None => "Nothing",
+            Self::Workspaces => "Workspaces",
+            Self::Control => "Control Center",
+        }
+    }
+
     pub const fn value(self) -> &'static str {
         match self {
             Self::None => "none",

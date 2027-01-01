@@ -251,6 +251,14 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
                     crate::switcher::key(app, 1);
                     "ok".into()
                 }
+                "hints-on" => {
+                    crate::hints::show(app);
+                    "ok".into()
+                }
+                "hints-off" => {
+                    crate::hints::hide();
+                    "ok".into()
+                }
                 "windows-back" => {
                     crate::switcher::key(app, -1);
                     "ok".into()

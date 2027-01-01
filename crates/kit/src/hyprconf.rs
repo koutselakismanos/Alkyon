@@ -149,10 +149,30 @@ fn action(b: &Bind, across: bool) -> Option<String> {
 /// digit-keybinds.lua: every shortcut in effect, each unbinding its keys first so digit's
 /// binding replaces whatever the user's config put there.
 pub fn render_keybinds(binds: &[Bind]) -> String {
-    render_keybinds_with(binds, keybinds::spaces_across())
+    render_keybinds_with(binds, keybinds::spaces_across(), crate::prefs::flag(&crate::prefs::read(), "hold_hints", true))
 }
 
-fn render_keybinds_with(binds: &[Bind], across: bool) -> String {
+/// Holding Super alone shows the shell's hints; another key or letting go takes them away.
+/// 133 and 134 are the Super keys.
+fn hold_hints() -> String {
+    let exec = |arg: &str| format!("hl.exec_cmd({})", lua_str(&format!("{} key {arg}", bin().join("digitctl").display())));
+    format!(
+        "-- Holding Super alone for a moment shows what the keys do (Settings > Keyboard).\n\
+         do\n    local held, hinting, timer = false, false, nil\n    \
+         local function stop()\n        if timer then\n            timer:set_enabled(false)\n            timer = nil\n        end\n        \
+         if hinting then\n            hinting = false\n            {off}\n        end\n    end\n    \
+         hl.on(\"input.keyboard.key\", function(code, _, state)\n        \
+         if code == 133 or code == 134 then\n            \
+         if state == 1 then\n                stop()\n                held = true\n                \
+         timer = hl.timer(function()\n                    if held then\n                        hinting = true\n                        {on}\n                    end\n                end, {{ timeout = 380, type = \"oneshot\" }})\n            \
+         elseif state == 0 and held then\n                held = false\n                stop()\n            end\n        \
+         elseif held and state == 1 then\n            held = false\n            stop()\n        end\n    end)\nend\n\n",
+        on = exec("hints-on"),
+        off = exec("hints-off"),
+    )
+}
+
+fn render_keybinds_with(binds: &[Bind], across: bool, hints: bool) -> String {
     // A shortcut on several combinations is bound once for each.
     let binds = &keybinds::expand(binds);
     let mut out = String::from(
@@ -201,6 +221,9 @@ fn render_keybinds_with(binds: &[Bind], across: bool) -> String {
          -- Settings lets keys through to itself while you record a new shortcut; Escape leaves.\n\
          hl.define_submap(\"digit-capture\", function()\n    hl.bind(\"ESCAPE\", hl.dsp.submap(\"reset\"))\nend)\n\n",
     );
+    if hints {
+        out.push_str(&hold_hints());
+    }
     // A saved override keeps its keys if a new default lands on the same combination.
     let taken: Vec<_> = binds.iter().filter(|b| supports(b) && (keybinds::changed(&b.id) || b.id.starts_with("custom-"))).map(|b| keybinds::normalize(&b.keys)).collect();
     let mut placed = Vec::new();
@@ -655,11 +678,19 @@ mod tests {
     }
 
     #[test]
+    fn holding_super_for_hints_is_written_only_while_on() {
+        let on = render_keybinds_with(&[], false, true);
+        assert!(on.contains("key hints-on\")") && on.contains("key hints-off\")") && on.contains("timeout = 380"));
+        let off = render_keybinds_with(&[], false, false);
+        assert!(!off.contains("hints-") && !off.contains("input.keyboard.key"));
+    }
+
+    #[test]
     fn super_alone_binds_either_super_key_on_release_and_niri_leaves_it_out() {
         let mut launcher = keybinds::defaults().into_iter().find(|b| b.id == "launcher").unwrap();
         launcher.id = "custom-0".into();
         launcher.keys = "SUPER".into();
-        let rendered = render_keybinds_with(std::slice::from_ref(&launcher), false);
+        let rendered = render_keybinds_with(std::slice::from_ref(&launcher), false, false);
         let lines: Vec<&str> = rendered.lines().filter(|l| l.starts_with("bind(")).collect();
         assert_eq!(lines.len(), 2);
         for (line, key) in lines.iter().zip(["Super_L", "Super_R"]) {
@@ -894,13 +925,13 @@ mod tests {
     #[test]
     fn workspaces_are_reached_the_way_they_lie() {
         let binds: Vec<_> = keybinds::defaults().into_iter().filter(|b| b.id.starts_with("focus-") || b.id.starts_with("move-") || b.id.starts_with("workspace-") || b.id.starts_with("to-workspace-")).collect();
-        let stacked = render_keybinds_with(&binds, false);
+        let stacked = render_keybinds_with(&binds, false, false);
         assert!(stacked.contains("bind(\"SUPER + SHIFT + DOWN\", move_toward(\"down\", 1))"));
         assert!(stacked.contains("bind(\"SUPER + LEFT\", per_layout({ default = focus_toward(\"left\"), scrolling = hl.dsp.layout(\"focus l\") }))"));
         assert!(stacked.contains("bind(\"SUPER + SHIFT + LEFT\", per_layout({ default = hl.dsp.window.move({ direction = \"left\" }), scrolling = hl.dsp.layout(\"swapcol l\") }))"));
         assert!(stacked.contains("bind(\"SUPER + PAGE_DOWN\", step_workspace(1))"));
         assert!(stacked.contains("bind(\"SUPER + SHIFT + PAGE_UP\", move_step_workspace(-1))"));
-        let across = render_keybinds_with(&binds, true);
+        let across = render_keybinds_with(&binds, true, false);
         assert!(across.contains("bind(\"SUPER + LEFT\", per_layout({ default = focus_toward(\"left\", -1), scrolling = focus_or_workspace(hl.dsp.layout(\"focus l\"), -1) }))"));
         assert!(across.contains("bind(\"SUPER + SHIFT + RIGHT\", per_layout({ default = move_toward(\"right\", 1), scrolling = move_or_workspace(hl.dsp.layout(\"swapcol r\"), 1) }))"));
         assert!(across.contains("bind(\"SUPER + UP\", focus_toward(\"up\"))"));
@@ -916,7 +947,7 @@ mod tests {
     #[test]
     fn wheel_focus_and_window_defaults_render_to_hyprland_actions() {
         let binds: Vec<_> = keybinds::defaults().into_iter().filter(|b| matches!(b.id.as_str(), "focus-up" | "workspace-next" | "workspace-prev") || b.id.starts_with("window-")).collect();
-        let rendered = render_keybinds_with(&binds, false);
+        let rendered = render_keybinds_with(&binds, false, false);
         // The arrows focus, on to the workspace past the last window; the wheel steps workspaces.
         assert!(rendered.contains("bind(\"SUPER + UP\", focus_toward(\"up\", -1))"));
         assert!(rendered.contains("bind(\"SUPER + mouse_up\", step_workspace(-1))"));
