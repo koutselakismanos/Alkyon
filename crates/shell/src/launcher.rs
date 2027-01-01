@@ -584,6 +584,8 @@ impl Launcher {
         let canvas: Canvas = glib::Object::new();
         canvas.set_size_request(SURFACE_W as i32, SURFACE_H as i32);
         let field = gtk::Text::new();
+        // Names and sums are typed here, which aren't spelled like sentences.
+        field.set_input_hints(gtk::InputHints::LOWERCASE);
         field.add_css_class("digit-field");
         field.set_valign(gtk::Align::Start);
         field.set_halign(gtk::Align::Start);

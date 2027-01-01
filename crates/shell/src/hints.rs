@@ -273,6 +273,7 @@ fn shortcuts() -> Vec<(String, &'static str)> {
         ("clipboard", "Clipboard"),
         ("control", "Control Center"),
         ("dictate", "Speak to type"),
+        ("fix-language", "Fix wrong language"),
         ("snap", "Screenshot"),
         ("shortcuts", "All shortcuts"),
     ]

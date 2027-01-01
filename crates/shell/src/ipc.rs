@@ -299,6 +299,10 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
                     crate::config::settings("overview", &app.cfg);
                     "ok".into()
                 }
+                "fix-language" => {
+                    crate::typing::flip();
+                    "ok".into()
+                }
                 "dictate" => {
                     crate::dictate::toggle(app);
                     "ok".into()

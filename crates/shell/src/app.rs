@@ -755,6 +755,7 @@ impl App {
         if before.apps_hidden != next.apps_hidden || before.apps_shown != next.apps_shown {
             crate::appgrid::refresh_search();
         }
+        crate::typing::apply(self);
         kit::appearance::apply_gtk();
         kit::motion::refresh();
         let motion = kit::motion::reduced();
@@ -905,6 +906,7 @@ impl App {
         // A window that came or went leaves the workspaces themselves as they were.
         crate::overview::changed();
         if moved {
+            crate::typing::front(self);
             if let Some(id) = now_focused.filter(|i| !i.is_empty()) {
                 let stamp = glib::real_time() / 1_000_000;
                 let list = self.apps.list();

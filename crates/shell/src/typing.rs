@@ -1,0 +1,151 @@
+//! Keeps `digit correct` going, which fixes small mistakes and words typed in the wrong keyboard
+//! language (see `correct`), and tells it which app is in front.
+
+use crate::app::App;
+use gtk::{gio, glib, prelude::*};
+use serde_json::{Value, json};
+use std::cell::{Cell, RefCell};
+use std::ffi::OsStr;
+use std::rc::{Rc, Weak};
+use std::time::Duration;
+
+struct Worker {
+    process: gio::Subprocess,
+    input: gio::OutputStream,
+}
+
+thread_local! {
+    static APP: RefCell<Weak<App>> = const { RefCell::new(Weak::new()) };
+    static WORKER: RefCell<Option<Worker>> = const { RefCell::new(None) };
+    /// The settings it was last told.
+    static TOLD: RefCell<Value> = const { RefCell::new(Value::Null) };
+    static ALLOW: Cell<Option<bool>> = const { Cell::new(None) };
+    /// Something else is typing, which needs no fixing.
+    static PAUSED: Cell<u32> = const { Cell::new(0) };
+    static TRIES: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Starts, tells or ends it as the settings say.
+pub fn apply(app: &Rc<App>) {
+    APP.set(Rc::downgrade(app));
+    let t = crate::config::table();
+    let (fix, layouts) = (kit::typing::fix(&t), kit::xkb::chosen(&t));
+    let wanted = fix || layouts.len() > 1;
+    let now = json!({ "fix": fix, "sentences": kit::typing::sentences(&t), "layouts": layouts });
+    if !wanted {
+        // Its input closes with it, and it ends.
+        WORKER.with(|w| w.borrow_mut().take());
+        TOLD.set(Value::Null);
+        return;
+    }
+    if WORKER.with(|w| w.borrow().is_none()) {
+        TRIES.set(0);
+        start(app);
+    }
+    if TOLD.with(|t| *t.borrow() != now) && tell(&now) {
+        TOLD.set(now);
+    }
+    ALLOW.set(None);
+    front(app);
+}
+
+fn start(app: &Rc<App>) {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let flags = gio::SubprocessFlags::STDIN_PIPE | gio::SubprocessFlags::STDOUT_PIPE;
+    let Ok(process) = crate::child::spawn(&[exe.as_os_str(), OsStr::new("correct")], flags) else { return };
+    let (Some(input), Some(output)) = (process.stdin_pipe(), process.stdout_pipe()) else { return };
+    WORKER.with(|w| *w.borrow_mut() = Some(Worker { process: process.clone(), input }));
+    TOLD.set(Value::Null);
+    ALLOW.set(None);
+    let weak = Rc::downgrade(app);
+    glib::spawn_future_local(async move {
+        let lines = gio::DataInputStream::new(&output);
+        while let Ok(Some(line)) = lines.read_line_utf8_future(glib::Priority::DEFAULT).await {
+            let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+            if let Some(to) = v.get("flipped") {
+                switch(to.as_u64());
+            }
+        }
+        // It ended. Another input method has its place, the one of a shell just replaced for a
+        // moment, or something went wrong; either way it's tried a few times more.
+        if WORKER.with(|w| w.borrow_mut().take_if(|w| w.process == process).is_none()) {
+            return;
+        }
+        let tries = TRIES.get() + 1;
+        TRIES.set(tries);
+        if tries > 4 {
+            return;
+        }
+        glib::timeout_future(Duration::from_secs(1 << tries)).await;
+        if let Some(app) = weak.upgrade() && WORKER.with(|w| w.borrow().is_none()) {
+            start(&app);
+            apply(&app);
+        }
+    });
+}
+
+fn tell(v: &Value) -> bool {
+    // A line is far shorter than what a pipe holds, so this doesn't wait.
+    let Some(input) = WORKER.with(|w| w.borrow().as_ref().map(|w| w.input.clone())) else { return false };
+    input.write_all(format!("{v}\n").as_bytes(), gio::Cancellable::NONE).is_ok()
+}
+
+/// Another window has the keyboard, or the same one still: mistakes are fixed unless it's a
+/// terminal, a code editor or an app the user left out.
+pub fn front(app: &App) {
+    if WORKER.with(|w| w.borrow().is_none()) {
+        return;
+    }
+    let id = app.running.borrow().iter().find(|r| r.focused).map(|r| r.app_id.clone()).unwrap_or_default();
+    let skip = kit::prefs::list(&crate::config::table(), kit::typing::SKIP);
+    let list = app.apps.list();
+    let known = app.apps.find(&id).and_then(|i| list.get(i)).map(|e| e.id.clone()).unwrap_or_default();
+    let allow = PAUSED.get() == 0 && kit::typing::allowed(&id, &known, &skip);
+    if ALLOW.get() != Some(allow) && tell(&json!({ "allow": allow })) {
+        ALLOW.set(Some(allow));
+    }
+}
+
+/// Keeps out of text that isn't typed by hand for as long as what it returns is kept.
+pub fn pause() -> Pause {
+    PAUSED.set(PAUSED.get() + 1);
+    if ALLOW.get() == Some(true) && tell(&json!({ "allow": false })) {
+        ALLOW.set(Some(false));
+    }
+    Pause
+}
+
+pub struct Pause;
+
+impl Drop for Pause {
+    fn drop(&mut self) {
+        // The last letters may still be on their way to the app.
+        glib::timeout_add_local_once(Duration::from_millis(300), || {
+            PAUSED.set(PAUSED.get().saturating_sub(1));
+            if let Some(app) = APP.with(|a| a.borrow().upgrade()) {
+                front(&app);
+            }
+        });
+    }
+}
+
+/// The last words as they'd be in the other keyboard language, and that language from here on.
+pub fn flip() {
+    glib::spawn_future_local(async {
+        let current = gio::spawn_blocking(kit::wm::layouts).await.ok().flatten().map_or(0, |l| l.1);
+        if !tell(&json!({ "flip": current })) {
+            switch(None);
+        }
+    });
+}
+
+/// To layout `to`, or the next one where no words were changed.
+fn switch(to: Option<u64>) {
+    gio::spawn_blocking(move || {
+        let Some((all, now)) = kit::wm::layouts().filter(|l| l.0.len() > 1) else { return };
+        let to = to.map_or((now + 1) % all.len(), |to| to as usize);
+        if to != now && to < all.len() {
+            kit::wm::set_layout(to);
+        }
+    });
+}
