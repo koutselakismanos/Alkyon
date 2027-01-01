@@ -71,6 +71,8 @@ pub struct Pane {
     search_cache: RefCell<Option<search::Cache>>,
     pub cut: Rc<RefCell<Vec<String>>>,
     pending: RefCell<Option<String>>,
+    /// Selected items being read again, which drops them from the selection: selected anew after.
+    kept: RefCell<Vec<String>>,
     /// A just-created item to rename in place as soon as it shows up in the view.
     rename_new: RefCell<Option<String>>,
     /// A model change is waiting for the views to have taken it in (see `after_change`).
@@ -489,6 +491,7 @@ impl Pane {
             search_cache: RefCell::new(None),
             cut: Rc::new(RefCell::new(Vec::new())),
             pending: RefCell::new(None),
+            kept: RefCell::new(Vec::new()),
             rename_new: RefCell::new(None),
             changing: Cell::new(false),
             top: Cell::new(false),
@@ -1219,6 +1222,13 @@ impl Pane {
             }
         });
         let me = self.weak();
+        self.dir.connect_replacing(move |was, name| {
+            let Some(p) = me.upgrade().filter(|p| !p.sel.selection().is_empty()) else { return };
+            if p.find_top(|f| f.name().to_str() == Some(was)).is_some_and(|pos| p.sel.is_selected(pos)) {
+                p.kept.borrow_mut().push(name.to_string());
+            }
+        });
+        let me = self.weak();
         self.sorted.connect_items_changed(move |_, _, _, _| {
             if let Some(p) = me.upgrade() {
                 p.after_change();
@@ -1469,6 +1479,11 @@ impl Pane {
                 match p.view.get() {
                     View::Grid => p.grid.scroll_to(0, gtk::ListScrollFlags::empty(), None),
                     View::List => p.list.scroll_to(0, None::<&gtk::ColumnViewColumn>, gtk::ListScrollFlags::empty(), None),
+                }
+            }
+            for name in p.kept.take() {
+                if let Some(pos) = p.find_top(|f| f.name().to_str() == Some(name.as_str())) {
+                    p.sel.select_item(pos, false);
                 }
             }
             p.sync_empty();
@@ -2260,6 +2275,37 @@ mod rename_tests {
             assert!(missed.is_empty(), "row {pos} of {} misses {missed:?}", list.width());
         }
         assert_eq!(at(40.0, list.height() as f64 - 4.0), None, "below the last file is the folder");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_selected_file_written_over_stays_selected() {
+        if !crate::alone("pane::rename_tests::a_selected_file_written_over_stays_selected") || gtk::init().is_err() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("digit-over-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["a", "b", "c"] {
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        let pane = Pane::new(&gio::File::for_path(&dir));
+        let win = gtk::Window::new();
+        win.set_child(Some(&pane.root));
+        win.present();
+        assert!(settle(3000, || pane.info_at(2).is_some()), "the folder never listed");
+        pane.select_name("b");
+        let chosen = || pane.selected().iter().map(|i| (i.name().to_string_lossy().into_owned(), i.size())).collect::<Vec<_>>();
+        assert!(settle(3000, || chosen() == [("b".to_string(), 0)]));
+        // As a converted file takes the place of the empty one that held its name.
+        std::fs::write(dir.join(".made"), "xyz").unwrap();
+        std::fs::rename(dir.join(".made"), dir.join("b")).unwrap();
+        assert!(settle(3000, || chosen() == [("b".to_string(), 3)]), "{:?}", chosen());
+        // And it doesn't come back once let go of.
+        pane.sel.unselect_all();
+        std::fs::write(dir.join("b"), "xyzxyz").unwrap();
+        assert!(settle(3000, || pane.find_top(|f| f.size() == 6).is_some()));
+        settle(200, || false);
+        assert_eq!(chosen(), []);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
