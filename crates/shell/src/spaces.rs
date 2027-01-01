@@ -254,7 +254,7 @@ fn build(app: &Rc<App>) -> Shared {
     window.add_css_class("digit");
     window.set_default_size(SURFACE_W as i32, SURFACE_H as i32);
     let paint = Paint::new(SURFACE_W as i32, SURFACE_H as i32);
-    window.set_child(Some(&paint));
+    crate::blur::glass(&window, &paint);
     let st = Rc::new(RefCell::new(State {
         app: app.clone(),
         window: window.clone(),
@@ -786,13 +786,13 @@ impl State {
         if fade < 0.003 && rise < 0.003 {
             return;
         }
-        let pal = self.app.palette_at(now);
+        let pal = self.app.glass_at(now);
         let cfg = &self.app.cfg;
         let (w, _) = self.size();
         let rect = self.placement(now);
         let radius = RADIUS * self.app.round();
         s.save();
-        panel_corner::slab(s, self.corner, rect, radius, FILLET, pal.body.alpha(1.0));
+        panel_corner::slab(s, self.corner, rect, radius, FILLET, pal.body);
         s.push_rounded_clip(&panel_corner::clip(self.corner, rect, radius, FILLET));
         s.translate(&graphene::Point::new(rect.x as f32, rect.y as f32));
         s.push_opacity(fade);

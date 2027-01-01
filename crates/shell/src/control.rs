@@ -395,7 +395,7 @@ impl Control {
         window.set_keyboard_mode(KeyboardMode::None);
         window.add_css_class("digit");
         let canvas: Canvas = glib::Object::new();
-        window.set_child(Some(&canvas));
+        crate::blur::glass(&window, &canvas);
         let state = Rc::new(RefCell::new(State {
             app: app.clone(),
             window,
@@ -1398,7 +1398,7 @@ impl State {
         if rise <= 0.001 {
             return;
         }
-        let pal = self.app.palette_at(now);
+        let pal = self.app.glass_at(now);
         let app = self.app.clone();
         let cfg = &app.cfg;
         let canvas = self.canvas.clone();

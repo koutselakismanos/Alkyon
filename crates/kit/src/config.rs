@@ -87,6 +87,8 @@ pub struct Config {
     pub menubar_app_icon: bool,
     /// What the menu bar lies on: a soft "shadow", "glass", or nothing ("clear").
     pub menubar_look: String,
+    /// What the shell's panels are made of (see `glass`).
+    pub panel_glass: String,
     /// When the menu bar hides, and what of it (see `barhide`).
     pub menubar_mode: String,
     pub menubar_hide: String,
@@ -267,6 +269,7 @@ impl Default for Config {
             menubar: true,
             menubar_app_icon: true,
             menubar_look: "shadow".into(),
+            panel_glass: "frosted".into(),
             menubar_mode: String::new(),
             menubar_hide: "off".into(),
             menubar_solid: false,

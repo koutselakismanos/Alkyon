@@ -34,7 +34,7 @@ impl State {
         let Some(id) = self.charge.open.clone() else { return 0.0 };
         let v = crate::battchart::shown(&self.app, &id, self.charge.week);
         let cfg = self.app.cfg.clone();
-        let look = Look { widget: self.canvas.upcast_ref(), cfg: &cfg, colors: Colors::panel(&self.app.palette_at(now)), round: self.app.round(), feel: &self.feel, now };
+        let look = Look { widget: self.canvas.upcast_ref(), cfg: &cfg, colors: Colors::panel(&self.app.glass_at(now)), round: self.app.round(), feel: &self.feel, now };
         let (reveal, drawn) = (self.charge.reveal.value(now).clamp(0.0, 1.0), self.charge.drawn.value(now));
         let spans = [(Hit::Span(false), "Day", !self.charge.week), (Hit::Span(true), "Week", self.charge.week)];
         chart::card(s, &look, &v, &spans, x0, y, inner, reveal, drawn, shift, hits)

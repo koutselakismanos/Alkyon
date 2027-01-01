@@ -532,7 +532,7 @@ impl Strip {
     fn draw_bar(&self, s: &gtk::Snapshot, look: Look, now: i64) {
         let imp = self.imp();
         let Some(app) = imp.app.borrow().upgrade() else { return };
-        let pal = app.palette_at(now);
+        let pal = app.glass_at(now);
         let w = self.width() as f64;
         let h = imp.header.get();
         let (t, slab, radius, lift, menu) = (look.widen, look.slab, look.radius, look.lift, look.menu);

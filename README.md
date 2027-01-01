@@ -16,10 +16,14 @@ and [Tether](https://github.com/zackb/tether) for the iPhone in place of KDE Con
 curl -fsSLO https://raw.githubusercontent.com/koutselakismanos/Alkyon/main/install.sh && bash install.sh
 ```
 
-`bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
+`bash install.sh --glass` rebuilds Liquid glass after a Hyprland update. `bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
 
 **3D and CAD files:** press Space on a STEP, IGES, STL, 3MF, OBJ, GLB or DXF file, then drag to turn it.
 With KiCad installed (`sudo dnf install kicad`), its boards and schematics open the same way.
+
+**Glass panels:** the tray, dock, launcher and menus are frosted glass. Settings > Appearance > Panels also has Solid, and
+Liquid, which bends what is behind the edges. Liquid is drawn by [HyprGlass](https://github.com/hyprnux/hyprglass).
+On niri the panels stay solid.
 
 **Quick ask:** type a short question in the launcher (Super+Space), or `ask` and anything, and press Enter. A small model
 on the computer answers, or Claude through your own Claude Code: choose in Settings > Spotlight. The first question

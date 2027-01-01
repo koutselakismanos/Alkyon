@@ -434,7 +434,7 @@ fn present(st: &Shared) {
 }
 
 fn restyle(s: &State) {
-    let pal = s.app.gamebar_palette(s.app.palette.get());
+    let pal = s.app.gamebar_palette(s.app.palette.get().opaque());
     s.css.load_from_string(&format!(
         "scrolledwindow.digit-notes, scrolledwindow.digit-notes > viewport, textview.digit-notes, textview.digit-notes > text {{ background: transparent; color: {}; caret-color: {}; font-family: \"{}\"; font-size: 14px; }} textview.digit-notes > text > selection {{ background: {}; }}",
         draw::css(pal.ink_main),
