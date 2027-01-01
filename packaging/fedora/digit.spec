@@ -117,11 +117,9 @@ Recommends:     plasma-breeze-common
 
 Suggests:       fwupd
 Suggests:       tesseract
-Suggests:       scrcpy
-Suggests:       android-tools
+Suggests:       tether
 Suggests:       libjxl-utils
 Suggests:       gvfs-afc
-Suggests:       kde-connect
 Suggests:       gstreamer1-plugins-good
 Suggests:       gstreamer1-plugin-libav
 Suggests:       openrgb

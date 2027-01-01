@@ -421,6 +421,7 @@ fn run(supervised: bool) {
     power::start(&app);
     powermode::start(&app);
     bluetooth::start(&app);
+    phone::watch(&app);
     let refresh_devices = devices::start(&app);
     watch_config(&app, refresh_devices);
     batterylog::start(&app);

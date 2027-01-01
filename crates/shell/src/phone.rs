@@ -1,78 +1,273 @@
-//! The paired phone, as KDE Connect's daemon sees it: battery, signal, the notifications it
-//! mirrors and recent calls. The notch's Phone tab draws it; D-Bus signals keep it current.
+//! The iPhone, as Tether's daemon sees it: battery, carrier, the notifications it mirrors and
+//! the calls going on. The notch's Phone tab draws it; one subscribed connection keeps it current.
 
-use crate::app::App;
-use gtk::{gdk, gio, glib, prelude::*};
+use crate::app::{App, Ending, Peek};
+use gtk::glib;
+use kit::tether;
+use serde_json::{Value, json};
 use std::cell::RefCell;
+use std::io::{BufRead, BufReader};
+use std::os::unix::net::UnixStream;
 use std::rc::{Rc, Weak};
+use std::time::Duration;
 
-const BUS: &str = "org.kde.kdeconnect";
-const PROPS: &str = "org.freedesktop.DBus.Properties";
+/// How many notifications the tab lists, and how many are kept so dismissed ones make room.
+const SHOWN: usize = 12;
+const KEPT: usize = 50;
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Note {
-    pub path: String,
+    pub uid: u32,
     pub app: String,
     pub title: String,
     pub text: String,
-    pub icon: Option<gdk::Texture>,
     pub dismissable: bool,
+    at: i64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Call {
+    pub path: String,
+    pub who: String,
+    /// Waiting to be answered.
+    pub ringing: bool,
+    state: String,
+}
+
+impl Call {
+    pub fn label(&self) -> String {
+        let who = &self.who;
+        match self.state.as_str() {
+            "incoming" | "waiting" => format!("Incoming call from {who}"),
+            "dialing" | "alerting" => format!("Calling {who}"),
+            "held" | "response_and_hold" => format!("On hold: {who}"),
+            _ => format!("On a call with {who}"),
+        }
+    }
 }
 
 #[derive(Clone)]
 pub struct Phone {
+    /// Its Bluetooth address, or its certificate's fingerprint when paired over Wi-Fi only.
     pub id: String,
     pub name: String,
     pub reachable: bool,
-    /// KDE Connect's device type: "phone", "tablet", "desktop", "laptop" or "tv".
-    pub kind: String,
-    /// The phone's address on the local network, for mirroring over Wi-Fi.
-    pub address: Option<String>,
-    pub battery: Option<(i32, bool)>,
-    /// Network type ("LTE") and strength, 0 to 4.
-    pub signal: Option<(String, i32)>,
+    /// Why it isn't reachable, in the daemon's words when it has them.
+    pub why: String,
+    pub battery: Option<i32>,
+    /// The carrier with its strength, 0 to 5.
+    pub signal: Option<String>,
+    /// Why notifications can't arrive yet, when they can't.
+    pub notes_why: String,
     pub notes: Vec<Note>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Action {
-    Ring,
     Clipboard,
-    Browse,
-    Mirror,
+    Open,
 }
 
-const ACTIONS: [(Action, &str, &str); 4] = [
-    (Action::Mirror, "cast", "Mirror screen"),
-    (Action::Ring, "ring_volume", "Ring"),
-    (Action::Clipboard, "content_paste_go", "Send clipboard"),
-    (Action::Browse, "folder_open", "Browse files"),
-];
+const ACTIONS: [(Action, &str, &str); 2] = [(Action::Clipboard, "content_paste_go", "Send clipboard"), (Action::Open, "open_in_new", "Open Tether")];
 
-struct Call {
-    label: String,
-    /// Until when it shows; one going on shows until it ends.
-    until: Option<i64>,
+/// A device paired or connected over Wi-Fi.
+#[derive(Default)]
+struct Wifi {
+    id: String,
+    name: String,
+    connected: bool,
+    computer: bool,
+}
+
+/// What the daemon has said.
+#[derive(Default)]
+struct Model {
+    address: String,
+    /// The phone can be woken over Bluetooth to fetch what is waiting for it.
+    doorbell: bool,
+    /// Bluetooth devices, by address and name.
+    devices: Vec<(String, String)>,
+    wifi: Vec<Wifi>,
+    connection: Value,
+    notes: Vec<Note>,
+    calls: Vec<Call>,
+}
+
+/// What a message leaves to do.
+#[derive(Default, Debug, PartialEq)]
+struct Then {
+    ask: Vec<&'static str>,
+    /// Who just started ringing.
+    ringing: Vec<String>,
+    /// A status line to show.
+    said: Option<String>,
+}
+
+fn text(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_string()
+}
+
+fn array(v: &Value) -> &[Value] {
+    v.as_array().map_or(&[], Vec::as_slice)
+}
+
+fn note_from(v: &Value) -> Option<Note> {
+    let uid = u32::try_from(v["uid"].as_u64()?).ok()?;
+    let app = [text(&v["app_name"]), text(&v["app_id"])].into_iter().find(|a| !a.is_empty()).unwrap_or_default();
+    let body = [text(&v["subtitle"]), text(&v["body"])].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · ");
+    Some(Note { uid, app, title: text(&v["title"]), text: body.replace('\n', " "), dismissable: v["negative_action"] == true, at: v["timestamp"].as_i64().unwrap_or(0) })
+}
+
+fn call_from(v: &Value) -> Option<Call> {
+    let state = text(&v["state"]);
+    if state == "disconnected" {
+        return None;
+    }
+    let who = [text(&v["name"]), text(&v["number"])].into_iter().find(|w| !w.is_empty()).unwrap_or_else(|| "Unknown caller".into());
+    Some(Call { path: text(&v["path"]), who, ringing: v["ringing"] == true, state })
+}
+
+impl Model {
+    /// Takes in a message; `None` for one that changes nothing here.
+    fn take(&mut self, m: &Value) -> Option<Then> {
+        let mut then = Then::default();
+        match m["command"].as_str()? {
+            "state_snapshot" => {
+                self.wifi = array(&m["paired_devices"]).iter().map(|d| Wifi { id: text(&d["fingerprint"]), name: text(&d["device_name"]), ..Wifi::default() }).collect();
+                for c in array(&m["connected_clients"]).iter().filter(|c| c["paired"] == true) {
+                    self.connected(c);
+                }
+            }
+            "client_connected" if m["paired"] == true => self.connected(m),
+            "client_disconnected" | "pair_accepted" | "forget_device_result" => then.ask.push("state_snapshot"),
+            "bt_status" => {
+                let address = text(&m["device_address"]);
+                self.doorbell = m["doorbell_subscribed"] == true;
+                if address != self.address {
+                    self.address = address;
+                    then.ask.extend(["bt_list_devices", "bt_connection", "bt_list_notifications", "bt_list_calls"]);
+                }
+            }
+            "bt_pair_result" | "bt_unpair_result" => then.ask.extend(["bt_status", "bt_list_devices"]),
+            "bt_devices" => self.devices = array(&m["devices"]).iter().map(|d| (text(&d["address"]), text(&d["name"]))).collect(),
+            "bt_connection_changed" => {
+                if m["ancs_ready"] == true && self.connection["ancs_ready"] != true {
+                    then.ask.push("bt_list_notifications");
+                }
+                if m["calls"]["available"] != true {
+                    self.calls.clear();
+                }
+                self.connection = m.clone();
+            }
+            "bt_notifications" => {
+                self.notes = array(&m["notifications"]).iter().filter_map(note_from).collect();
+                self.sort();
+            }
+            "bt_notification" => {
+                let note = note_from(m)?;
+                self.notes.retain(|n| n.uid != note.uid);
+                self.notes.insert(0, note);
+                self.sort();
+            }
+            "bt_notification_removed" => self.forget(m)?,
+            "bt_notification_action_result" if m["success"] == true => self.forget(m)?,
+            "bt_notification_action_result" => then.said = Some("The iPhone couldn't dismiss it".into()),
+            "bt_calls" => {
+                let calls: Vec<Call> = array(&m["calls"]).iter().filter_map(call_from).collect();
+                then.ringing = calls.iter().filter(|c| c.ringing && !self.calls.iter().any(|old| old.ringing && old.path == c.path)).map(|c| c.who.clone()).collect();
+                self.calls = calls;
+            }
+            "bt_call_result" if m["success"] != true => then.said = Some([text(&m["message"]), "The call didn't go through".into()].into_iter().find(|t| !t.is_empty()).unwrap_or_default()),
+            "clipboard_content" => {
+                let empty = text(&m["content"]).is_empty() && m["image"] != true;
+                then.said = Some(
+                    if empty {
+                        "The clipboard is empty"
+                    } else if self.wifi.iter().any(|w| w.connected && !w.computer) {
+                        "Clipboard sent"
+                    } else if self.doorbell {
+                        "Tap the notice on your iPhone to get it"
+                    } else {
+                        "Open Tether on your iPhone to get it"
+                    }
+                    .into(),
+                );
+            }
+            _ => return None,
+        }
+        Some(then)
+    }
+
+    fn connected(&mut self, c: &Value) {
+        let (id, name) = (text(&c["fingerprint"]), text(&c["device_name"]));
+        let computer = c["device"] == "computer";
+        self.wifi.retain(|w| w.id != id);
+        self.wifi.push(Wifi { id, name, connected: true, computer });
+    }
+
+    fn sort(&mut self) {
+        self.notes.sort_by(|a, b| (b.at, b.uid).cmp(&(a.at, a.uid)));
+        self.notes.truncate(KEPT);
+    }
+
+    fn forget(&mut self, m: &Value) -> Option<()> {
+        let uid = m["uid"].as_u64()?;
+        self.notes.retain(|n| n.uid as u64 != uid);
+        Some(())
+    }
+
+    /// The phone picked for Bluetooth, else one known over Wi-Fi.
+    fn phone(&self) -> Option<Phone> {
+        let wifi = self.wifi.iter().filter(|w| !w.computer).max_by_key(|w| w.connected);
+        let (id, name) = if self.address.is_empty() {
+            let w = wifi?;
+            (w.id.clone(), w.name.clone())
+        } else {
+            let found = self.devices.iter().find(|(a, _)| a.eq_ignore_ascii_case(&self.address)).map(|(_, n)| n.clone());
+            (self.address.clone(), found.filter(|n| !n.is_empty()).or_else(|| wifi.map(|w| w.name.clone())).unwrap_or_default())
+        };
+        let c = &self.connection;
+        let bluetooth = !self.address.is_empty() && (c["classic_connected"] == true || c["le_connected"] == true);
+        let reachable = bluetooth || wifi.is_some_and(|w| w.connected);
+        let why = match c["link_reason"].as_str() {
+            _ if reachable => String::new(),
+            Some(r) if !self.address.is_empty() && !r.is_empty() => r.to_string(),
+            _ => "Open Tether on your iPhone".into(),
+        };
+        let calls = &c["calls"];
+        let signal = (bluetooth && calls["available"] == true && calls["indicators"] != false).then(|| {
+            if calls["service"] == false {
+                return "No service".to_string();
+            }
+            let carrier = [text(&calls["operator"]), "Signal".into()].into_iter().find(|t| !t.is_empty()).unwrap_or_default();
+            format!("{carrier} {}/5", calls["signal"].as_u64().unwrap_or(0).min(5))
+        });
+        let notes_why = match (c["ancs_ready"] == true, c["ancs_reason"].as_str()) {
+            (false, Some(r)) if reachable => r.to_string(),
+            _ => String::new(),
+        };
+        Some(Phone {
+            id,
+            name: if name.is_empty() { "iPhone".into() } else { name },
+            reachable,
+            why,
+            battery: c["battery"].as_i64().filter(|_| bluetooth).map(|b| b.clamp(0, 100) as i32),
+            signal,
+            notes_why,
+            notes: self.notes.iter().take(SHOWN).cloned().collect(),
+        })
+    }
 }
 
 #[derive(Default)]
 struct State {
-    /// Whether the daemon answered at all; without it the tab explains how to get KDE Connect.
-    daemon: bool,
-    phone: Option<Phone>,
-    paired: Vec<Paired>,
-    /// The device picked in the switcher, if any.
-    chosen: Option<String>,
-    /// The latest call, as "Incoming call from …".
-    call: Option<Call>,
-    /// scrcpy is installed, so the screen can be mirrored.
-    scrcpy: bool,
-    /// A short status line from the last action, such as why mirroring failed, and when it was set.
+    /// Where to write while the daemon is there.
+    link: Option<UnixStream>,
+    installed: bool,
+    model: Model,
+    /// A short status line from the last action, such as why a call didn't go through, and when it was set.
     note: Option<(String, i64)>,
-    loading: bool,
-    again: bool,
     watching: bool,
-    icons: Vec<(String, i32, gdk::Texture)>,
 }
 
 thread_local! {
@@ -80,7 +275,20 @@ thread_local! {
 }
 
 pub fn phone() -> Option<Phone> {
-    STATE.with(|s| s.borrow().phone.clone())
+    STATE.with(|s| s.borrow().model.phone())
+}
+
+pub fn calls() -> Vec<Call> {
+    STATE.with(|s| s.borrow().model.calls.clone())
+}
+
+/// Whether the daemon is there; without it the tab says what is missing.
+pub fn daemon() -> bool {
+    STATE.with(|s| s.borrow().link.is_some())
+}
+
+pub fn installed() -> bool {
+    STATE.with(|s| s.borrow().installed)
 }
 
 /// The last action's status line, for a few seconds after it was set.
@@ -89,337 +297,239 @@ pub fn note() -> Option<String> {
     STATE.with(|s| s.borrow().note.clone()).filter(|(_, at)| now - at < 6_000_000).map(|(n, _)| n)
 }
 
-fn set_note(app: &Weak<App>, text: &str) {
-    STATE.with(|s| s.borrow_mut().note = Some((text.to_string(), glib::monotonic_time())));
-    if let Some(app) = app.upgrade() {
-        app.redraw();
-        // Clear it from the screen once it expires.
-        let weak = Rc::downgrade(&app);
-        glib::timeout_add_local_once(std::time::Duration::from_millis(6100), move || {
-            if let Some(app) = weak.upgrade() {
-                app.redraw();
-            }
-        });
-    }
-}
-
-/// The paired device the switcher moves to next, when there is more than one.
-pub fn next() -> Option<Paired> {
-    STATE.with(|s| {
-        let s = s.borrow();
-        let at = s.paired.iter().position(|p| s.phone.as_ref().is_some_and(|c| c.id == p.id))?;
-        (s.paired.len() > 1).then(|| s.paired[(at + 1) % s.paired.len()].clone())
-    })
-}
-
-pub fn switch(app: &Rc<App>) {
-    let Some(n) = next() else { return };
-    STATE.with(|s| s.borrow_mut().chosen = Some(n.id));
-    refresh(app);
-}
-
-impl Phone {
-    pub fn glyph(&self) -> &'static str {
-        match self.kind.as_str() {
-            "tablet" => "tablet_android",
-            "desktop" => "desktop_windows",
-            "laptop" => "laptop",
-            "tv" => "tv",
-            _ => "smartphone",
+fn set_note(app: &Rc<App>, text: String) {
+    STATE.with(|s| s.borrow_mut().note = Some((text, glib::monotonic_time())));
+    app.redraw();
+    // Clear it from the screen once it expires.
+    let weak = Rc::downgrade(app);
+    glib::timeout_add_local_once(Duration::from_millis(6100), move || {
+        if let Some(app) = weak.upgrade() {
+            app.redraw();
         }
-    }
-}
-
-pub fn daemon() -> bool {
-    STATE.with(|s| s.borrow().daemon)
-}
-
-pub fn call() -> Option<String> {
-    let now = glib::monotonic_time();
-    STATE.with(|s| s.borrow().call.as_ref().filter(|c| c.until.is_none_or(|until| now < until)).map(|c| c.label.clone()))
+    });
 }
 
 /// The buttons for the phone, as an action, its icon and its name.
-pub fn actions() -> Vec<(Action, &'static str, &'static str)> {
-    let scrcpy = STATE.with(|s| s.borrow().scrcpy);
-    ACTIONS.into_iter().filter(|a| a.0 != Action::Mirror || scrcpy).collect()
+pub fn actions() -> &'static [(Action, &'static str, &'static str)] {
+    &ACTIONS
 }
 
-/// What a telephony event of KDE Connect says about the call with `who`: its line, and for how
-/// many seconds it shows (None: until the call ends). None for an event that ends or isn't one.
-fn call_line(event: &str, who: &str) -> Option<(String, Option<i64>)> {
-    match event {
-        // Up to 26.12 the daemon doesn't tell that a call was picked up or ended.
-        "callReceived" | "ringing" => Some((format!("Incoming call from {who}"), Some(60))),
-        "missedCall" => Some((format!("Missed call from {who}"), Some(600))),
-        "talking" => Some((format!("On a call with {who}"), None)),
-        _ => None,
-    }
-}
-
-async fn call_bus(conn: &gio::DBusConnection, path: &str, iface: &str, method: &str, args: Option<glib::Variant>) -> Option<glib::Variant> {
-    conn.call_future(Some(BUS), path, iface, method, args.as_ref(), None, gio::DBusCallFlags::NONE, 3000).await.ok()
-}
-
-async fn props(conn: &gio::DBusConnection, path: &str, iface: &str) -> Option<glib::VariantDict> {
-    let v = call_bus(conn, path, PROPS, "GetAll", Some((iface,).to_variant())).await?;
-    Some(glib::VariantDict::new(Some(&v.child_value(0))))
-}
-
-fn get<T: glib::variant::FromVariant>(d: &glib::VariantDict, key: &str) -> Option<T> {
-    d.lookup_value(key, None).and_then(|v| v.get::<T>())
-}
-
-async fn icon(path: &str) -> Option<gdk::Texture> {
-    if path.is_empty() {
-        return None;
-    }
-    let px = 18 * crate::images::scale();
-    if let Some(t) = STATE.with(|s| s.borrow().icons.iter().find(|(p, n, _)| p == path && *n == px).map(|(_, _, t)| t.clone())) {
-        return Some(t);
-    }
-    let t = crate::sni::file_icon(path.to_string(), px).await?;
+fn send(message: Value) {
     STATE.with(|s| {
-        let mut s = s.borrow_mut();
-        s.icons.push((path.to_string(), px, t.clone()));
-        let mut bytes: usize = s.icons.iter().map(|(_, _, t)| texture_bytes(t)).sum();
-        while s.icons.len() > 48 || bytes > 2 * 1024 * 1024 {
-            let (_, _, old) = s.icons.remove(0);
-            bytes -= texture_bytes(&old);
-        }
-    });
-    Some(t)
-}
-
-fn texture_bytes(t: &gdk::Texture) -> usize {
-    t.width() as usize * t.height() as usize * 4
-}
-
-/// A paired device in the switcher.
-#[derive(Clone)]
-pub struct Paired {
-    pub id: String,
-    pub name: String,
-}
-
-async fn fetch(conn: &gio::DBusConnection, chosen: Option<String>) -> (bool, Vec<Paired>, Option<Phone>) {
-    let Some(ids) = call_bus(conn, "/modules/kdeconnect", "org.kde.kdeconnect.daemon", "devices", Some((false, true).to_variant())).await else { return (false, Vec::new(), None) };
-    let ids: Vec<String> = ids.child_value(0).get().unwrap_or_default();
-    let mut paired = Vec::new();
-    // The one picked in the switcher, else a reachable phone, then a reachable tablet or laptop,
-    // then anything out of reach.
-    let mut best: Option<(u8, String, glib::VariantDict)> = None;
-    for id in ids {
-        let path = format!("/modules/kdeconnect/devices/{id}");
-        let Some(d) = props(conn, &path, "org.kde.kdeconnect.device").await else { continue };
-        let reachable = get::<bool>(&d, "isReachable").unwrap_or(false);
-        paired.push(Paired { id: id.clone(), name: get::<String>(&d, "name").unwrap_or_else(|| id.clone()) });
-        let rank = if chosen.as_deref() == Some(id.as_str()) { 9 } else { reachable as u8 * 2 + (get::<String>(&d, "type").as_deref() == Some("phone")) as u8 };
-        if best.as_ref().is_none_or(|(r, _, _)| rank > *r) {
-            best = Some((rank, id, d));
-        }
-    }
-    let Some((_, id, d)) = best else { return (true, paired, None) };
-    (true, paired, Some(detail(conn, id, &d).await))
-}
-
-async fn detail(conn: &gio::DBusConnection, id: String, d: &glib::VariantDict) -> Phone {
-    let path = format!("/modules/kdeconnect/devices/{id}");
-    let reachable = get::<bool>(d, "isReachable").unwrap_or(false);
-    {
-        let name = get::<String>(d, "name").unwrap_or_else(|| id.clone());
-        let address = get::<Vec<String>>(d, "reachableAddresses").and_then(|a| a.into_iter().next());
-        let kind = get::<String>(d, "type").unwrap_or_else(|| "phone".into());
-        let mut phone = Phone { id: id.clone(), name, reachable, kind, address, battery: None, signal: None, notes: Vec::new() };
-        if reachable {
-            if let Some(b) = props(conn, &format!("{path}/battery"), "org.kde.kdeconnect.device.battery").await {
-                if get::<bool>(&b, "hasBattery").unwrap_or(true) {
-                    phone.battery = get::<i32>(&b, "charge").filter(|c| *c >= 0).map(|c| (c, get::<bool>(&b, "isCharging").unwrap_or(false)));
-                }
-            }
-            if let Some(c) = props(conn, &format!("{path}/connectivity_report"), "org.kde.kdeconnect.device.connectivity_report").await {
-                let kind = get::<String>(&c, "cellularNetworkType").unwrap_or_default();
-                if !kind.is_empty() && kind != "Unknown" {
-                    phone.signal = Some((kind, get::<i32>(&c, "cellularNetworkStrength").unwrap_or(0).clamp(0, 4)));
-                }
-            }
-            let notes_path = format!("{path}/notifications");
-            if let Some(v) = call_bus(conn, &notes_path, "org.kde.kdeconnect.device.notifications", "activeNotifications", None).await {
-                let list: Vec<String> = v.child_value(0).get().unwrap_or_default();
-                // Newest last on the daemon's side; show newest first.
-                for nid in list.iter().rev().take(12) {
-                    let npath = format!("{notes_path}/{nid}");
-                    let Some(n) = props(conn, &npath, "org.kde.kdeconnect.device.notifications.notification").await else { continue };
-                    let icon_path = if get::<bool>(&n, "hasIcon").unwrap_or(false) { get::<String>(&n, "iconPath").unwrap_or_default() } else { String::new() };
-                    phone.notes.push(Note {
-                        path: npath,
-                        app: get::<String>(&n, "appName").unwrap_or_default(),
-                        title: get::<String>(&n, "title").unwrap_or_default(),
-                        text: get::<String>(&n, "text").unwrap_or_default().replace('\n', " "),
-                        icon: icon(&icon_path).await,
-                        dismissable: get::<bool>(&n, "dismissable").unwrap_or(false),
-                    });
-                }
-            }
-        }
-        phone
-    }
-}
-
-/// Re-reads the phone; requests that land while one is running are folded into one more pass.
-pub fn refresh(app: &Rc<App>) {
-    watch(app);
-    let busy = STATE.with(|s| {
-        let mut s = s.borrow_mut();
-        if s.loading {
-            s.again = true;
-            return true;
-        }
-        s.loading = true;
-        s.scrcpy = glib::find_program_in_path("scrcpy").is_some();
-        false
-    });
-    if busy {
-        return;
-    }
-    let weak = Rc::downgrade(app);
-    glib::spawn_future_local(async move {
-        let result = match gio::bus_get_future(gio::BusType::Session).await {
-            Ok(conn) => fetch(&conn, STATE.with(|s| s.borrow().chosen.clone())).await,
-            Err(_) => (false, Vec::new(), None),
-        };
-        let again = STATE.with(|s| {
-            let mut s = s.borrow_mut();
-            (s.daemon, s.paired, s.phone) = result;
-            // Out of reach, the phone can't tell when its call ends.
-            if !s.phone.as_ref().is_some_and(|p| p.reachable) {
-                s.call.take_if(|c| c.until.is_none());
-            }
-            s.loading = false;
-            std::mem::take(&mut s.again)
-        });
-        let Some(app) = weak.upgrade() else { return };
-        crate::batterylog::note(&app);
-        app.redraw();
-        if let Some(c) = app.control.borrow().as_ref() {
-            c.changed();
-        }
-        if again {
-            refresh(&app);
+        if let Some(link) = &s.borrow().link {
+            let _ = tether::say(link, &message);
         }
     });
 }
 
-/// Follows the daemon's signals (notifications posted or removed, battery, reachability, calls)
-/// so the tab stays live without polling.
-fn watch(app: &Rc<App>) {
+fn ask(commands: &[&str]) {
+    for c in commands {
+        send(json!({ "command": c }));
+    }
+}
+
+enum Link {
+    Up(UnixStream),
+    Said(Value),
+    Down { installed: bool },
+}
+
+/// Keeps a connection to the daemon, starting it once if it is installed and not running.
+fn follow(tx: async_channel::Sender<Link>) {
+    let mut started = false;
+    loop {
+        if let Some(stream) = tether::connect() {
+            let Ok(writer) = stream.try_clone() else { return };
+            if tx.send_blocking(Link::Up(writer)).is_err() {
+                return;
+            }
+            for line in BufReader::new(stream).split(b'\n') {
+                let Ok(line) = line else { break };
+                if let Some(m) = tether::message(&String::from_utf8_lossy(&line))
+                    && tx.send_blocking(Link::Said(m)).is_err()
+                {
+                    return;
+                }
+            }
+        }
+        let installed = tether::installed();
+        if tx.send_blocking(Link::Down { installed }).is_err() {
+            return;
+        }
+        if installed && !std::mem::replace(&mut started, true) {
+            tether::start_daemon();
+            std::thread::sleep(Duration::from_millis(500));
+        } else {
+            std::thread::sleep(Duration::from_secs(3));
+        }
+    }
+}
+
+/// Connects once for the life of the shell.
+pub fn watch(app: &Rc<App>) {
     if STATE.with(|s| std::mem::replace(&mut s.borrow_mut().watching, true)) {
         return;
     }
+    let (tx, rx) = async_channel::unbounded();
+    let _ = std::thread::Builder::new().name("digit-tether".into()).spawn(move || follow(tx));
     let weak: Weak<App> = Rc::downgrade(app);
     glib::spawn_future_local(async move {
-        let Ok(conn) = gio::bus_get_future(gio::BusType::Session).await else { return };
-        let pending = Rc::new(std::cell::Cell::new(false));
-        let id = conn.subscribe_to_signal(Some(BUS), None, None, None, None, gio::DBusSignalFlags::NONE, move |sig| {
-            if sig.interface_name == "org.kde.kdeconnect.device.telephony" && sig.signal_name == "callReceived" {
-                let (event, number, contact): (String, String, String) = sig.parameters.get().unwrap_or_default();
-                let who = if contact.is_empty() { number } else { contact };
-                let line = call_line(&event, &who);
-                if let Some((_, Some(secs))) = line {
-                    // Clear it from the screen once it expires.
-                    let weak = weak.clone();
-                    glib::timeout_add_seconds_local_once(secs as u32 + 1, move || {
-                        if let Some(app) = weak.upgrade() {
-                            app.redraw();
-                        }
+        while let Ok(link) = rx.recv().await {
+            let Some(app) = weak.upgrade() else { break };
+            let before = level();
+            let then = match link {
+                Link::Up(stream) => {
+                    STATE.with(|s| {
+                        let mut s = s.borrow_mut();
+                        (s.link, s.installed) = (Some(stream), true);
                     });
+                    ask(&["subscribe", "bt_status", "bt_list_devices", "bt_list_notifications", "bt_list_calls"]);
+                    Then::default()
                 }
-                STATE.with(|s| s.borrow_mut().call = line.map(|(label, secs)| Call { label, until: secs.map(|s| glib::monotonic_time() + s * 1_000_000) }));
-            }
-            if pending.replace(true) {
-                return;
-            }
-            let (pending, weak) = (pending.clone(), weak.clone());
-            glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
-                pending.set(false);
-                if let Some(app) = weak.upgrade() {
-                    refresh(&app);
+                Link::Said(m) => {
+                    let Some(then) = STATE.with(|s| s.borrow_mut().model.take(&m)) else { continue };
+                    then
                 }
-            });
-        });
-        // The subscription lives as long as the shell.
-        std::mem::forget(id);
-    });
-}
-
-fn device_call(path: String, iface: &'static str, method: &'static str, args: Option<glib::Variant>) {
-    glib::spawn_future_local(async move {
-        if let Ok(conn) = gio::bus_get_future(gio::BusType::Session).await {
-            let _ = call_bus(&conn, &path, iface, method, args).await;
+                Link::Down { installed } => {
+                    let same = STATE.with(|s| {
+                        let mut s = s.borrow_mut();
+                        let same = s.link.is_none() && s.installed == installed;
+                        (s.link, s.installed, s.model) = (None, installed, Model::default());
+                        same
+                    });
+                    if same {
+                        continue;
+                    }
+                    Then::default()
+                }
+            };
+            ask(&then.ask);
+            for who in then.ringing {
+                app.request(Peek::Call { who });
+            }
+            // The announcement goes with the ringing.
+            if matches!(&*app.peek.borrow(), Some(Peek::Call { .. })) && !calls().iter().any(|c| c.ringing) {
+                app.dismiss(Ending::Closed);
+            }
+            if let Some(said) = then.said {
+                set_note(&app, said);
+            }
+            if level() != before {
+                crate::batterylog::note(&app);
+                if let Some(c) = app.control.borrow().as_ref() {
+                    c.changed();
+                }
+            }
+            app.redraw();
         }
     });
 }
 
-pub fn act(app: &Rc<App>, action: Action) {
-    let Some(p) = phone() else { return };
-    let base = format!("/modules/kdeconnect/devices/{}", p.id);
+fn level() -> Option<(i32, bool)> {
+    phone().and_then(|p| p.battery.map(|b| (b, p.reachable)))
+}
+
+/// Asks the daemon again about what it doesn't announce.
+pub fn refresh(app: &Rc<App>) {
+    watch(app);
+    ask(&["state_snapshot", "bt_status", "bt_list_devices", "bt_connection"]);
+}
+
+pub fn act(action: Action) {
     match action {
-        Action::Ring => device_call(format!("{base}/findmyphone"), "org.kde.kdeconnect.device.findmyphone", "ring", None),
-        Action::Clipboard => device_call(format!("{base}/clipboard"), "org.kde.kdeconnect.device.clipboard", "sendClipboard", None),
-        Action::Browse => device_call(format!("{base}/sftp"), "org.kde.kdeconnect.device.sftp", "startBrowsing", None),
-        Action::Mirror => mirror(app, &p),
+        Action::Clipboard => send(json!({"command": "clipboard_send"})),
+        Action::Open => tether::open_app(),
     }
 }
 
-/// Mirrors the phone's screen with scrcpy: over USB when adb sees the phone plugged in,
-/// otherwise over Wi-Fi at the address KDE Connect knows (which needs wireless debugging).
-fn mirror(app: &Rc<App>, p: &Phone) {
-    let weak = Rc::downgrade(app);
-    let (name, address) = (p.name.clone(), p.address.clone());
-    set_note(&weak, "Starting screen mirror…");
-    glib::spawn_future_local(async move {
-        let usb = gio::spawn_blocking(|| {
-            std::process::Command::new("adb").arg("devices").output().ok().is_some_and(|o| String::from_utf8_lossy(&o.stdout).lines().skip(1).any(|l| l.trim_end().ends_with("\tdevice")))
-        })
-        .await
-        .unwrap_or(false);
-        let mut argv = vec!["scrcpy".to_string(), format!("--window-title={name}")];
-        match (usb, address) {
-            (true, _) => {}
-            (false, Some(ip)) => argv.push(format!("--tcpip={ip}")),
-            (false, None) => {
-                set_note(&weak, "Plug the phone in over USB to mirror it");
-                return;
-            }
-        }
-        let os: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
-        let Ok(child) = gio::Subprocess::newv(&os, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE) else {
-            set_note(&weak, "Couldn't start scrcpy");
-            return;
-        };
-        let started = glib::monotonic_time();
-        let ok = child.wait_check_future().await.is_ok();
-        // A quick failure means it never connected; a long run that ends is just the window closing.
-        if !ok && glib::monotonic_time() - started < 15_000_000 {
-            let why = if usb { "Mirroring failed. Allow USB debugging on the phone" } else { "Couldn't reach the phone. Plug it in over USB or turn on wireless debugging" };
-            set_note(&weak, why);
-        }
-    });
+/// Answers or ends the call at `path`.
+pub fn answer(path: &str, yes: bool) {
+    send(json!({"command": "bt_call_action", "action": if yes { "answer" } else { "hangup" }, "path": path}));
 }
 
+/// Dismisses a notification on the iPhone itself.
 pub fn dismiss(note: &Note) {
-    device_call(note.path.clone(), "org.kde.kdeconnect.device.notifications.notification", "dismiss", None);
+    send(json!({"command": "bt_notification_action", "uid": note.uid, "action": "negative"}));
 }
 
 #[cfg(test)]
 mod tests {
-    use super::call_line;
+    use super::*;
+
+    fn take(model: &mut Model, m: Value) -> Then {
+        model.take(&m).expect("a message the model knows")
+    }
+
+    fn paired() -> Model {
+        let mut m = Model::default();
+        let then = take(&mut m, json!({"command": "bt_status", "device_address": "AA:BB:CC:DD:EE:FF", "doorbell_subscribed": false}));
+        assert!(then.ask.contains(&"bt_connection"));
+        take(&mut m, json!({"command": "bt_devices", "devices": [{"address": "aa:bb:cc:dd:ee:ff", "name": "Ada's iPhone"}]}));
+        m
+    }
 
     #[test]
-    fn calls_show_while_they_ring_and_go_when_they_end() {
-        assert_eq!(call_line("callReceived", "Ada"), Some(("Incoming call from Ada".into(), Some(60))));
-        assert_eq!(call_line("talking", "Ada"), Some(("On a call with Ada".into(), None)));
-        assert_eq!(call_line("missedCall", "Ada"), Some(("Missed call from Ada".into(), Some(600))));
-        assert_eq!(call_line("callEnded", "Ada"), None);
+    fn nothing_paired_is_no_phone() {
+        let mut m = Model::default();
+        take(&mut m, json!({"command": "state_snapshot", "paired_devices": [], "connected_clients": []}));
+        take(&mut m, json!({"command": "bt_status", "device_address": ""}));
+        take(&mut m, json!({"command": "bt_connection_changed", "device_present": false, "link_reason": "No paired iPhone selected."}));
+        assert!(m.phone().is_none());
+    }
+
+    #[test]
+    fn the_link_gives_its_reason_until_it_is_up() {
+        let mut m = paired();
+        take(&mut m, json!({"command": "bt_connection_changed", "classic_connected": false, "le_connected": false, "link_reason": "Out of range", "battery": null, "calls": null}));
+        let p = m.phone().unwrap();
+        assert_eq!((p.name.as_str(), p.reachable, p.why.as_str(), p.battery), ("Ada's iPhone", false, "Out of range", None));
+        let then = take(&mut m, json!({"command": "bt_connection_changed", "classic_connected": true, "ancs_ready": true, "battery": 80,
+            "calls": {"available": true, "indicators": true, "service": true, "operator": "Vodafone", "signal": 4, "battery": 4}}));
+        assert_eq!(then.ask, ["bt_list_notifications"]);
+        let p = m.phone().unwrap();
+        assert_eq!((p.reachable, p.battery, p.signal.as_deref()), (true, Some(80), Some("Vodafone 4/5")));
+    }
+
+    #[test]
+    fn a_phone_over_wifi_only_shows_and_a_computer_does_not() {
+        let mut m = Model::default();
+        take(&mut m, json!({"command": "client_connected", "paired": true, "fingerprint": "cc", "device_name": "desk", "device": "computer"}));
+        assert!(m.phone().is_none());
+        take(&mut m, json!({"command": "client_connected", "paired": true, "fingerprint": "aa", "device_name": "iPhone", "device": "phone"}));
+        let p = m.phone().unwrap();
+        assert_eq!((p.id.as_str(), p.reachable), ("aa", true));
+    }
+
+    #[test]
+    fn notifications_come_newest_first_and_go_when_dismissed() {
+        let mut m = paired();
+        take(&mut m, json!({"command": "bt_notifications", "notifications": [
+            {"uid": 1, "app_name": "Mail", "title": "Old", "subtitle": "", "body": "a\nb", "timestamp": 10, "negative_action": true}]}));
+        take(&mut m, json!({"command": "bt_notification", "uid": 2, "app_id": "com.x", "app_name": "", "title": "New", "body": "c", "timestamp": 20, "negative_action": false}));
+        let notes = m.phone().unwrap().notes;
+        assert_eq!(notes.iter().map(|n| (n.uid, n.app.as_str(), n.text.as_str(), n.dismissable)).collect::<Vec<_>>(), [(2, "com.x", "c", false), (1, "Mail", "a b", true)]);
+        assert_eq!(take(&mut m, json!({"command": "bt_notification_action_result", "uid": 1, "success": false})).said.as_deref(), Some("The iPhone couldn't dismiss it"));
+        assert_eq!(m.notes.len(), 2);
+        take(&mut m, json!({"command": "bt_notification_action_result", "uid": 1, "success": true}));
+        take(&mut m, json!({"command": "bt_notification_removed", "uid": 2}));
+        assert!(m.notes.is_empty());
+    }
+
+    #[test]
+    fn a_call_rings_once_and_ends() {
+        let mut m = paired();
+        let ringing = json!({"command": "bt_calls", "calls": [{"path": "/c1", "number": "+301", "withheld": false, "name": "Ada", "state": "incoming", "ringing": true}]});
+        assert_eq!(take(&mut m, ringing.clone()).ringing, ["Ada"]);
+        assert!(take(&mut m, ringing).ringing.is_empty());
+        assert_eq!(m.calls[0].label(), "Incoming call from Ada");
+        take(&mut m, json!({"command": "bt_calls", "calls": [{"path": "/c1", "number": "+301", "name": "", "state": "active", "ringing": false}]}));
+        assert_eq!((m.calls[0].label().as_str(), m.calls[0].ringing), ("On a call with +301", false));
+        take(&mut m, json!({"command": "bt_calls", "calls": [{"path": "/c1", "state": "disconnected"}]}));
+        assert!(m.calls.is_empty());
+    }
+
+    #[test]
+    fn an_unknown_message_changes_nothing() {
+        assert!(Model::default().take(&json!({"command": "bt_threads", "threads": []})).is_none());
     }
 }

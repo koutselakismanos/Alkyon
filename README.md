@@ -23,7 +23,7 @@ Modes can also start on a schedule, on a Wi-Fi network or while an app is open.
 ### [Send files from the notch](https://digit.rocks/#tray)
 
 Drag a file to the notch and drop it on a nearby phone or computer to send it
-via LocalSend or KDE Connect. You can also leave files in the tray, switch
+via LocalSend or, for an iPhone, [Tether](https://github.com/zackb/tether). You can also leave files in the tray, switch
 windows and drag them into another app.
 
 ![A file is dragged onto a phone in the notch and the transfer completes](docs/assets/notch.webp)
