@@ -97,6 +97,7 @@ Recommends:     7zip
 Recommends:     zip
 Recommends:     unzip
 Recommends:     tar
+Recommends:     bzip2
 Recommends:     wl-clipboard
 Recommends:     kitty
 Recommends:     cava

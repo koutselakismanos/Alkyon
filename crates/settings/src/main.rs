@@ -24,6 +24,7 @@ mod rules;
 mod screentime;
 mod sorter;
 mod search;
+mod speech;
 mod style;
 mod system;
 mod tiles;
