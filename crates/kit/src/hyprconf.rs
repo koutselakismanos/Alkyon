@@ -566,6 +566,7 @@ fn compositor_with(t: &toml::Table, motion: bool, reduced: bool) -> String {
     if scanout == 2 {
         out.push_str(&format!("hl.window_rule({{ name = \"digit-games\", match = {{ class = {} }}, content = \"game\" }})\n", lua_str(GAMES)));
     }
+    out.push_str(&crate::cursors::shake(t));
     out.push_str(&crate::glass::lua(panels, windows, crate::theme::light(), crate::glass::plugin().as_deref()));
     // Motion: how windows open and close, and which way workspaces slide.
     let enabled = !motion;
