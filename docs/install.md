@@ -68,6 +68,7 @@ ending it: log in on a console and set `lock_at_login = false` in
 | 3D and CAD files in Quick Look | not checked | `f3d f3d-python3 bubblewrap` | not checked |
 | DXF drawings in Quick Look | not checked | `python3-ezdxf python3-cairo python3-pillow bubblewrap` | not checked |
 | KiCad boards and schematics in Quick Look | not checked | `kicad f3d-python3 python3-numpy python3-gobject python3-cairo bubblewrap` | not checked |
+| Words inside PDFs in Spotlight | `poppler bubblewrap` | `poppler-utils bubblewrap` | `poppler-tools bubblewrap` |
 | Audio visualizer | `cava` | `cava` | `cava` |
 | Apps from Flathub | `flatpak` | `flatpak` | `flatpak` |
 | System apps in Store | `archlinux-appstream-data` | `PackageKit` | `PackageKit PackageKit-backend-zypp` |

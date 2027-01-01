@@ -82,3 +82,25 @@ pub fn enabled(l: &Listed, off: &Option<Vec<String>>) -> bool {
         None => l.default_on,
     }
 }
+
+/// Spotlight's own search for files: whether there is one, whether it looks inside them, and
+/// which folders it leaves out.
+#[derive(Clone, PartialEq, Debug)]
+pub struct FileSearch {
+    pub on: bool,
+    pub inside: bool,
+    pub skip: Vec<PathBuf>,
+}
+
+pub const FILES: &str = "file_search";
+pub const FILES_INSIDE: &str = "file_search_inside";
+pub const FILES_SKIP: &str = "file_search_skip";
+
+pub fn files(table: &toml::Table) -> FileSearch {
+    let on = crate::prefs::flag(table, FILES, true);
+    FileSearch {
+        on,
+        inside: on && crate::prefs::flag(table, FILES_INSIDE, true),
+        skip: crate::prefs::list(table, FILES_SKIP).iter().map(|p| crate::prefs::home(p)).collect(),
+    }
+}

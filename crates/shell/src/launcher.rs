@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
+mod files;
 mod quick;
 
 const PAD: f64 = 40.0;
@@ -76,6 +77,8 @@ enum Kind {
     Settings,
     Prism,
     Ask,
+    File,
+    Inside,
 }
 
 impl Kind {
@@ -94,6 +97,8 @@ impl Kind {
             Kind::Settings => "Settings",
             Kind::Prism => "Minecraft",
             Kind::Ask => "Quick ask",
+            Kind::File => "Files",
+            Kind::Inside => "Inside files",
         }
     }
 }
@@ -118,6 +123,7 @@ enum Act {
     More(usize),
     Scope(usize, String),
     Spawn(Vec<String>),
+    File(std::path::PathBuf),
     /// Asks the question here; with someone, switches to that answerer first.
     Ask(String, Option<kit::ask::Who>),
 }
@@ -158,7 +164,7 @@ fn prism_item(ins: &crate::prism::Instance, score: i32) -> Option<Item> {
     let argv = crate::prism::launch(&ins.id)?;
     let look = ins.icon.as_ref().map(|p| Look::Icon(gio::FileIcon::new(&gio::File::for_path(p)).upcast())).unwrap_or(Look::Symbol("deployed_code".into()));
     let detail = if ins.group.is_empty() { "Minecraft instance".to_string() } else { ins.group.clone() };
-    Some(Item { kind: Kind::Prism, act: Act::Spawn(argv), title: ins.name.clone(), detail, look, score })
+    Some(Item { kind: Kind::Prism, act: Act::Spawn(argv), title: ins.name.clone(), detail, sub: None, look, score })
 }
 
 /// A page or row in alkyon Settings, from the index Settings writes for Spotlight.
@@ -177,7 +183,7 @@ struct Setting {
 
 impl Setting {
     fn item(&self, score: i32) -> Item {
-        Item { kind: Kind::Settings, act: Act::Spawn(vec!["alkyon-settings".into(), self.link.clone()]), title: self.title.clone(), detail: if self.page { "Settings".into() } else { self.place.clone() }, look: Look::Symbol(self.icon.clone().into()), score }
+        Item { kind: Kind::Settings, act: Act::Spawn(vec!["alkyon-settings".into(), self.link.clone()]), title: self.title.clone(), detail: if self.page { "Settings".into() } else { self.place.clone() }, sub: None, look: Look::Symbol(self.icon.clone().into()), score }
     }
 }
 
@@ -282,6 +288,8 @@ struct Item {
     act: Act,
     title: String,
     detail: String,
+    /// A second line, with the parts of it that stand out.
+    sub: Option<(String, Vec<(usize, usize)>)>,
     look: Look,
     score: i32,
 }
@@ -289,6 +297,8 @@ struct Item {
 enum Line {
     Head(String),
     Item(usize),
+    /// An item with a second line under its title.
+    Tall(usize),
     /// A copied color, with chips that copy it in other formats.
     Palette(usize),
     /// Quick ask's answer, with its height.
@@ -300,14 +310,25 @@ impl Line {
         match self {
             Line::Head(_) => HEAD,
             Line::Item(_) => ROW,
-            Line::Palette(_) => CARD_H,
+            Line::Palette(_) | Line::Tall(_) => CARD_H,
             Line::Answer(h) => *h,
         }
     }
 
     /// Lines the keyboard selection can land on.
     fn pickable(&self) -> bool {
-        matches!(self, Line::Item(_) | Line::Palette(_))
+        matches!(self, Line::Item(_) | Line::Tall(_) | Line::Palette(_))
+    }
+
+    fn of(items: &[Item], i: usize) -> Line {
+        if items[i].sub.is_some() { Line::Tall(i) } else { Line::Item(i) }
+    }
+
+    fn item(&self) -> Option<usize> {
+        match self {
+            Line::Item(i) | Line::Tall(i) => Some(*i),
+            _ => None,
+        }
     }
 }
 
@@ -422,6 +443,7 @@ struct State {
     terms: Vec<String>,
     moved: bool,
     ask: quick::Ask,
+    files: files::Files,
 }
 
 #[derive(Clone)]
@@ -486,7 +508,7 @@ fn color_items(items: &mut Vec<Item>, c: kit::color::Color, original: &str, top:
         if value.eq_ignore_ascii_case(original.trim()) && i > 0 {
             continue;
         }
-        items.push(Item { kind: Kind::Color, act: Act::Copy(value.clone()), title: value, detail: format!("Copy {label}"), look: Look::Swatch(c), score: top - i as i32 });
+        items.push(Item { kind: Kind::Color, act: Act::Copy(value.clone()), title: value, detail: format!("Copy {label}"), sub: None, look: Look::Swatch(c), score: top - i as i32 });
     }
 }
 
@@ -512,7 +534,7 @@ fn clip_items(items: &mut Vec<Item>, colors: &mut Vec<(usize, Copied)>, query: &
                     continue;
                 }
                 let detail = if lines > 1 { format!("{lines} lines · {}", ago(c.at)) } else { format!("{} chars · {}", text.chars().count(), ago(c.at)) };
-                items.push(Item { kind: Kind::Clip, act: Act::Clip(c.clone()), title: line, detail, look: Look::Symbol("content_paste".into()), score });
+                items.push(Item { kind: Kind::Clip, act: Act::Clip(c.clone()), title: line, detail, sub: None, look: Look::Symbol("content_paste".into()), score });
             }
             crate::clip::Data::Image(_) => {
                 if !q.is_empty() && !"image picture screenshot".contains(q.as_str()) {
@@ -521,13 +543,13 @@ fn clip_items(items: &mut Vec<Item>, colors: &mut Vec<(usize, Copied)>, query: &
                 if let Some(t) = c.preview(scale) {
                     let (w, h) = c.dimensions().unwrap_or((t.width() as usize, t.height() as usize));
                     let title = format!("Image {w} × {h}");
-                    items.push(Item { kind: Kind::Clip, act: Act::Image(c.clone()), title, detail: ago(c.at), look: Look::Picture(t), score });
+                    items.push(Item { kind: Kind::Clip, act: Act::Image(c.clone()), title, detail: ago(c.at), sub: None, look: Look::Picture(t), score });
                 }
             }
         }
     }
     if all.is_empty() {
-        items.push(Item { kind: Kind::Clip, act: Act::Clear, title: "Nothing copied yet".into(), detail: "Copies appear here; kept only in memory".into(), look: Look::Symbol("content_paste_off".into()), score: 0 });
+        items.push(Item { kind: Kind::Clip, act: Act::Clear, title: "Nothing copied yet".into(), detail: "Copies appear here; kept only in memory".into(), sub: None, look: Look::Symbol("content_paste_off".into()), score: 0 });
     }
 }
 
@@ -666,6 +688,7 @@ impl Launcher {
             terms: Vec::new(),
             moved: false,
             ask: quick::Ask::default(),
+            files: files::Files::default(),
         }));
         *canvas.imp().state.borrow_mut() = Rc::downgrade(&state);
         let weak = Rc::downgrade(&state);
@@ -701,7 +724,7 @@ impl Launcher {
                 gdk::Key::Escape if mode != Mode::All => me.set_mode(Mode::All),
                 gdk::Key::Escape => me.close(),
                 gdk::Key::BackSpace if empty && mode != Mode::All => me.set_mode(Mode::All),
-                gdk::Key::Return | gdk::Key::KP_Enter => me.activate(None),
+                gdk::Key::Return | gdk::Key::KP_Enter => me.activate(None, ctrl),
                 gdk::Key::Down | gdk::Key::Tab => me.step_selection(1),
                 gdk::Key::Up | gdk::Key::ISO_Left_Tab => me.step_selection(-1),
                 gdk::Key::Page_Down => me.step_selection(6),
@@ -784,7 +807,7 @@ impl Launcher {
                 me.close();
                 crate::clip::clear();
             } else if let Some(line) = me.line_at(x, y) {
-                me.activate(Some(line));
+                me.activate(Some(line), false);
             } else if !me.inside(x, y) {
                 me.close();
             }
@@ -936,6 +959,7 @@ impl Launcher {
             let s = self.0.borrow();
             (s.window.clone(), s.field.clone())
         };
+        self.files_open(&table);
         field.set_text("");
         self.search();
         window.present();
@@ -981,6 +1005,7 @@ impl Launcher {
             if let Some(id) = s.caret_blink.take() { id.remove(); }
             (s.window.clone(), s.caret_paint.clone(), s.scrim.take())
         };
+        self.files_close();
         window.set_keyboard_mode(KeyboardMode::None);
         caret.queue_draw();
         if let Some(scrim) = scrim { scrim.destroy(); }
@@ -1220,11 +1245,15 @@ impl Launcher {
         let mut colors = Vec::new();
         if mode == Mode::Clip { clip_items(&mut clips, &mut colors, &query); }
         let emoji: Vec<Item> = if mode == Mode::Emoji {
-            crate::emoji::find(&query, 200).into_iter().map(|(text, name, score)| Item { kind: Kind::Emoji, act: Act::Emoji(text.clone()), title: name, detail: "Copy".into(), look: Look::Glyph(text), score }).collect()
+            crate::emoji::find(&query, 200).into_iter().map(|(text, name, score)| Item { kind: Kind::Emoji, act: Act::Emoji(text.clone()), title: name, detail: "Copy".into(), sub: None, look: Look::Glyph(text), score }).collect()
         } else {
             Vec::new()
         };
         let mut s = self.0.borrow_mut();
+        // "f …" looks for files alone; anything else for files among the rest.
+        let files_keyed = query.split_once(' ').filter(|(k, _)| s.scopes.iter().any(|sc| matches!(sc.reach, providers::Reach::Files) && sc.key.eq_ignore_ascii_case(k))).map(|(_, rest)| rest.trim().to_string());
+        let keyed_files = files_keyed.is_some();
+        let files_q = if mode == Mode::All && !run && !prism { files_keyed.unwrap_or_else(|| query.clone()) } else { String::new() };
         s.ask_follow(mode, &query);
         let apps = s.app.apps.list();
         let mut items: Vec<Item> = Vec::new();
@@ -1239,11 +1268,11 @@ impl Launcher {
             }
             if items.is_empty() {
                 let title = if s.prism.is_empty() { "No instances found".to_string() } else { format!("No instances match “{query}”") };
-                items.push(Item { kind: Kind::Prism, act: Act::Spawn(crate::prism::open().unwrap_or_default()), title, detail: "Open Prism Launcher".into(), look: Look::Symbol("deployed_code".into()), score: 0 });
+                items.push(Item { kind: Kind::Prism, act: Act::Spawn(crate::prism::open().unwrap_or_default()), title, detail: "Open Prism Launcher".into(), sub: None, look: Look::Symbol("deployed_code".into()), score: 0 });
             }
         } else if run {
             if !query.is_empty() {
-                items.push(Item { kind: Kind::Run, act: Act::Run(query.clone()), title: query.clone(), detail: "Run".into(), look: Look::Symbol("terminal".into()), score: 2000 });
+                items.push(Item { kind: Kind::Run, act: Act::Run(query.clone()), title: query.clone(), detail: "Run".into(), sub: None, look: Look::Symbol("terminal".into()), score: 2000 });
             }
         } else {
             if matches!(mode, Mode::All | Mode::Windows) && (!q.is_empty() || mode == Mode::Windows) {
@@ -1259,6 +1288,7 @@ impl Launcher {
                         act: Act::Window(w.id),
                         title,
                         detail,
+                        sub: None,
                         look: entry.and_then(|e| e.icon.clone()).map(Look::Icon).unwrap_or(Look::Symbol("select_window".into())),
                         score: hit + 60 - if w.focused { 40 } else { 0 },
                     });
@@ -1281,7 +1311,7 @@ impl Launcher {
                     let e = &apps[i];
                     let package = if e.flatpak_id.is_some() { Some(Package::Flatpak) } else if e.appimage { Some(Package::AppImage) } else { None };
                     let act = Act::App { id: e.id.clone(), package };
-                    items.push(Item { kind: Kind::App, act, title: e.name.clone(), detail: e.detail.clone(), look: look(e), score: hit });
+                    items.push(Item { kind: Kind::App, act, title: e.name.clone(), detail: e.detail.clone(), sub: None, look: look(e), score: hit });
                 }
             }
             // With PrismLauncher on in Settings, instances matching what's typed show among the
@@ -1298,7 +1328,7 @@ impl Launcher {
             if mode == Mode::Calc || (mode == Mode::All && calc::looks_like_math(&query)) {
                 if let Some(v) = calc::eval(&query) {
                     let result = calc::format(v);
-                    items.push(Item { kind: Kind::Calc, act: Act::Copy(result.clone()), title: result, detail: "Copy".into(), look: Look::Symbol("calculate".into()), score: 2000 });
+                    items.push(Item { kind: Kind::Calc, act: Act::Copy(result.clone()), title: result, detail: "Copy".into(), sub: None, look: Look::Symbol("calculate".into()), score: 2000 });
                 }
             }
             if mode == Mode::All && !query.is_empty() {
@@ -1315,8 +1345,9 @@ impl Launcher {
                     items.push(Item {
                         kind: Kind::Scope,
                         act: Act::Scope(i, rest.clone()),
-                        title: format!("Search {} for “{}”", sc.name, rest),
+                        title: if s.files.any() && matches!(sc.reach, providers::Reach::Files) { "See all in Files".into() } else { format!("Search {} for “{}”", sc.name, rest) },
                         detail: if matches!(sc.reach, providers::Reach::Files) { scope_detail(sc, s.files_focus, s.files_folder.as_deref()) } else { sc.key.clone() },
+                        sub: None,
                         look,
                         score: scope_score(matches!(sc.reach, providers::Reach::Files), s.files_focus, true, i),
                     });
@@ -1326,8 +1357,9 @@ impl Launcher {
                         items.push(Item {
                             kind: Kind::Scope,
                             act: Act::Scope(i, query.clone()),
-                            title: format!("Search {} for “{}”", sc.name, query),
+                            title: if s.files.any() && !s.files_focus && matches!(sc.reach, providers::Reach::Files) { "See all in Files".into() } else { format!("Search {} for “{}”", sc.name, query) },
                             detail: scope_detail(sc, s.files_focus, s.files_folder.as_deref()),
+                            sub: None,
                             look,
                             score: scope_score(matches!(sc.reach, providers::Reach::Files), s.files_focus, false, i),
                         });
@@ -1336,7 +1368,7 @@ impl Launcher {
                 for (key, title, symbol, keys) in POWER {
                     let hit = keys.split_whitespace().filter_map(|k| score(&q, k)).max().or_else(|| score(&q, &fold(title)));
                     if let Some(hit) = hit.filter(|_| q.chars().count() >= 3) {
-                        items.push(Item { kind: Kind::Settings, act: Act::Spawn(vec!["alkyonctl".into(), "key".into(), key.into()]), title: title.into(), detail: "System".into(), look: Look::Symbol(symbol.into()), score: hit - 180 });
+                        items.push(Item { kind: Kind::Settings, act: Act::Spawn(vec!["alkyonctl".into(), "key".into(), key.into()]), title: title.into(), detail: "System".into(), sub: None, look: Look::Symbol(symbol.into()), score: hit - 180 });
                     }
                 }
                 // Single settings too, under the actions and apps they share words with.
@@ -1348,7 +1380,7 @@ impl Launcher {
                 for (page, title, detail, symbol, keys) in PAGES {
                     let hit = keys.split_whitespace().filter_map(|k| score(&q, k)).max().or_else(|| score(&q, &fold(title)));
                     if let Some(hit) = hit.filter(|_| q.chars().count() >= 3) {
-                        items.push(Item { kind: Kind::Settings, act: Act::Spawn(vec!["alkyon-settings".into(), page.into()]), title: title.into(), detail: detail.into(), look: Look::Symbol(symbol.into()), score: hit - 200 });
+                        items.push(Item { kind: Kind::Settings, act: Act::Spawn(vec!["alkyon-settings".into(), page.into()]), title: title.into(), detail: detail.into(), sub: None, look: Look::Symbol(symbol.into()), score: hit - 200 });
                     }
                 }
                 if s.found_q == query {
@@ -1357,7 +1389,7 @@ impl Launcher {
                             Some(g) => Look::Glyph(g.clone()),
                             None => f.icon.clone().map(Look::Icon).unwrap_or(Look::Symbol("search".into())),
                         };
-                        items.push(Item { kind: Kind::Found(f.provider as u16), act: Act::Found(f.provider, f.id.clone()), title: f.name.clone(), detail: f.detail.clone(), look, score: 300 - rank as i32 });
+                        items.push(Item { kind: Kind::Found(f.provider as u16), act: Act::Found(f.provider, f.id.clone()), title: f.name.clone(), detail: f.detail.clone(), sub: None, look, score: 300 - rank as i32 });
                     }
                     let mut seen: Vec<usize> = Vec::new();
                     for f in &s.found {
@@ -1367,17 +1399,18 @@ impl Launcher {
                     }
                     for p in seen {
                         let name = s.providers.get(p).map(|x| x.name.clone()).unwrap_or_default();
-                        items.push(Item { kind: Kind::Found(p as u16), act: Act::More(p), title: format!("More in {name}"), detail: String::new(), look: Look::Symbol("arrow_forward".into()), score: -5000 });
+                        items.push(Item { kind: Kind::Found(p as u16), act: Act::More(p), title: format!("More in {name}"), detail: String::new(), sub: None, look: Look::Symbol("arrow_forward".into()), score: -5000 });
                     }
                 }
             }
             if matches!(mode, Mode::All | Mode::Web) && !query.is_empty() {
                 let url = s.app.cfg.search_url.replace("{}", &encode(&query));
                 let top = if mode == Mode::Web { 2000 } else { -1000 };
-                items.push(Item { kind: Kind::Web, act: Act::Open(url), title: query.clone(), detail: "Search the web".into(), look: Look::Symbol("travel_explore".into()), score: top });
+                items.push(Item { kind: Kind::Web, act: Act::Open(url), title: query.clone(), detail: "Search the web".into(), sub: None, look: Look::Symbol("travel_explore".into()), score: top });
             }
             if mode == Mode::All && !query.is_empty() {
                 items.extend(s.ask_offer(&query));
+                items.extend(s.file_items(&files_q, keyed_files));
             }
             if mode == Mode::Ask {
                 items = s.ask_items(&query);
@@ -1401,7 +1434,7 @@ impl Launcher {
         let mut lines = Vec::new();
         if mode == Mode::All && items.len() > 1 {
             lines.push(Line::Head("Top hit".into()));
-            lines.push(Line::Item(0));
+            lines.push(Line::of(&items, 0));
             let mut kinds: Vec<Kind> = Vec::new();
             for it in items.iter().skip(1) {
                 if !kinds.contains(&it.kind) {
@@ -1414,8 +1447,13 @@ impl Launcher {
                     _ => k.title().into(),
                 };
                 lines.push(Line::Head(title));
-                let cap = if k == Kind::Scope { 4 } else { 6 };
-                lines.extend(items.iter().enumerate().skip(1).filter(|(_, it)| it.kind == k).take(cap).map(|(i, _)| Line::Item(i)));
+                let cap = match k {
+                    Kind::Scope => 4,
+                    Kind::File | Kind::Inside if keyed_files => 12,
+                    Kind::Inside => 3,
+                    _ => 6,
+                };
+                lines.extend(items.iter().enumerate().skip(1).filter(|(_, it)| it.kind == k).take(cap).map(|(i, _)| Line::of(&items, i)));
             }
         } else if mode == Mode::Clip {
             // Each color takes its own row, at its place among the other copies.
@@ -1430,7 +1468,7 @@ impl Launcher {
                 }
             }
         } else {
-            lines.extend((0..items.len().min(200)).map(Line::Item));
+            lines.extend((0..items.len().min(200)).map(|i| Line::of(&items, i)));
         }
         if mode == Mode::Ask {
             s.ask_lines(&mut lines);
@@ -1474,6 +1512,7 @@ impl Launcher {
         if let Some(q) = ask {
             self.ask(q);
         }
+        self.files_ask(&files_q);
         self.kick();
     }
 
@@ -1513,14 +1552,14 @@ impl Launcher {
         let keep = {
             let s = self.0.borrow();
             match s.lines.get(s.selected).filter(|_| s.moved) {
-                Some(Line::Item(i)) => s.items.get(*i).map(|it| (it.title.clone(), it.detail.clone())),
+                Some(line) => line.item().and_then(|i| s.items.get(i)).map(|it| (it.title.clone(), it.detail.clone())),
                 _ => None,
             }
         };
         self.search();
         if let Some((title, detail)) = keep {
             let mut s = self.0.borrow_mut();
-            let at = s.lines.iter().position(|l| matches!(l, Line::Item(i) if s.items.get(*i).is_some_and(|it| it.title == title && it.detail == detail)));
+            let at = s.lines.iter().position(|l| l.item().and_then(|i| s.items.get(i)).is_some_and(|it| it.title == title && it.detail == detail));
             if let Some(at) = at {
                 s.selected = at;
                 s.place_pill();
@@ -1573,7 +1612,8 @@ impl Launcher {
         }
     }
 
-    fn activate(&self, line: Option<usize>) {
+    /// `reveal` shows a file in its folder instead of opening it.
+    fn activate(&self, line: Option<usize>, reveal: bool) {
         let (act, app) = {
             let mut s = self.0.borrow_mut();
             let at = line.unwrap_or(s.selected);
@@ -1584,8 +1624,7 @@ impl Launcher {
                 self.copy_and_close(&text);
                 return;
             }
-            let Some(Line::Item(i)) = s.lines.get(at) else { return };
-            let i = *i;
+            let Some(i) = s.lines.get(at).and_then(Line::item) else { return };
             if i >= s.items.len() {
                 return;
             }
@@ -1644,6 +1683,7 @@ impl Launcher {
                 }
                 None => {}
             },
+            Act::File(path) => files::open(path, reveal),
             Act::Spawn(argv) => {
                 let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
                 let _ = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE);
@@ -2103,10 +2143,10 @@ impl State {
                 Line::Head(ref title) => {
                     draw::text(s, &canvas, cfg, title, 12.5, Face::Text(560), pal.ink_meta, PAD + INSET + 14.0, top + HEAD / 2.0 + 3.0, WIDTH - 60.0, pango::Alignment::Left);
                 }
-                Line::Item(i) => {
-                    let lit = covered(top, ROW);
+                Line::Item(i) | Line::Tall(i) => {
+                    let lit = covered(top, h);
                     let on = lit > 0.5;
-                    let mid = top + ROW / 2.0;
+                    let mid = top + h / 2.0;
                     let title_ink = pal.on_accent.mix(pal.ink_main, lit);
                     let detail_ink = pal.on_accent.mix(pal.accent, 0.72).mix(pal.ink_meta, lit);
                     let symbol_ink = pal.on_accent.mix(pal.ink_sec, lit);
@@ -2161,7 +2201,12 @@ impl State {
                         package_glyph(s, package, detail_right - width - gap, mid, detail_ink);
                     }
                     let x = PAD + INSET + 52.0;
-                    draw::text(s, &canvas, cfg, title, 15.0, Face::Text(if on { 560 } else { 480 }), title_ink, x, mid, WIDTH - 2.0 * INSET - 52.0 - 20.0 - detail_slot, pango::Alignment::Left);
+                    let title_w = WIDTH - 2.0 * INSET - 52.0 - 20.0 - detail_slot;
+                    let title_mid = if let Some((line, marks)) = &self.items[i].sub {
+                        draw::marked(s, &canvas, cfg, line, marks, 12.5, detail_ink, title_ink, x, mid + 10.0, title_w + 50.0);
+                        mid - 9.0
+                    } else { mid };
+                    draw::text(s, &canvas, cfg, title, 15.0, Face::Text(if on { 560 } else { 480 }), title_ink, x, title_mid, title_w, pango::Alignment::Left);
                     draw::text(s, &canvas, cfg, detail, 13.0, Face::Text(420), detail_ink, detail_right - detail_w, mid, detail_w, pango::Alignment::Right);
                 }
             }
