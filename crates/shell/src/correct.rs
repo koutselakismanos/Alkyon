@@ -17,21 +17,29 @@ mod layout;
 mod words;
 
 use bubble::{Bubble, Chip, Look};
-use editor::{Edit, Editor, Landed, Offer};
+use editor::{Edit, Editor, Offer};
 use kit::wm::Wm;
 use layout::Layout;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::os::fd::{AsFd, AsRawFd};
 use std::time::{Duration, Instant, SystemTime};
-use wayland_client::protocol::{wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_subcompositor};
+use wayland_client::protocol::{wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
+use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
+use wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
 use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_v3::{ContentHint, ContentPurpose};
 use wayland_protocols_misc::zwp_input_method_v2::client::{zwp_input_method_manager_v2 as manager, zwp_input_method_v2 as method};
 use words::Speller;
 
 /// How long the cursor rests at a word before there is something to pick.
 const REST: Duration = Duration::from_millis(600);
+
+/// An app that takes a change this fast is done before the next key.
+const QUICK: Duration = Duration::from_millis(45);
+
+/// How long an app is quiet at least before a change that went wrong is put right.
+const SETTLE: Duration = Duration::from_millis(40);
 
 /// What an app says of the field in use.
 #[derive(Clone, Default)]
@@ -62,8 +70,11 @@ struct Typist {
     speller: Speller,
     seen: Option<SystemTime>,
     compositor: Option<wl_compositor::WlCompositor>,
-    subs: Option<wl_subcompositor::WlSubcompositor>,
+    /// The word a fix on its way puts there.
+    mark: Option<String>,
     shm: Option<wl_shm::WlShm>,
+    fit: Option<WpViewporter>,
+    fine: Option<WpFractionalScaleManagerV1>,
     pointer: Option<wl_pointer::WlPointer>,
     bubble: Option<Bubble>,
     look: Look,
@@ -73,6 +84,13 @@ struct Typist {
     /// A login code from the phone with who sent it, and whether it is at the cursor now.
     code: Option<(String, String)>,
     code_shown: bool,
+    /// When a change that landed in the wrong place is put right.
+    mend: Option<Instant>,
+    /// When something was last changed, and how long the app took to do it.
+    wrote: Instant,
+    lag: Option<Duration>,
+    /// When what was typed is looked at.
+    think: Option<Instant>,
     /// Where the mouse is on the bubble.
     mouse: (f64, f64),
     /// The layout in use when it was last told.
@@ -115,8 +133,10 @@ fn serve() -> Result<(), String> {
         speller: Speller::load(kit::typing::words().into_iter()),
         seen: kit::typing::changed(),
         compositor: None,
-        subs: None,
+        mark: None,
         shm: None,
+        fit: None,
+        fine: None,
         pointer: None,
         bubble: None,
         look: Look::default(),
@@ -124,6 +144,10 @@ fn serve() -> Result<(), String> {
         rest: None,
         code: None,
         code_shown: false,
+        mend: None,
+        wrote: Instant::now(),
+        lag: None,
+        think: None,
         mouse: (0.0, 0.0),
         layout: 0,
         qh: qh.clone(),
@@ -131,8 +155,8 @@ fn serve() -> Result<(), String> {
     queue.roundtrip(&mut t).map_err(|e| e.to_string())?;
     let (Some(seat), Some(manager)) = (&t.seat, &t.manager) else { return Err("the compositor has no input methods".into()) };
     let method = manager.get_input_method(seat, &qh, ());
-    if let (Some(c), Some(s), Some(m)) = (&t.compositor, &t.subs, &t.shm) {
-        t.bubble = Some(Bubble::new(c, s, m, &method, &qh));
+    if let (Some(c), Some(m)) = (&t.compositor, &t.shm) {
+        t.bubble = Some(Bubble::new(c, m, t.fit.as_ref().zip(t.fine.as_ref()), &method, &qh));
     }
     t.method = Some(method);
     let (mut input, mut buf) = (Vec::new(), [0u8; 4096]);
@@ -277,10 +301,15 @@ impl Typist {
     }
 
     fn write(&mut self, edit: &Edit) {
+        self.wrote = Instant::now();
         if let Some((text, cursor, anchor)) = &self.field.text
             && cursor == anchor {
             self.editor.send(&text[..*cursor], edit);
         }
+        self.put(edit);
+    }
+
+    fn put(&self, edit: &Edit) {
         let Some(method) = &self.method else { return };
         if edit.delete > 0 || edit.after > 0 {
             method.delete_surrounding_text(edit.delete as u32, edit.after as u32);
@@ -295,15 +324,26 @@ impl Typist {
     /// time, in milliseconds, or -1.
     fn tick(&mut self) -> i32 {
         let now = Instant::now();
+        if self.think.is_some_and(|at| at <= now) {
+            self.think();
+        }
         if self.rest.is_some_and(|at| at <= now) {
             self.rest = None;
             self.offer();
+        }
+        if self.mend.is_some_and(|at| at <= now) {
+            self.mend = None;
+            let text = self.field.text.as_ref().map(|(t, cursor, _)| t[..*cursor].to_string());
+            if let Some(edit) = text.and_then(|t| self.editor.mend(&t)) {
+                self.wrote = now;
+                self.put(&edit);
+            }
         }
         if let Some(b) = &mut self.bubble
             && b.due().is_some_and(|at| at <= now) {
             b.draw(&self.qh);
         }
-        let next = [self.rest, self.bubble.as_ref().and_then(Bubble::due)].into_iter().flatten().min();
+        let next = [self.rest, self.mend, self.think, self.bubble.as_ref().and_then(Bubble::due)].into_iter().flatten().min();
         next.map_or(-1, |at| at.saturating_duration_since(now).as_millis() as i32 + 1)
     }
 
@@ -372,6 +412,7 @@ impl Typist {
                 self.speller.own(kit::typing::words().into_iter());
             }
         }
+        self.think = None;
         // Typed by hand meanwhile: nothing left to offer.
         if let (Some((code, _)), Some((text, _, _))) = (&self.code, &self.field.text)
             && text.contains(code.as_str()) {
@@ -386,10 +427,18 @@ impl Typist {
         if let Some(b) = &mut self.bubble {
             b.moved(&text[..cursor], &self.qh);
         }
-        match self.editor.landed(&text[..cursor]) {
-            Landed::Yes => {}
-            Landed::Waiting => return self.answer(),
-            Landed::Wrong(edit) => return self.write(&edit),
+        let (open, wrong) = (self.editor.open(), self.editor.wrong());
+        self.editor.heard(&text[..cursor]);
+        if open && !wrong && (!self.editor.open() || self.editor.wrong()) {
+            self.lag = Some(self.wrote.elapsed());
+        }
+        self.mend = self.editor.wrong().then(|| Instant::now() + self.pause().max(SETTLE));
+        if self.editor.open() {
+            return self.answer();
+        }
+        if let (Some(word), Some(b)) = (self.mark.take(), &mut self.bubble)
+            && !self.code_shown {
+            b.mark(&word, &text[..cursor], &self.qh);
         }
         if let Some(offer) = offered
             && let Some(picked) = offer.number(&text, cursor).and_then(|i| offer.take(i, true)) {
@@ -399,17 +448,35 @@ impl Typist {
         if !same && !fresh {
             self.rest = Some(Instant::now() + REST);
         }
-        let edit = self.editor.typed(&text[..cursor], &self.speller, self.sentences);
-        match edit {
-            Some(edit) => {
-                self.write(&edit);
-                self.rest = None;
-                if let (Some(word), Some(b)) = (self.editor.fixed.take(), &mut self.bubble)
-                    && !self.code_shown {
-                    b.mark(&word, &text[..cursor], &edit, &self.qh);
-                }
-            }
-            None => self.answer(),
+        self.editor.follow(&text[..cursor]);
+        self.answer();
+        // An app that is slow, or not known yet, gets a fix once the typing stops for a moment: it
+        // would come too late for the place it's meant for.
+        match self.pause() {
+            Duration::ZERO => self.think(),
+            pause => self.think = Some(Instant::now() + pause),
+        }
+    }
+
+    /// How long the typing has to stop for before this app is changed.
+    fn pause(&self) -> Duration {
+        match self.lag {
+            Some(lag) if lag < QUICK => Duration::ZERO,
+            lag => (lag.unwrap_or_default() * 2).clamp(REST, REST * 3),
+        }
+    }
+
+    /// Looks at what was typed and fixes the word that ended.
+    fn think(&mut self) {
+        self.think = None;
+        let Some((text, cursor, _)) = self.field.text.clone() else { return };
+        if self.editor.open() {
+            return;
+        }
+        if let Some(edit) = self.editor.typed(&text[..cursor], &self.speller, self.sentences) {
+            self.write(&edit);
+            self.rest = None;
+            self.mark = self.editor.fixed.take();
         }
         if let Some(word) = self.editor.refused.take() {
             self.leave(&word);
@@ -423,7 +490,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Typist {
             match interface.as_str() {
                 "wl_seat" if t.seat.is_none() => t.seat = Some(r.bind(name, 1, qh, ())),
                 "wl_compositor" => t.compositor = Some(r.bind(name, version.min(6), qh, ())),
-                "wl_subcompositor" => t.subs = Some(r.bind(name, 1, qh, ())),
+                "wp_viewporter" => t.fit = Some(r.bind(name, 1, qh, ())),
+                "wp_fractional_scale_manager_v1" => t.fine = Some(r.bind(name, 1, qh, ())),
                 "wl_shm" => t.shm = Some(r.bind(name, 1, qh, ())),
                 "zwp_input_method_manager_v2" => t.manager = Some(r.bind(name, 1, qh, ())),
                 _ => {}

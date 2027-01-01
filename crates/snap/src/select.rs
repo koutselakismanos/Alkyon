@@ -690,8 +690,8 @@ impl Overlay {
                 _ => {
                     let Some(tex) = out::texture(&surface) else { return };
                     match a {
-                        Act::Copy => { out::deliver(&tex, &app, &prefs, false); }
-                        Act::Save => { out::deliver(&tex, &app, &prefs, true); }
+                        Act::Copy => { out::deliver(&tex, &app, &prefs, false, Some(&name)); }
+                        Act::Save => { out::deliver(&tex, &app, &prefs, true, Some(&name)); }
                         Act::Text => out::ocr(&tex, &app),
                         Act::Edit => {}
                     }

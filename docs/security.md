@@ -125,8 +125,10 @@ for console access and recovery options.
   never gets the keys that are pressed.
 - That text stays in memory and is replaced by the next. It is never written to disk, logged or sent.
 - Password fields, and fields an app marks as private, are left alone.
-- When you take a fix back with Backspace, that one word is kept in
+- While there are words to pick from, Hyprland hands Esc to the shell instead of the app, for one press.
+- When you take a fix back with Backspace, or keep a word with Esc, that one word is kept in
   `~/.local/share/digit/typing-words.txt`, so it isn't changed again. Settings > Keyboard shows these words.
+
 ## Helper
 
 The helper (`crates/shell/src/helper.rs`) gives what you say to Claude Code and Codex projects on this computer.

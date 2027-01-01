@@ -107,26 +107,19 @@ struct Sent {
     edit: Edit,
     /// What was typed on top of `base` meanwhile.
     more: String,
+    /// It landed in the wrong place and left `base`, which should have been this.
+    want: Option<String>,
     /// How many times the app was heard since.
     heard: u32,
 }
 
-/// How a change went.
-#[derive(Debug, PartialEq)]
-pub enum Landed {
-    /// Nothing is on its way.
-    Yes,
-    /// Not there yet.
-    Waiting,
-    /// It hit what was typed meanwhile, which this puts right.
-    Wrong(Edit),
-}
-
 #[derive(Default)]
 pub struct Editor {
+    /// The text as far as it was looked at, and as it was told last.
     last: Option<String>,
+    seen: Option<String>,
     sent: Option<Sent>,
-    /// How much was typed while a change was on its way, which is no paste.
+    /// How much was typed after `last`, key by key, so it is no paste.
     ahead: usize,
     made: Option<Made>,
     /// The word a fix has just put there, until it's asked for.
@@ -158,6 +151,7 @@ impl Editor {
     /// Another field, or the cursor went elsewhere: nothing was typed yet.
     pub fn forget(&mut self) {
         self.last = None;
+        self.seen = None;
         self.made = None;
         self.sent = None;
         self.ahead = 0;
@@ -165,53 +159,104 @@ impl Editor {
 
     /// `edit` goes to the app, which said that `before` is before the cursor.
     pub fn send(&mut self, before: &str, edit: &Edit) {
-        self.sent = Some(Sent { base: tail(before, TAIL).into(), edit: edit.clone(), more: String::new(), heard: 0 });
+        self.sent = Some(Sent { base: tail(before, TAIL).into(), edit: edit.clone(), more: String::new(), want: None, heard: 0 });
+    }
+
+    /// Whether a change hasn't shown up yet, or is in the wrong place.
+    pub fn open(&self) -> bool {
+        self.sent.is_some()
+    }
+
+    pub fn wrong(&self) -> bool {
+        self.sent.as_ref().is_some_and(|s| s.want.is_some())
     }
 
     /// Looks for the last change in what the app now says is before the cursor.
-    pub fn landed(&mut self, before: &str) -> Landed {
-        let Some(mut sent) = self.sent.take() else { return Landed::Yes };
+    pub fn heard(&mut self, before: &str) {
+        let Some(mut sent) = self.sent.take() else { return };
         let now = tail(before, TAIL);
-        let put = |text: &str| text.get(..text.len().saturating_sub(sent.edit.delete)).map(|t| format!("{t}{}", sent.edit.insert));
         let was = format!("{}{}", sent.base, sent.more);
-        let (Some(right), Some(got)) = (put(&sent.base), put(&was)) else { return Landed::Yes };
-        if cut(now, &got) {
-            if sent.more.is_empty() {
-                return Landed::Yes;
+        if sent.want.is_none() {
+            let put = |text: &str| text.get(..text.len().saturating_sub(sent.edit.delete)).map(|t| format!("{t}{}", sent.edit.insert));
+            let (Some(right), Some(got)) = (put(&sent.base), put(&was)) else { return };
+            if cut(now, &got) {
+                if sent.more.is_empty() {
+                    return;
+                }
+                self.made = None;
+                // Words that ended meanwhile are looked at once it's right.
+                if self.ahead == 0 {
+                    self.last = Some(tail(&right, TAIL).into());
+                }
+                self.ahead += sent.more.chars().count();
+                self.sent = Some(Sent { want: Some(format!("{right}{}", sent.more)), base: got, more: String::new(), heard: 0, ..sent });
+                return;
             }
-            let want = format!("{right}{}", sent.more);
-            let edit = change(&got, &want);
-            self.made = None;
-            // Words that ended meanwhile are looked at once it's right.
-            if self.ahead == 0 {
-                self.last = Some(tail(&right, TAIL).into());
-            }
-            self.ahead += sent.more.chars().count();
-            self.sent = Some(Sent { base: got, edit: edit.clone(), more: String::new(), heard: 0 });
-            return Landed::Wrong(edit);
         }
         sent.heard += 1;
-        if cut(now, &was) {
+        // GTK tells what is left before the new words are in.
+        let left = was.get(..was.len().saturating_sub(sent.edit.delete)).unwrap_or_default();
+        let half = sent.want.is_none() && sent.edit.delete > 0 && (now == left || !left.is_empty() && cut(now, left));
+        if half || cut(now, &was) {
         } else if let Some(more) = added(&was, now, TYPED) {
             sent.more.push_str(more);
         } else if !sent.more.is_empty() && was.char_indices().next_back().is_some_and(|(i, _)| cut(now, &was[..i])) {
             sent.more.pop();
         } else {
-            self.forget();
-            return Landed::Yes;
+            return self.forget();
         }
         // An app that doesn't do it at all.
-        if sent.heard > 20 {
-            self.forget();
-            return Landed::Yes;
+        if sent.heard > 40 {
+            return self.forget();
         }
         self.sent = Some(sent);
-        Landed::Waiting
+    }
+
+    /// Puts a change right that hit what was typed meanwhile. For when the app has been quiet, so
+    /// that this doesn't happen again. An app can only take away what it told, which is `before`.
+    pub fn mend(&mut self, before: &str) -> Option<Edit> {
+        let sent = self.sent.take_if(|s| s.want.is_some())?;
+        let (got, want) = (format!("{}{}", sent.base, sent.more), format!("{}{}", sent.want?, sent.more));
+        let edit = change(&got, &want);
+        if edit.delete > before.len() || !cut(tail(before, TAIL), &got) {
+            self.forget();
+            return None;
+        }
+        self.ahead += sent.more.chars().count();
+        self.seen = Some(tail(&want, TAIL).into());
+        self.sent = Some(Sent { base: got, edit: edit.clone(), more: String::new(), want: None, heard: 0 });
+        Some(edit)
+    }
+
+    /// Keeps up with what is typed until `typed` looks at it.
+    pub fn follow(&mut self, before: &str) {
+        let now = tail(before, TAIL);
+        let seen = self.seen.replace(now.into());
+        let Some(seen) = seen.filter(|_| self.last.is_some()) else {
+            self.last = Some(now.into());
+            self.ahead = 0;
+            return;
+        };
+        if cut(now, &seen) {
+        } else if let Some(more) = added(&seen, now, TYPED) {
+            self.ahead += more.chars().count();
+        } else if seen.char_indices().next_back().is_some_and(|(i, _)| cut(now, &seen[..i])) {
+            if self.ahead > 0 {
+                self.ahead -= 1;
+            } else if self.made.is_none() {
+                self.last = Some(now.into());
+            }
+        } else {
+            self.last = Some(now.into());
+            self.made = None;
+            self.ahead = 0;
+        }
     }
 
     fn put(&mut self, old: &str, new: String, word: String, end: usize, layouts: Option<(usize, usize)>) -> Edit {
         let edit = change(old, &new);
         self.last = Some(tail(&new, TAIL).into());
+        self.seen = self.last.clone();
         // Both from the same place on, so one can be turned into the other.
         let from = (old.len() - tail(old, TAIL).len()).min(old.len() - edit.delete);
         self.made = Some(Made { with: new[from..].into(), without: old[from..].into(), word, end, layouts });
@@ -222,6 +267,7 @@ impl Editor {
     pub fn typed(&mut self, before: &str, speller: &Speller, sentences: bool) -> Option<Edit> {
         let now = tail(before, TAIL).to_string();
         let last = self.last.replace(now.clone());
+        let ahead = std::mem::take(&mut self.ahead);
         // Backspace right after a fix takes the fix back instead.
         if let Some(made) = self.made.take() {
             if cut(&now, &made.with) {
@@ -233,34 +279,41 @@ impl Editor {
                 let (with, without) = (made.with.char_indices().next_back().map_or("", |(i, _)| &made.with[..i]), made.without.char_indices().next_back().map_or("", |(i, _)| &made.without[..i]));
                 let edit = change(with, without);
                 self.last = Some(without.into());
+                self.seen = self.last.clone();
                 self.refused = Some(made.word);
                 return Some(edit);
             }
         }
-        let last = last?;
-        let most = TYPED + std::mem::take(&mut self.ahead);
-        let added = added(&last, &now, most)?;
-        if added.chars().count() > most {
-            return None;
-        }
-        let (at, end) = added.char_indices().find(|(_, c)| ends(*c))?;
-        let stop = before.len() - added.len() + at;
-        let text = &before[..stop];
-        let from = text.char_indices().rev().take_while(|(_, c)| c.is_alphabetic() || words::quote(*c)).last()?.0;
-        let word = &text[from..];
-        let ahead = &text[..from];
-        // Inside an address, a path, a name with digits or the like, it isn't a word.
-        if !ahead.chars().next_back().is_none_or(|c| c.is_whitespace() || matches!(c, '(' | '"' | '“' | '«' | '‘')) {
-            return None;
-        }
-        if word == "i" && end == '.' {
-            return None;
-        }
-        let right = speller.fix(word, ahead, sentences)?;
-        let (word, rest) = (word.to_string(), &before[stop..]);
-        let new = format!("{ahead}{right}{rest}");
+        // An app may tell less than that by now.
+        let added = match ahead {
+            0 => added(&last?, &now, TYPED)?,
+            n => now.char_indices().rev().take(n).last().map(|(i, _)| &now[i..])?,
+        };
+        let start = before.len() - added.len();
+        let (stop, word, right) = added.char_indices().filter(|(_, c)| ends(*c)).find_map(|(at, end)| {
+            let text = &before[..start + at];
+            let from = text.char_indices().rev().take_while(|(_, c)| c.is_alphabetic() || words::quote(*c)).last()?.0;
+            let (ahead, word) = text.split_at(from);
+            // Inside an address, a path, a name with digits or the like, it isn't a word.
+            let clear = ahead.chars().next_back().is_none_or(|c| c.is_whitespace() || matches!(c, '(' | '"' | '“' | '«' | '‘'));
+            if !clear || word == "i" && end == '.' {
+                return None;
+            }
+            Some((text.len(), word.to_string(), speller.fix(word, ahead, sentences)?))
+        })?;
+        let rest = &before[stop..];
+        let new = format!("{}{right}{rest}", &before[..stop - word.len()]);
+        let done = new.len() - rest.len() + rest.chars().next().map_or(0, char::len_utf8);
+        let more = new[done..].chars().count();
+        let edit = self.put(before, new.clone(), word, rest.len(), None);
         self.fixed = Some(right);
-        Some(self.put(before, new, word, rest.len(), None))
+        // What was typed after that word is looked at next, and Backspace belongs to it.
+        if more > 0 {
+            self.last = Some(tail(&new[..done], TAIL).into());
+            self.ahead = more;
+            self.made = None;
+        }
+        Some(edit)
     }
 
     /// The last words as the same keys write them in the next layout, and which layout that is.
@@ -277,6 +330,7 @@ impl Editor {
             let (from, to) = made.layouts?;
             let edit = change(&made.with, &made.without);
             self.last = Some(made.without.clone());
+            self.seen = self.last.clone();
             self.made = Some(Made { with: made.without, without: made.with, layouts: Some((to, from)), ..made });
             return Some((edit, from));
         }
@@ -340,8 +394,8 @@ fn cut(a: &str, b: &str) -> bool {
 fn added<'a>(last: &str, now: &'a str, most: usize) -> Option<&'a str> {
     now.char_indices().rev().take(most + 1).map(|(i, _)| i).find(|i| {
         let rest = &now[..*i];
-        // A full window moves along with the text.
-        rest == last || now.len() + 4 >= TAIL && !rest.is_empty() && last.ends_with(rest)
+        // Some apps tell only the last few words, so the start moves along with the text.
+        rest == last || rest.len().min(last.len()) > 2 && (last.ends_with(rest) || rest.ends_with(last))
     }).map(|i| &now[i..])
 }
 
@@ -394,31 +448,54 @@ mod tests {
         assert_eq!(after(&long, "teh "), format!("{long}the "));
     }
 
-    /// Types into an app that hears of changes only `lag` keys later.
-    fn late(keys: &str, lag: usize) -> String {
+    /// Types into an app where a change arrives `lag` after what it answers, with a key every
+    /// `gap`, and which tells a few words at most, as GTK does.
+    fn late(keys: &str, gap: usize, lag: usize) -> String {
         let (mut e, s) = (Editor::default(), speller());
-        let (mut text, mut told, mut way) = (String::new(), std::collections::VecDeque::from([String::new()]), std::collections::VecDeque::new());
-        let keys = keys.chars().map(Some).chain(std::iter::repeat_n(None, 40));
-        for (at, key) in keys.enumerate() {
+        let (mut text, mut told, mut quiet) = (String::new(), vec![String::new()], 0);
+        let mut way: std::collections::VecDeque<(usize, Edit)> = Default::default();
+        let mut keys = keys.chars();
+        let (mut known, mut wrote, mut think) = (None::<usize>, 0, None);
+        for at in 0..2000 {
             while way.front().is_some_and(|(due, _)| *due <= at) {
-                let Some((_, edit)): Option<(usize, Edit)> = way.pop_front() else { break };
+                let Some((_, edit)) = way.pop_front() else { break };
                 text.truncate(text.len() - edit.delete);
+                told.push(text.clone());
                 text.push_str(&edit.insert);
-                told.push_back(text.clone());
+                told.push(text.clone());
             }
-            if let Some(c) = key {
+            if at % gap == 0 && let Some(c) = keys.next() {
                 text.push(c);
-                told.push_back(text.clone());
+                told.push(text.clone());
             }
-            while let Some(now) = told.pop_front() {
-                let edit = match e.landed(&now) {
-                    Landed::Waiting => None,
-                    Landed::Wrong(edit) => Some(edit),
-                    Landed::Yes => e.typed(&now, &s, true),
-                };
-                if let Some(edit) = edit {
-                    e.send(&now, &edit);
-                    way.push_back((at + lag, edit));
+            let hold = match known { Some(l) if l < 3 => 0, l => l.map_or(40, |l| (2 * l).max(40)) };
+            let window = |t: &str| t[t.rmatch_indices(' ').nth(3).map_or(0, |(i, _)| i + 1)..].to_string();
+            quiet = if told.is_empty() { quiet + 1 } else { 0 };
+            let mut send = |e: &mut Editor, now: &str, edit: Edit, mend: bool| {
+                if !mend { e.send(now, &edit); }
+                way.push_back((at + lag, edit));
+            };
+            for now in told.drain(..) {
+                let (now, open) = (window(&now), e.open() && !e.wrong());
+                e.heard(&now);
+                if open && (!e.open() || e.wrong()) { known = Some(at - wrote); }
+                if !e.open() {
+                    e.follow(&now);
+                    think = Some(at + hold);
+                }
+            }
+            if think.is_some_and(|t| t <= at) && !e.open() {
+                think = None;
+                let now = window(&text);
+                if let Some(edit) = e.typed(&now, &s, true) {
+                    wrote = at;
+                    send(&mut e, &now, edit, false);
+                }
+            }
+            if quiet > hold.max(3) && e.wrong() {
+                let now = window(&text);
+                if let Some(edit) = e.mend(&now) {
+                    send(&mut e, &now, edit, true);
                 }
             }
         }
@@ -427,11 +504,20 @@ mod tests {
 
     #[test]
     fn typing_on_while_a_fix_is_on_its_way_harms_nothing() {
-        for lag in 0..7 {
-            assert_eq!(late("i will send it", lag), "I will send it", "{lag}");
-            assert_eq!(late("so teh other one", lag), "so the other one", "{lag}");
+        for (gap, lag) in [(10, 1), (10, 4), (10, 9), (10, 11), (10, 25), (3, 1), (3, 2), (1, 1), (1, 4)] {
+            assert_eq!(late("i will", gap, lag), "I will", "{gap} {lag}");
+            assert_eq!(late("so teh other", gap, lag), "so the other", "{gap} {lag}");
         }
-        assert_eq!(late("i dont know", 3), "I don't know");
+        assert_eq!(late("i send tommorow", 10, 4), "I send tommorow");
+        assert_eq!(late("it is one of those and we will tihnk ", 10, 4), "it is one of those and we will think ");
+        assert_eq!(late("i dont ", 10, 4), "I don't ");
+        // Whatever the app is like, a word is as it was typed or as it's fixed.
+        for (gap, lag) in [(10, 1), (20, 1), (10, 4), (20, 5), (20, 9), (30, 20), (8, 2), (4, 2), (10, 25), (10, 60)] {
+            let text = late("so i dont know teh way and i think so", gap, lag);
+            let words: Vec<&str> = text.split(' ').collect();
+            let fine = ["so", "i|I", "dont|don't", "know", "teh|the", "way", "and", "i|I", "think", "so"];
+            assert!(words.len() == fine.len() && words.iter().zip(fine).all(|(w, f)| f.split('|').any(|f| f == *w)), "{gap} {lag}: {text}");
+        }
     }
 
     #[test]
