@@ -698,7 +698,7 @@ pub fn sections(page: &str) -> &'static [Section] {
         "dock" => &[dock],
         "notch" => &[notch, menu_bar, workspaces],
         "desktop" => &[crate::wallpaper::section_for, desktop, desktop_effects, screen_edges],
-        "spotlight" => &[search, scopes, clipboard],
+        "spotlight" => &[search, quick_ask, scopes, clipboard],
         "compositor" => &[session],
         "displays" => &[night_light],
         "power" => &[power, crate::battery::section_for],
@@ -2504,6 +2504,40 @@ fn search(body: &gtk::Box, t: &toml::Table) {
         when_on(&enabled, &row);
         find.append(&row);
     }
+}
+
+fn quick_ask(body: &gtk::Box, t: &toml::Table) {
+    use kit::ask::{CLAUDE, CLAUDE_MODELS, FROM, LOCAL, LOCAL_DEFAULT, OFFER, OFFER_DEFAULT};
+    let card = section(body, "Quick ask");
+    let who = kit::ask::who(t);
+    choice(&card, "chat_bubble", "Answers from", "This computer is private and works offline, but makes more mistakes. Claude uses your Claude Code sign-in", FROM, &[("local", "This computer"), ("claude", "Claude")], who.from_value());
+    let (row, end) = ui::row(Some("download"), "Set up", "Opens a terminal and installs what the choice above needs");
+    let set_up = ui::button("Set up…", "");
+    set_up.connect_clicked(|_| {
+        // Already a terminal's command line, for whoever is chosen now.
+        let argv = kit::ask::setup(&kit::ask::who(&kit::prefs::read()));
+        let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
+        match gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE) {
+            Ok(_) => ui::aside(),
+            Err(e) => ui::fail(&e.to_string()),
+        }
+    });
+    end.append(&set_up);
+    card.append(&row);
+    let claude = prefs::get_str(t, CLAUDE, CLAUDE_MODELS[0].0);
+    choice(&card, "bolt", "Claude model", "", CLAUDE, &CLAUDE_MODELS, &claude);
+    let (row, end) = ui::row(Some("memory"), "Local model", "Any model from ollama.com");
+    let entry = gtk::Entry::new();
+    entry.set_text(&prefs::get_str(t, LOCAL, LOCAL_DEFAULT));
+    entry.set_placeholder_text(Some(LOCAL_DEFAULT));
+    entry.set_valign(gtk::Align::Center);
+    entry.set_width_chars(22);
+    entry.set_max_length(200);
+    let check = |text: &str| if text.is_empty() || kit::ask::model_name(text) { Ok(()) } else { Err("A model name, such as qwen3.5:2b".to_string()) };
+    ui::bind_entry(&entry, check, |text| save(LOCAL, toml::Value::String(text.into())));
+    end.append(&entry);
+    card.append(&row);
+    toggle(&card, "search", "Offer answers in search", "When what you type reads like a question", OFFER, prefs::get_bool(t, OFFER, OFFER_DEFAULT));
 }
 
 /// Spotlight's search shortcuts: key, name and when they're offered. Keep in step with
