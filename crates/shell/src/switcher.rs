@@ -1,3 +1,6 @@
+//! Super or Alt with Tab switches between apps, going to an app's latest window; with ` between
+//! the windows of the focused app. Letting the held key go picks.
+
 use crate::app::App;
 use crate::compositor;
 use crate::draw::{self, Face};
@@ -43,13 +46,15 @@ thread_local! {
     static ONE: RefCell<Option<Shared>> = const { RefCell::new(None) };
 }
 
-pub fn key(app: &Rc<App>, by: i32) {
+/// `same`: between the focused app's windows rather than between apps. While the switcher is
+/// open, either just steps.
+pub fn key(app: &Rc<App>, by: i32, same: bool) {
     let st = ONE.with(|one| one.borrow_mut().get_or_insert_with(|| build(app)).clone());
     let open = st.borrow().open;
     if open {
         step(&st, by);
     } else {
-        show(&st, by);
+        show(&st, by, same);
     }
 }
 
@@ -90,7 +95,7 @@ fn build(app: &Rc<App>) -> Shared {
         let Some(st) = weak.upgrade() else { return glib::Propagation::Proceed };
         let back = mods.contains(gdk::ModifierType::SHIFT_MASK) || key == gdk::Key::ISO_Left_Tab;
         match key {
-            gdk::Key::Tab | gdk::Key::ISO_Left_Tab => step(&st, if back { -1 } else { 1 }),
+            gdk::Key::Tab | gdk::Key::ISO_Left_Tab | gdk::Key::grave | gdk::Key::asciitilde | gdk::Key::dead_grave => step(&st, if back { -1 } else { 1 }),
             gdk::Key::Right | gdk::Key::Down => step(&st, 1),
             gdk::Key::Left | gdk::Key::Up => step(&st, -1),
             gdk::Key::Escape => close(&st),
@@ -101,7 +106,7 @@ fn build(app: &Rc<App>) -> Shared {
     });
     let weak = Rc::downgrade(&st);
     keys.connect_key_released(move |_, key, _, _| {
-        if matches!(key, gdk::Key::Alt_L | gdk::Key::Alt_R | gdk::Key::Meta_L | gdk::Key::Meta_R) {
+        if matches!(key, gdk::Key::Alt_L | gdk::Key::Alt_R | gdk::Key::Meta_L | gdk::Key::Meta_R | gdk::Key::Super_L | gdk::Key::Super_R) {
             if let Some(st) = weak.upgrade() {
                 commit(&st);
             }
@@ -115,7 +120,7 @@ fn build(app: &Rc<App>) -> Shared {
         }
         let weak = weak.clone();
         glib::idle_add_local_once(move || {
-            if let (false, Some(st)) = (alt_held(), weak.upgrade()) {
+            if let (false, Some(st)) = (held(), weak.upgrade()) {
                 commit(&st);
             }
         });
@@ -149,9 +154,18 @@ fn build(app: &Rc<App>) -> Shared {
     st
 }
 
-fn show(st: &Shared, by: i32) {
-    let windows = compositor::windows();
-    if windows.is_empty() {
+/// What the switcher offers of `windows`, latest used first: each app's latest window, or with
+/// `same` all the latest one's app has.
+fn offered(windows: Vec<compositor::Window>, same: bool) -> Vec<compositor::Window> {
+    let mut seen = std::collections::HashSet::new();
+    let front = windows.first().map(|w| w.app_id.clone());
+    windows.into_iter().filter(|w| if same { Some(&w.app_id) == front.as_ref() } else { seen.insert(w.app_id.clone()) }).collect()
+}
+
+fn show(st: &Shared, by: i32, same: bool) {
+    let windows = offered(compositor::windows(), same);
+    // With one window there is nothing to switch to.
+    if windows.is_empty() || (same && windows.len() < 2) {
         return;
     }
     let output = compositor::focused_output();
@@ -192,7 +206,7 @@ fn show(st: &Shared, by: i32) {
         if !open {
             return glib::ControlFlow::Break;
         }
-        if active && !alt_held() {
+        if active && !held() {
             commit(&st);
             return glib::ControlFlow::Break;
         }
@@ -200,11 +214,12 @@ fn show(st: &Shared, by: i32) {
     });
 }
 
-fn alt_held() -> bool {
+/// Whether the key that opens the switcher, Super or Alt, is still down.
+fn held() -> bool {
     gdk::Display::default()
         .and_then(|d| d.default_seat())
         .and_then(|s| s.keyboard())
-        .is_some_and(|k| k.modifier_state().contains(gdk::ModifierType::ALT_MASK))
+        .is_some_and(|k| k.modifier_state().intersects(gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK | gdk::ModifierType::META_MASK))
 }
 
 fn first_for(selected: usize, n: usize) -> f64 {
@@ -385,5 +400,22 @@ impl State {
         }
         s.pop();
         s.pop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn window(id: u64, app: &str) -> compositor::Window {
+        compositor::Window { id, title: String::new(), app_id: app.into(), focused: false, space: 1, floating: false }
+    }
+
+    #[test]
+    fn apps_show_once_by_their_latest_window_and_one_app_shows_all_of_its() {
+        let windows = vec![window(1, "foot"), window(2, "files"), window(3, "foot"), window(4, "files")];
+        let ids = |same| offered(windows.clone(), same).iter().map(|w| w.id).collect::<Vec<_>>();
+        assert_eq!(ids(false), [1, 2]);
+        assert_eq!(ids(true), [1, 3]);
     }
 }
