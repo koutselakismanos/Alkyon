@@ -16,13 +16,13 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 /// Keys held for longer than this end it when they are let go; a shorter press leaves it on.
-const HELD: Duration = Duration::from_millis(450);
+pub const HELD: Duration = Duration::from_millis(450);
 /// It ends by itself after this long without a voice.
 const QUIET: Duration = Duration::from_secs(60);
 /// How long the model stays in memory after its last use.
 const KEEP: Duration = Duration::from_secs(180);
 /// The level above which there is a voice.
-const VOICE: f64 = 0.01;
+pub const VOICE: f64 = 0.01;
 
 const H: f64 = 52.0;
 const LEAST: f64 = 190.0;
@@ -64,6 +64,18 @@ struct State {
 
 type Shared = Rc<RefCell<State>>;
 
+/// What a listener other than the typing gets to hear.
+pub enum Heard {
+    Level(f64),
+    /// The words so far.
+    Words(String),
+    /// All that was said; empty when that was nothing.
+    Text(String),
+    Trouble(String),
+}
+
+type Ear = Rc<dyn Fn(Heard)>;
+
 struct Worker {
     process: gio::Subprocess,
     input: gio::OutputStream,
@@ -73,6 +85,8 @@ thread_local! {
     static ONE: RefCell<Option<Shared>> = const { RefCell::new(None) };
     static WORKER: RefCell<Option<Worker>> = const { RefCell::new(None) };
     static TAKE: Cell<u64> = const { Cell::new(0) };
+    /// Who the take is for when it isn't to be typed.
+    static EAR: RefCell<Option<(u64, Ear)>> = const { RefCell::new(None) };
     /// The shortcut's keys are down, as far as the compositor has said.
     static DOWN: Cell<bool> = const { Cell::new(false) };
 }
@@ -130,6 +144,7 @@ fn start(app: &Rc<App>) {
     }
     let take = TAKE.get() + 1;
     TAKE.set(take);
+    lend(Heard::Text(String::new()));
     let how = if kit::speech::live(&crate::config::table()) { "live" } else { "quiet" };
     let heard = worker().and_then(|()| tell(&format!("start {take} {how}")));
     let app = app.clone();
@@ -146,6 +161,45 @@ fn start(app: &Rc<App>) {
             note(take, "The microphone is muted");
         }
     });
+}
+
+/// Takes the listener away and tells it why.
+fn lend(last: Heard) {
+    let ear = EAR.with(|e| e.borrow_mut().take());
+    if let Some((_, ear)) = ear {
+        ear(last);
+    }
+}
+
+/// Listens for `ear` instead of typing, until [`enough`] or [`never_mind`].
+pub fn listen(app: &Rc<App>, ear: impl Fn(Heard) + 'static) -> Result<(), String> {
+    if app.mic_muted.get() == Some(true) {
+        return Err("The microphone is muted".into());
+    }
+    if phase().is_some() {
+        cancel();
+    }
+    lend(Heard::Text(String::new()));
+    let take = TAKE.get() + 1;
+    TAKE.set(take);
+    // What it heard decides what happens, so the words are always shown.
+    worker().and_then(|()| tell(&format!("start {take} live")))?;
+    EAR.with(|e| *e.borrow_mut() = Some((take, Rc::new(ear))));
+    Ok(())
+}
+
+pub fn enough() {
+    if EAR.with(|e| e.borrow().is_some()) {
+        let _ = tell("finish");
+    }
+}
+
+pub fn never_mind() {
+    if EAR.with(|e| e.borrow_mut().take()).is_some() {
+        TAKE.set(TAKE.get() + 1);
+        let _ = tell("cancel");
+        rest();
+    }
 }
 
 fn finish() {
@@ -195,6 +249,9 @@ fn worker() -> Result<(), String> {
             }
         }
         let ours = WORKER.with(|w| w.borrow_mut().take_if(|w| w.process == process).is_some());
+        if ours {
+            lend(Heard::Trouble("Listening stopped. Try again".into()));
+        }
         if ours && let Some(st) = current().filter(|st| { let s = st.borrow(); s.open && s.phase != Phase::Note }) {
             let take = st.borrow().take;
             note(take, "Speak to type stopped. Try again");
@@ -213,7 +270,7 @@ fn tell(line: &str) -> Result<(), String> {
 fn rest() {
     let take = TAKE.get();
     glib::timeout_add_local_once(KEEP, move || {
-        if TAKE.get() == take && phase().is_none() {
+        if TAKE.get() == take && phase().is_none() && EAR.with(|e| e.borrow().is_none()) {
             // Its input closes with it, and it ends.
             WORKER.with(|w| w.borrow_mut().take());
         }
@@ -221,6 +278,21 @@ fn rest() {
 }
 
 fn take_in(v: &Value) {
+    let ear = EAR.with(|e| e.borrow().as_ref().filter(|(take, _)| v["take"].as_u64() == Some(*take)).map(|(_, ear)| ear.clone()));
+    if let Some(ear) = ear {
+        if let Some(level) = v["level"].as_f64() {
+            ear(Heard::Level(level));
+        } else if let Some(words) = v["words"].as_str() {
+            ear(Heard::Words(words.into()));
+        } else if let Some(text) = v["text"].as_str() {
+            lend(Heard::Text(text.into()));
+            rest();
+        } else if let Some(e) = v["error"].as_str() {
+            lend(Heard::Trouble(e.into()));
+            rest();
+        }
+        return;
+    }
     let Some(st) = current().filter(|st| { let s = st.borrow(); s.open && v["take"].as_u64() == Some(s.take) && s.phase != Phase::Note }) else { return };
     let take = st.borrow().take;
     if let Some(level) = v["level"].as_f64() {
@@ -230,9 +302,7 @@ fn take_in(v: &Value) {
         }
         let listening = s.phase == Phase::Listening;
         if listening {
-            // Loudness is heard by its ratios: from a whisper to a shout.
-            let seen = ((level.max(1e-4).log10() + 2.6) / 1.9).clamp(0.0, 1.0);
-            s.level.go(seen, glib::monotonic_time(), 110, motion::STANDARD);
+            s.level.go(loud(level), glib::monotonic_time(), 110, motion::STANDARD);
         }
         let over = listening && s.voice.elapsed() > QUIET;
         drop(s);
@@ -250,6 +320,11 @@ fn take_in(v: &Value) {
     } else if let Some(e) = v["error"].as_str() {
         note(take, e);
     }
+}
+
+/// How loud a level looks, from 0 to 1. Loudness is heard by its ratios: from a whisper to a shout.
+pub fn loud(level: f64) -> f64 {
+    ((level.max(1e-4).log10() + 2.6) / 1.9).clamp(0.0, 1.0)
 }
 
 /// Whether `take` is still the one to write; not once it was cancelled or the screen locked.
