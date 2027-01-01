@@ -340,10 +340,16 @@ fn kick(st: &Shared) {
 }
 
 impl State {
+    /// The room kept below the pictures: the dock shows through there.
+    fn bottom(&self) -> f64 {
+        let output = self.window.monitor().map(|m| kit::screens::name(&m)).unwrap_or_default();
+        SIDE.max(f64::from(crate::dock::room(&output)[2]) + 16.0)
+    }
+
     fn places(&self) -> (Vec<(f64, f64, f64, f64)>, usize) {
         let (w, h) = (self.paint.width() as f64, self.paint.height() as f64);
         let aspects: Vec<f64> = self.items.iter().map(|i| i.aspect).collect();
-        let (mut places, cols) = layout(&aspects, w - 2.0 * SIDE, h - TOP - SIDE, w * WIDEST);
+        let (mut places, cols) = layout(&aspects, w - 2.0 * SIDE, h - TOP - self.bottom(), w * WIDEST);
         for p in &mut places {
             (p.0, p.1) = (p.0 + SIDE, p.1 + TOP);
         }
@@ -365,7 +371,7 @@ impl State {
         let cfg = &self.app.cfg;
         let center = pango::Alignment::Center;
         s.push_opacity(fade);
-        draw::fill(s, &draw::round(0.0, 0.0, w, h, 0.0), pal.body.alpha(0.72));
+        draw::fill(s, &draw::round(0.0, 0.0, w, h, 0.0), pal.body.alpha(0.82));
         let title = if self.items.is_empty() { h / 2.0 } else { TOP / 2.0 + 8.0 };
         draw::text(s, &self.paint, cfg, &self.name, 28.0, Face::Text(650), pal.ink_main, SIDE, title, w - 2.0 * SIDE, center);
         let radius = 14.0 * self.app.round();

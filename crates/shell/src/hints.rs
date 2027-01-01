@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 
 /// The longest the hints stay, should the release of Super never arrive.
 const LIMIT: Duration = Duration::from_secs(20);
+/// How long the pointer has to stay put before the hints come.
+const REST: Duration = Duration::from_millis(80);
 const COLUMNS: usize = 3;
 const INSET: f64 = 14.0;
 
@@ -80,11 +82,43 @@ pub fn show(app: &Rc<App>) {
     let app = app.clone();
     glib::spawn_future_local(async move {
         let read = || Seen { output: kit::wm::focused_output(), outputs: kit::wm::outputs(), windows: kit::wm::windows(), spaces: kit::wm::workspaces() };
-        let Ok(seen) = gio::spawn_blocking(read).await else { return };
-        if ASKED.get() == asked && !locked() {
-            open(&app, seen, asked);
+        // A moving pointer may be dragging a window with Super held: the hints wait for it to rest.
+        let mut at = None;
+        loop {
+            let Ok((seen, now)) = gio::spawn_blocking(move || (read(), pointer())).await else { return };
+            if ASKED.get() != asked || locked() {
+                return;
+            }
+            if now.is_none() || at == Some(now) {
+                open(&app, seen, asked);
+                return;
+            }
+            at = Some(now);
+            glib::timeout_future(REST).await;
         }
     });
+}
+
+fn pointer() -> Option<(i64, i64)> {
+    let (x, y) = kit::wm::pointer_on(&kit::wm::focused_output()?)?;
+    Some((x as i64, y as i64))
+}
+
+/// Takes the hints away once a window moves or changes size under them: Super is being used.
+fn watch(windows: Vec<(u64, Option<Rect>)>, asked: u64) {
+    glib::spawn_future_local(async move {
+        while ASKED.get() == asked {
+            glib::timeout_future(Duration::from_millis(200)).await;
+            let Ok(now) = gio::spawn_blocking(|| rects(&kit::wm::windows())).await else { return };
+            if ASKED.get() == asked && now.iter().any(|(id, r)| windows.iter().any(|(i, was)| i == id && was != r)) {
+                hide();
+            }
+        }
+    });
+}
+
+fn rects(windows: &[kit::wm::Win]) -> Vec<(u64, Option<Rect>)> {
+    windows.iter().map(|w| (w.id, w.rect)).collect()
 }
 
 pub fn hide() {
@@ -166,6 +200,7 @@ fn open(app: &Rc<App>, seen: Seen, asked: u64) {
     ONE.with(|one| *one.borrow_mut() = Some(st.clone()));
     window.present();
     kick(&st);
+    watch(rects(&seen.windows), asked);
     let since = Instant::now();
     glib::timeout_add_local(Duration::from_millis(250), move || {
         if ASKED.get() != asked {
@@ -331,6 +366,9 @@ impl State {
             text(key, 12.0, Face::Text(560), pal.ink_main, x + width / 2.0, mid);
         };
         s.push_opacity(fade);
+        // What is behind steps back, and the chips stand off dark windows.
+        draw::fill(s, &draw::round(0.0, 0.0, w, h, 0.0), pal.body.alpha(0.4));
+        let chip_fill = pal.body.mix(pal.ink_main, 0.86);
 
         // The card of shortcuts, each column as wide as its widest entry.
         let widths: [(f64, f64); COLUMNS] = std::array::from_fn(|c| {
@@ -369,9 +407,9 @@ impl State {
                 draw::text(s, &self.paint, cfg, &chip.mark, 15.0, Face::Text(600), pal.on_accent, x + 18.0, y + 20.0, width - 36.0, pango::Alignment::Center);
                 draw::text(s, &self.paint, cfg, &chip.keys, 12.0, Face::Text(500), pal.on_accent, x + 18.0, y + 41.0, width - 36.0, pango::Alignment::Center);
             } else {
-                slab(chip.at.0 - 28.0, y, 56.0, 56.0, 18.0, pal.body);
+                slab(chip.at.0 - 28.0, y, 56.0, 56.0, 18.0, chip_fill);
                 draw::icon(s, &self.paint, cfg, &chip.mark, 26.0, false, pal.ink_main, chip.at.0.round(), (y + 28.0).round());
-                slab(x, y + 60.0, width, 24.0, 12.0, pal.body);
+                slab(x, y + 60.0, width, 24.0, 12.0, chip_fill);
                 text(&chip.keys, 12.0, Face::Text(560), pal.ink_main, chip.at.0, y + 72.0);
             }
         }
@@ -380,7 +418,7 @@ impl State {
             let width = wide(name, 12.5, Face::Text(560)) + 24.0;
             let x = if corner.is_left() { INSET } else { w - INSET - width };
             let y = if corner.is_top() { self.top + INSET } else { h - INSET - 30.0 };
-            slab(x, y, width, 30.0, 15.0, pal.body);
+            slab(x, y, width, 30.0, 15.0, chip_fill);
             text(name, 12.5, Face::Text(560), pal.ink_main, x + width / 2.0, y + 15.0);
         }
 
@@ -388,7 +426,7 @@ impl State {
             let label = wide("Notch", 13.0, Face::Text(450));
             let width = cap(keys) + label + 24.0;
             let (x, y) = (((w - width) / 2.0).round(), self.top + 10.0);
-            slab(x, y, width, 34.0, 17.0, pal.body);
+            slab(x, y, width, 34.0, 17.0, chip_fill);
             keycap(keys, x + 6.0, y + 17.0);
             draw::text(s, &self.paint, cfg, "Notch", 13.0, Face::Text(450), pal.ink_sec, x + cap(keys) + 14.0, y + 17.0, label + 2.0, pango::Alignment::Left);
         }
