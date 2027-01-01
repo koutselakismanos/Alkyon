@@ -176,7 +176,7 @@ impl State {
         if vis < 0.5 {
             return 0.0;
         }
-        let pal = self.app.palette_at(now);
+        let pal = self.app.glass_at(now);
         s.push_clip(&graphene::Rect::new((x0 - 8.0) as f32, y as f32, (inner + 16.0) as f32, vis as f32));
         s.push_opacity(reveal.powf(0.6));
         let top = y + TOP;

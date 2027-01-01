@@ -43,7 +43,7 @@ pub(crate) fn save_many(values: &[(&str, toml::Value)]) -> bool {
     }
     // Compositor settings (and the accent, which colors niri's window border) go straight into
     // digit's part of the compositor config.
-    if values.iter().any(|(key, _)| key.starts_with("hypr_") || key.starts_with("niri_") || matches!(*key, "spaces_always" | "window_rules" | "ui_accent" | "border_color" | "reduce_motion" | "reduced_effects" | "compositor_motion" | "terminal" | "theme_qt" | "nvidia_env" | "cursor_theme" | "cursor_size" | "hdr_fullscreen" | "hold_hints")) {
+    if values.iter().any(|(key, _)| key.starts_with("hypr_") || key.starts_with("niri_") || matches!(*key, "spaces_always" | "window_rules" | kit::glass::KEY | "ui_accent" | "border_color" | "reduce_motion" | "reduced_effects" | "compositor_motion" | "terminal" | "theme_qt" | "nvidia_env" | "cursor_theme" | "cursor_size" | "hdr_fullscreen" | "hold_hints")) {
         apply_compositor();
     }
     if values.iter().any(|(key, _)| matches!(*key, "button_maximize" | "button_close")) {
@@ -135,7 +135,7 @@ fn controlled_in(key: &str, motion: bool, effects: bool, still: bool) -> Option<
         "smooth_scroll" | "smooth_caret" | "intro" | "intro_sound" | "compositor_motion" | "hypr_window_anim" | "hypr_workspace_anim" | "niri_motion" | "desktop_motion" | "desktop_lyrics_beat" | "desktop_glow" | "desktop_snow" | "lock_motion" if motion => Some("Off while Reduce motion is on"),
         key if motion && Part::ALL.iter().any(|p| p.key() == key) => Some("Off while Reduce motion is on"),
         "hypr_window_anim" | "hypr_workspace_anim" | "niri_motion" if still => Some("Off while Compositor animations is off"),
-        "hypr_blur" | "hypr_shadow" | "menubar_look" | "desktop_glow" | "desktop_snow" if effects => Some("Off while Reduce effects is on"),
+        "hypr_blur" | "hypr_shadow" | "menubar_look" | kit::glass::KEY | "desktop_glow" | "desktop_snow" if effects => Some("Off while Reduce effects is on"),
         _ => None,
     }
 }
@@ -817,6 +817,21 @@ pub(crate) fn color_mode(card: &gtk::Box, t: &toml::Table) {
     choice(card, "contrast", "Light and dark", "Alkyon and the apps that follow it. Automatic is light by day", kit::theme::COLOR_MODE, &kit::theme::COLOR_MODES, &kit::theme::color_mode(t));
 }
 
+/// What the shell's panels are made of. Only Hyprland can blur them for now.
+fn panels(card: &gtk::Box, t: &toml::Table) {
+    if kit::wm::which() == kit::wm::Wm::Niri { return; }
+    let sub = if kit::glass::plugin().is_some() {
+        "Frosted blurs what is behind them. Liquid also bends it at the edges, and costs more GPU time"
+    } else {
+        "Frosted blurs what is behind them. Liquid needs an add-on: run install.sh --glass once"
+    };
+    choice(card, "blur_on", "Panels", sub, kit::glass::KEY, &kit::glass::LOOKS, match kit::glass::chosen(t) {
+        kit::glass::Glass::Solid => "solid",
+        kit::glass::Glass::Frosted => "frosted",
+        kit::glass::Glass::Liquid => "liquid",
+    });
+}
+
 fn shell_look(body: &gtk::Box, t: &toml::Table) {
     let look = section(body, "Shell");
     color_mode(&look, t);
@@ -831,6 +846,7 @@ fn shell_look(body: &gtk::Box, t: &toml::Table) {
     let items = SURFACES.iter().map(|value| (kit::style::surface_name(value, light), kit::pictures::shell_surface(value).upcast())).collect();
     let block = tiles(&look, "dark_mode", "Shell surfaces", "Notch, dock, menus and panels", items, at, |i| save("surface", toml::Value::String(SURFACES[i].into())));
     name_surfaces(&block);
+    panels(&look, t);
     scheme_choice(&look, t);
     icon_theme_choice(&look, t);
     icon_style(&look, t);

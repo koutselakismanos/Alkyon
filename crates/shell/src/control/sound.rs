@@ -53,7 +53,7 @@ impl State {
 
     /// The chevron at the end of the volume row that shows the sound details.
     pub(super) fn draw_sound_more(&self, s: &gtk::Snapshot, now: i64, cx: f64, cy: f64, shift: f64, hits: &mut Vec<(Hit, f64, f64, f64, f64)>) {
-        let pal = self.app.palette_at(now);
+        let pal = self.app.glass_at(now);
         self.chevron(s, Hit::SoundMore, self.sound.reveal.value(now).clamp(0.0, 1.0), pal.ink_main.alpha(0.10), pal.ink_meta, cx, cy, now);
         hits.push((Hit::SoundMore, cx - 15.0, cy - 15.0 + shift, 30.0, 30.0));
     }
@@ -80,7 +80,7 @@ impl State {
         if vis < 0.5 {
             return 0.0;
         }
-        let pal = self.app.palette_at(now);
+        let pal = self.app.glass_at(now);
         let cfg = self.app.cfg.clone();
         let canvas = self.canvas.clone();
         s.push_clip(&graphene::Rect::new((x0 - 8.0) as f32, y as f32, (inner + 16.0) as f32, vis as f32));

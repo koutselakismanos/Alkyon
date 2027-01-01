@@ -39,7 +39,7 @@ impl State {
     pub(super) fn draw_usage(&mut self, s: &gtk::Snapshot, now: i64, x0: f64, y: f64, inner: f64, shift: f64, hits: &mut Vec<(Hit, f64, f64, f64, f64)>) -> f64 {
         let Some(v) = self.usage_view() else { return 0.0 };
         let cfg = self.app.cfg.clone();
-        let look = Look { widget: self.canvas.upcast_ref(), cfg: &cfg, colors: Colors::panel(&self.app.palette_at(now)), round: self.app.round(), feel: &self.feel, now };
+        let look = Look { widget: self.canvas.upcast_ref(), cfg: &cfg, colors: Colors::panel(&self.app.glass_at(now)), round: self.app.round(), feel: &self.feel, now };
         let (reveal, drawn) = (self.usage.reveal.value(now).clamp(0.0, 1.0), self.usage.drawn.value(now));
         let spans = SPANS.map(|(hour, label)| (Hit::Range(hour), label, self.usage.hour == hour));
         chart::card(s, &look, &v, &spans, x0, y, inner, reveal, drawn, shift, hits)

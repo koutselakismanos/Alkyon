@@ -347,7 +347,7 @@ fn process_name(pid: &str) -> Option<String> {
 }
 
 fn css(app: &App) -> String {
-    let pal = app.palette.get();
+    let pal = app.palette.get().opaque();
     let c = crate::draw::css;
     format!(
         r#"

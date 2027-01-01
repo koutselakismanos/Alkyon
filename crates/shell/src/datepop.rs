@@ -199,7 +199,7 @@ impl Pop {
         if fade < 0.003 && slide < 0.003 {
             return;
         }
-        let pal = self.app.palette_at(now);
+        let pal = self.app.glass_at(now);
         let cfg = &self.app.cfg;
         let h = height(self.agenda);
         let glow = |spot: Spot| self.feel.glow(spot, now);
@@ -225,11 +225,11 @@ impl Pop {
             cove.line_to(w, b + c);
             cove.svg_arc_to(c, c, 0.0, false, false, w - c, b);
             cove.close();
-            draw::slab(s, &(body, Some(cove.to_path())), pal.body.alpha(1.0));
+            draw::slab(s, &(body, Some(cove.to_path())), pal.body);
         } else if self.floating {
             let r = graphene::Size::new(radius as f32, radius as f32);
             s.push_rounded_clip(&gtk::gsk::RoundedRect::new(graphene::Rect::new(0.0, 0.0, W as f32, h as f32), r, r, r, r));
-            s.append_color(&pal.body.alpha(1.0).rgba(), &graphene::Rect::new(0.0, 0.0, W as f32, h as f32));
+            s.append_color(&pal.body.rgba(), &graphene::Rect::new(0.0, 0.0, W as f32, h as f32));
             s.pop();
         } else {
             s.save();
@@ -238,7 +238,7 @@ impl Pop {
             s.translate(&graphene::Point::new(sw as f32, 0.0));
             s.rotate(90.0);
             if let Some(p) = kit::shape::docked_parts(sh / 2.0, 0.0, h, W, radius, FILLET) {
-                draw::slab(s, &p, pal.body.alpha(1.0));
+                draw::slab(s, &p, pal.body);
             }
             s.restore();
         }
@@ -426,7 +426,7 @@ pub fn show(app: &Rc<App>, monitor: Option<gdk::Monitor>, right: f64, y: f64) {
     }));
     window.set_default_size(sw as i32, sh as i32);
     paint.set_size_request(sw as i32, sh as i32);
-    window.set_child(Some(&paint));
+    crate::blur::glass(&window, &paint);
     let weak = Rc::downgrade(&pop);
     paint.on_draw(move |s| {
         if let Some(p) = weak.upgrade() {
