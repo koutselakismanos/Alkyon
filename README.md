@@ -45,6 +45,7 @@ offers to set it up.
 **Helper:** the kingfisher on the desktop leads your Claude Code and Codex projects. Press or hold Super+J (or click the
 bird) and say or type what you want. It chooses the projects, asks or tells them, and brings back one answer. Questions
 can only read a project; what may change something waits four seconds so you can stop it, and permissions come to you.
+It needs the `claude` or `codex` command on this computer, and offers to set Claude Code up when neither is there.
 Settings > Spotlight > Helper has who decides (Claude, Codex or a local model) and the rest.
 
 **Bring in a newer Digit:** run `scripts/bring-digit.sh` on a branch. It renames what is new in Digit and merges it,
