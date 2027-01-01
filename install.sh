@@ -2,6 +2,8 @@
 # Installs Alkyon on Fedora 44 or newer with Hyprland. Alkyon is our version of Digit (https://digit.rocks, MIT).
 #   install.sh              build and install it, or update it
 #   install.sh --original   the newest Digit without our changes
+#   install.sh --convert    only adds the programs that convert files, about 500 MB to download when you have none.
+#                           MP4 and iPhone photos need RPM Fusion (https://rpmfusion.org), which it adds as well
 #   install.sh --glass      only builds HyprGlass (https://github.com/hyprnux/hyprglass, BSD) for the Liquid panels;
 #                           run it again when a Hyprland update turns them back to Frosted
 #   install.sh --iphone     only adds Tether (https://github.com/zackb/tether, MIT), which links an iPhone
@@ -12,8 +14,8 @@ branch=${ALKYON_BRANCH:-main}
 self=$(realpath "$0")
 here=$(dirname "$self")
 case ${1:-} in
-    ''|--original|--glass|--iphone) ;;
-    *) echo "Usage: install.sh [--original | --glass | --iphone]" >&2; exit 2 ;;
+    ''|--original|--convert|--glass|--iphone) ;;
+    *) echo "Usage: install.sh [--original | --convert | --glass | --iphone]" >&2; exit 2 ;;
 esac
 [ "$(id -u)" != 0 ] || { echo "Run this as yourself, not with sudo. It asks for your password when it needs it." >&2; exit 1; }
 
@@ -32,6 +34,19 @@ if [ "${1:-}" = --iphone ]; then
     systemctl --user enable --now tetherd.service
     echo "Done. Get \"Tether - Linux Companion\" on the iPhone, open Tether here, and pair them on the same Wi-Fi."
     echo "Notifications, messages and calls also need Bluetooth. Before pairing it, run what this prints: tether bt setup"
+    exit 0
+fi
+
+if [ "${1:-}" = --convert ]; then
+    sudo dnf -y install ImageMagick ImageMagick-heic pandoc-cli poppler-utils \
+        libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-pdfimport
+    command -v ffmpeg >/dev/null || sudo dnf -y install ffmpeg-free
+    # Fedora leaves out the parts that write H.264 and read an iPhone's HEIC photos.
+    rpm -q rpmfusion-free-release >/dev/null || sudo dnf -y install \
+        "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
+    sudo dnf -y install libheif-freeworld
+    # RPM Fusion's own ffmpeg has them already.
+    if rpm -q ffmpeg-free >/dev/null; then sudo dnf -y install libavcodec-freeworld; fi
     exit 0
 fi
 
@@ -75,7 +90,7 @@ echo "1/4  Tools"
 sudo dnf -y install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel pam-devel \
     wtype slurp playerctl upower polkit gvfs xdg-desktop-portal-gtk tar bzip2 \
     bubblewrap poppler-utils f3d f3d-python3 python3-ezdxf python3-cairo python3-pillow \
-    python3-gobject python3-numpy
+    python3-gobject python3-numpy libxkbcommon-devel hunspell-en-US hunspell-en-GB hunspell-el
 echo "2/4  Source"
 if [ "${1:-}" = --original ]; then repo=https://github.com/altugcetin/digit; branch=main; fi
 if [ "${1:-}" != --original ] && [ -f "$here/crates/shell/Cargo.toml" ]; then
@@ -100,6 +115,8 @@ if [ "${1:-}" != --original ] && [ "$(gsettings get org.gnome.desktop.interface 
     gsettings set org.gnome.desktop.interface icon-theme Alkyon || true
 fi
 if [ "${1:-}" != --original ]; then
+    echo "The programs that convert files (big the first time)"
+    bash "$self" --convert || echo "Not every format can be converted yet. Try again with: bash install.sh --convert"
     bash "$self" --glass || echo "Liquid glass isn't there this time. Everything else is, with Frosted panels."
 fi
 echo "Done. Log out and back in, and choose \"Hyprland with Alkyon\"."

@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 mod scene;
 mod sound;
+pub(crate) use sound::play as play_file;
 pub use scene::Rest;
 
 thread_local! {

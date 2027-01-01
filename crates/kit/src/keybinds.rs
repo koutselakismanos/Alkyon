@@ -136,6 +136,7 @@ pub fn note(b: &Bind, across: bool) -> Option<String> {
         Act::Window(Win::StepWorkspace(1) | Win::MoveStepWorkspace(1)) => Some("The next one in use; after the last, a new empty one".into()),
         Act::Window(Win::StepWorkspace(_) | Win::MoveStepWorkspace(_)) => Some("The previous one in use".into()),
         _ if TALKS.contains(&b.id.as_str()) && crate::wm::which() == crate::wm::Wm::Hyprland => Some("Hold while you talk, or tap to start and again when done".into()),
+        _ if b.id == "fix-language" => Some("Press again to put the words back".into()),
         _ if TALKS.contains(&b.id.as_str()) => Some("Once to start, again when done".into()),
         _ if b.id == "dock" => Some("Does nothing while the dock is off".into()),
         _ => None,
@@ -189,6 +190,8 @@ pub fn defaults() -> Vec<Bind> {
         bind("clipboard", "Shell", "Clipboard history", "SUPER + SHIFT + V, ALT + V", ctl("key clipboard"), n, false),
         // Only while nothing else is on Super+T (see `IF_FREE`).
         bind("dictate", "Shell", "Speak to type", "SUPER + T", ctl("key dictate"), n, false),
+        // Only while nothing else is on Super+Backspace.
+        bind("fix-language", "Shell", "Fix words typed in the wrong language", "SUPER + BACKSPACE", ctl("key fix-language"), n, false),
         bind("dictate-cancel", "Shell", "Stop listening and type nothing", "", ctl("dictate cancel"), n, false),
         // Only while nothing else is on Super+J (see `IF_FREE`).
         bind("helper", "Shell", "Talk to your projects", "SUPER + J", ctl("key helper"), n, false),
@@ -326,7 +329,7 @@ const WINDOW_KEYS: [&str; 8] = ["A", "S", "G", "H", "L", "W", "R", "U"];
 
 /// Shortcuts that came after people had put their own on the same keys: their default keys
 /// count only while no other shortcut, digit's or the user's own, is on them.
-const IF_FREE: [&str; 11] = ["shortcuts", "dictate", "helper", "window-1", "window-2", "window-3", "window-4", "window-5", "window-6", "window-7", "window-8"];
+const IF_FREE: [&str; 12] = ["shortcuts", "dictate", "fix-language", "helper", "window-1", "window-2", "window-3", "window-4", "window-5", "window-6", "window-7", "window-8"];
 
 /// Drops the default keys of an [`IF_FREE`] shortcut the user hasn't set that another shortcut
 /// in `binds` or `custom` is already on.

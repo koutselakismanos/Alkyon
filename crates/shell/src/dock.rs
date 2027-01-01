@@ -1,4 +1,5 @@
 use crate::app::App;
+use crate::audio::Channel;
 use crate::compositor;
 use crate::draw::{self, Face};
 use crate::feel::{self, Feel};
@@ -16,8 +17,17 @@ mod lively;
 mod stack;
 
 const LIFT: f64 = 8.0;
-const MENU_W: f64 = 236.0;
+const MENU_W: f64 = 260.0;
 const ROW: f64 = 34.0;
+/// The icon's menu: its inset, header, the volume row and the space between groups.
+const EDGE: f64 = 6.0;
+const HEADER: f64 = 44.0;
+const SLIDER: f64 = 44.0;
+const KNOB: f64 = 36.0;
+const GROUP: f64 = 11.0;
+const CAPSULE_X: f64 = 10.0;
+/// The volume line's left edge and length: past the speaker, short of the percentage.
+const TRACK: (f64, f64) = (CAPSULE_X + 50.0, MENU_W - 2.0 * CAPSULE_X - 98.0);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Side {
@@ -765,13 +775,18 @@ pub fn badges(app: &App) {
     let counts = counts(app);
     let mut dirty = false;
     for it in s.items.iter_mut() {
-        let n = counts.get(&it.name).copied().unwrap_or(0);
+        let n = counts.get(mark_name(it.kind, &it.name)).copied().unwrap_or(0);
         dirty |= it.badge != n;
         it.badge = n;
     }
     if dirty {
         s.paint.queue_draw();
     }
+}
+
+/// The notification name whose arrivals mark an item: Recent Files stands for downloads.
+fn mark_name(kind: Kind, name: &str) -> &str {
+    if kind == Kind::Recent { crate::done::DOWNLOADS } else { name }
 }
 
 fn counts(app: &App) -> HashMap<String, usize> {
@@ -1210,7 +1225,8 @@ fn rebuild(st: &Shared) {
     }
     for (on, kind, key, name) in [(s.recent, Kind::Recent, RECENT, "Recent Files"), (s.trash, Kind::Trash, TRASH, "Trash")] {
         if on {
-            items.push(Item { kind, key: key.into(), name: name.into(), entry: None, pinned: false, windows: Vec::new(), badge: 0 });
+            let badge = badges.get(mark_name(kind, name)).copied().unwrap_or(0);
+            items.push(Item { kind, key: key.into(), name: name.into(), entry: None, pinned: false, windows: Vec::new(), badge });
         }
     }
     // Resolve through GTK only after releasing the state borrow: lookups and
@@ -2200,6 +2216,10 @@ enum Act {
     Launch,
     Pin,
     Quit(Vec<u64>),
+    /// Asks once, like emptying the trash: unsaved work is lost.
+    ForceQuit(Vec<u64>, bool),
+    /// The app's own volume: a capsule to drag, with its speaker muting.
+    Volume,
     OpenTrash,
     /// Asks once: the first click turns the row into a confirmation.
     EmptyTrash(bool),
@@ -2213,8 +2233,16 @@ struct Menu {
     scrim: gtk::Window,
     paint: Paint,
     title: String,
+    icon: Option<gdk::Paintable>,
     key: String,
     rows: Vec<(String, Act, bool)>,
+    /// A drag that began on the volume capsule, followed wherever the pointer goes.
+    grab: bool,
+    /// The sound streams this app is playing; the volume rows act on all of them.
+    sound: Vec<Channel>,
+    /// A level waiting to be sent, and whether one is on its way.
+    level: Rc<std::cell::Cell<Option<f64>>>,
+    sending: Rc<std::cell::Cell<bool>>,
     hover: Option<usize>,
     feel: Feel<usize>,
     ticking: Rc<std::cell::Cell<bool>>,
@@ -2235,10 +2263,31 @@ fn close_menu() {
     }
 }
 
+/// Opens the menu of item `i`, asking first what the app is playing.
 fn open_menu(st: &Shared, i: usize) {
     close_menu();
+    let ask = {
+        let s = st.borrow();
+        let Some(item) = s.items.get(i) else { return };
+        (item.kind == Kind::App).then(|| (item.key.clone(), crate::quit::heard(&s.app, &item.key, item.windows.iter().map(|w| w.id).collect())))
+    };
+    let Some((key, heard)) = ask else { return show_menu(st, i, Vec::new()) };
+    let weak = Rc::downgrade(st);
+    glib::spawn_future_local(async move {
+        let sound = gio::spawn_blocking(heard).await.unwrap_or_default();
+        let Some(st) = weak.upgrade() else { return };
+        // The dock may have changed while the sound server answered.
+        let at = st.borrow().items.iter().position(|it| it.key == key);
+        if let Some(i) = at {
+            show_menu(&st, i, sound);
+        }
+    });
+}
+
+fn show_menu(st: &Shared, i: usize, sound: Vec<Channel>) {
+    close_menu();
     let titles: HashMap<u64, String> = compositor::windows().into_iter().map(|w| (w.id, w.title)).collect();
-    let (rows, title, key, monitor, anchor, margin_side, margin_main, h) = {
+    let (rows, title, icon, key, monitor, anchor, margin_side, margin_main, h) = {
         let s = st.borrow();
         let Some(item) = s.items.get(i) else { return };
         let mut rows: Vec<(String, Act, bool)> = Vec::new();
@@ -2259,18 +2308,21 @@ fn open_menu(st: &Shared, i: usize) {
         ids.sort_by_key(|w| w.id);
         for window in ids.iter().take(6) {
             let t = titles.get(&window.id).cloned().filter(|t| !t.is_empty()).unwrap_or_else(|| item.name.clone());
-            rows.push((if window.focused { format!("● {t}") } else { t }, Act::Focus(*window), false));
+            rows.push((t, Act::Focus(*window), false));
+        }
+        if !sound.is_empty() {
+            rows.push(("Volume".into(), Act::Volume, false));
         }
         if item.entry.is_some() {
             rows.push((if item.windows.is_empty() { "Open".into() } else { "New Window".into() }, Act::Launch, false));
             rows.push((if item.pinned { "Remove from Dock".into() } else { "Keep in Dock".into() }, Act::Pin, false));
         }
-        if !item.windows.is_empty() {
-            rows.push(("Quit".into(), Act::Quit(item.windows.iter().map(|w| w.id).collect()), true));
-        } else if item.entry.is_some() && crate::quit::running(&s.app, &item.key) {
-            rows.push(("Quit".into(), Act::Quit(Vec::new()), true));
+        let open: Vec<u64> = item.windows.iter().map(|w| w.id).collect();
+        if !open.is_empty() || item.entry.is_some() && crate::quit::running(&s.app, &item.key) {
+            rows.push(("Quit".into(), Act::Quit(open.clone()), true));
+            rows.push(("Force Quit".into(), Act::ForceQuit(open, false), true));
         }
-        let h = 18.0 + 30.0 + rows.len() as f64 * ROW;
+        let h = height(&rows);
         let now = glib::monotonic_time();
         let layout = s.layout(now);
         let center = layout.get(i).map_or(s.along_len() / 2.0, |(a, size)| a + size / 2.0);
@@ -2281,7 +2333,9 @@ fn open_menu(st: &Shared, i: usize) {
             Side::Left => (Edge::Left, (center - h / 2.0).clamp(8.0, (s.along_len() - h - 8.0).max(8.0))),
             Side::Right => (Edge::Right, (center - h / 2.0).clamp(8.0, (s.along_len() - h - 8.0).max(8.0))),
         };
-        (rows, item.name.clone(), item.key.clone(), s.window.monitor(), anchor, gap, main, h)
+        // The picture the dock itself shows, so the two never differ.
+        let icon = s.icon_of(item, 28.0, &s.app.palette_at(now));
+        (rows, item.name.clone(), icon, item.key.clone(), s.window.monitor(), anchor, gap, main, h)
     };
     let window = gtk::Window::new();
     window.init_layer_shell();
@@ -2302,7 +2356,7 @@ fn open_menu(st: &Shared, i: usize) {
     let mut fade = Tween::still(0.0);
     fade.go(1.0, glib::monotonic_time(), 160, motion::STANDARD);
     let scrim = crate::paint::scrim(monitor.as_ref(), close_menu);
-    let menu = Rc::new(RefCell::new(Menu { dock: Rc::downgrade(st), window: window.clone(), scrim, paint: paint.clone(), title, key, rows, hover: None, feel: Feel::default(), ticking: Rc::default(), fade }));
+    let menu = Rc::new(RefCell::new(Menu { dock: Rc::downgrade(st), window: window.clone(), scrim, paint: paint.clone(), title, icon, key, rows, sound, grab: false, level: Rc::default(), sending: Rc::default(), hover: None, feel: Feel::default(), ticking: Rc::default(), fade }));
     let weak = Rc::downgrade(&menu);
     paint.on_draw(move |s| {
         if let Some(m) = weak.upgrade() {
@@ -2313,9 +2367,14 @@ fn open_menu(st: &Shared, i: usize) {
     });
     let motion = gtk::EventControllerMotion::new();
     let weak = Rc::downgrade(&menu);
-    motion.connect_motion(move |_, _, y| {
+    motion.connect_motion(move |c, x, y| {
         if let Some(m) = weak.upgrade() {
             let at = m.borrow().row_at(y);
+            let held = c.current_event_state().contains(gdk::ModifierType::BUTTON1_MASK);
+            if held && m.borrow().grab {
+                slide(&m, slider_level(x));
+                return;
+            }
             if at != m.borrow().hover {
                 m.borrow().paint.set_cursor_from_name(at.map(|_| "pointer"));
                 aim_menu(&m, at);
@@ -2331,10 +2390,18 @@ fn open_menu(st: &Shared, i: usize) {
     paint.add_controller(motion);
     let click = gtk::GestureClick::new();
     let weak = Rc::downgrade(&menu);
-    click.connect_pressed(move |_, _, _, y| {
+    click.connect_pressed(move |_, _, x, y| {
         if let Some(m) = weak.upgrade() {
-            if let Some(i) = m.borrow().row_at(y) {
+            let at = m.borrow().row_at(y);
+            if let Some(i) = at {
                 m.borrow().feel.press(i, glib::monotonic_time());
+                let volume = matches!(m.borrow().rows[i].1, Act::Volume);
+                if volume && x < CAPSULE_X + KNOB {
+                    mute(&m);
+                } else if volume {
+                    m.borrow_mut().grab = true;
+                    slide(&m, slider_level(x));
+                }
             }
             kick_menu(&m);
         }
@@ -2342,6 +2409,7 @@ fn open_menu(st: &Shared, i: usize) {
     let weak = Rc::downgrade(&menu);
     click.connect_end(move |_, _| {
         if let Some(m) = weak.upgrade() {
+            m.borrow_mut().grab = false;
             m.borrow().feel.release(glib::monotonic_time());
             kick_menu(&m);
         }
@@ -2363,6 +2431,11 @@ fn open_menu(st: &Shared, i: usize) {
         let n = m.borrow().rows.len();
         match key {
             gdk::Key::Escape => close_menu(),
+            gdk::Key::Left | gdk::Key::Right => {
+                let step = if key == gdk::Key::Left { -0.05 } else { 0.05 };
+                let level = m.borrow().sound.iter().map(|c| c.level).fold(0.0, f64::max);
+                slide(&m, (level + step).clamp(0.0, 1.0));
+            }
             gdk::Key::Down | gdk::Key::Up => {
                 let cur = m.borrow().hover.map_or(if key == gdk::Key::Down { n - 1 } else { 0 }, |h| h);
                 aim_menu(&m, Some(if key == gdk::Key::Down { (cur + 1) % n } else { (cur + n - 1) % n }));
@@ -2370,7 +2443,8 @@ fn open_menu(st: &Shared, i: usize) {
             gdk::Key::Return | gdk::Key::KP_Enter => {
                 let at = m.borrow().hover;
                 if let Some(r) = at {
-                    run(&m, r);
+                    let volume = matches!(m.borrow().rows[r].1, Act::Volume);
+                    if volume { mute(&m) } else { run(&m, r) }
                 }
             }
             _ => return glib::Propagation::Proceed,
@@ -2378,6 +2452,16 @@ fn open_menu(st: &Shared, i: usize) {
         glib::Propagation::Stop
     });
     window.add_controller(keys);
+    let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+    let weak = Rc::downgrade(&menu);
+    wheel.connect_scroll(move |_, _, dy| {
+        if let Some(m) = weak.upgrade() {
+            let level = m.borrow().sound.iter().map(|c| c.level).fold(0.0, f64::max);
+            slide(&m, (level - dy.signum() * 0.05).clamp(0.0, 1.0));
+        }
+        glib::Propagation::Stop
+    });
+    paint.add_controller(wheel);
     MENU.with(|slot| *slot.borrow_mut() = Some(menu.clone()));
     st.borrow_mut().menu = true;
     {
@@ -2392,6 +2476,96 @@ fn open_menu(st: &Shared, i: usize) {
         let Some(m) = weak.upgrade() else { return glib::ControlFlow::Break };
         w.queue_draw();
         if m.borrow().fade.settled(clock.frame_time()) { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+    });
+}
+
+/// Where a pointer at `x` puts the volume: the fill's round end follows it.
+fn slider_level(x: f64) -> f64 {
+    ((x - TRACK.0) / TRACK.1).clamp(0.0, 1.0)
+}
+
+/// Mutes the app, or gives it its sound back.
+fn mute(m: &Rc<RefCell<Menu>>) {
+    let (streams, mute) = {
+        let mut m = m.borrow_mut();
+        let mute = !m.sound.iter().all(|c| c.muted);
+        for c in &mut m.sound {
+            c.muted = mute;
+        }
+        m.paint.queue_draw();
+        (m.sound.clone(), mute)
+    };
+    glib::spawn_future_local(async move {
+        let _ = gio::spawn_blocking(move || {
+            for c in &streams {
+                crate::audio::set_channel(false, false, c, None, Some(mute));
+            }
+        })
+        .await;
+    });
+}
+
+/// Rows of one group sit together; a line separates it from the next.
+fn group(act: &Act) -> u8 {
+    match act {
+        Act::Focus(_) => 0,
+        Act::Volume => 1,
+        Act::Quit(_) | Act::ForceQuit(..) => 3,
+        _ => 2,
+    }
+}
+
+/// Each row's top and height, below the header.
+fn places(rows: &[(String, Act, bool)]) -> Vec<(f64, f64)> {
+    let mut y = EDGE + HEADER;
+    rows.iter().enumerate().map(|(i, (_, act, _))| {
+        if i == 0 || group(act) != group(&rows[i - 1].1) {
+            y += GROUP;
+        }
+        let h = if matches!(act, Act::Volume) { SLIDER } else { ROW };
+        y += h;
+        (y - h, h)
+    }).collect()
+}
+
+fn height(rows: &[(String, Act, bool)]) -> f64 {
+    places(rows).last().map_or(EDGE + HEADER, |(y, h)| y + h) + EDGE
+}
+
+/// Sets the app's volume, one request at a time, always ending on the latest level.
+fn slide(m: &Rc<RefCell<Menu>>, level: f64) {
+    let (streams, next, sending) = {
+        let mut m = m.borrow_mut();
+        if m.sound.is_empty() {
+            return;
+        }
+        // Turning it up or down is asking to hear it.
+        if m.sound.iter().all(|c| c.muted) {
+            for c in &mut m.sound {
+                c.muted = false;
+            }
+        }
+        for c in &mut m.sound {
+            c.level = level;
+        }
+        m.paint.queue_draw();
+        (m.sound.clone(), m.level.clone(), m.sending.clone())
+    };
+    next.set(Some(level));
+    if sending.replace(true) {
+        return;
+    }
+    glib::spawn_future_local(async move {
+        while let Some(level) = next.take() {
+            let streams = streams.clone();
+            let _ = gio::spawn_blocking(move || {
+                for c in &streams {
+                    crate::audio::set_channel(false, false, c, Some(level), Some(false));
+                }
+            })
+            .await;
+        }
+        sending.set(false);
     });
 }
 
@@ -2420,10 +2594,19 @@ fn run(m: &Rc<RefCell<Menu>>, r: usize) {
         let Some(row) = m.rows.get(r) else { return };
         (m.dock.upgrade(), row.1.clone(), m.key.clone())
     };
-    if matches!(act, Act::EmptyTrash(false)) {
+    let confirm = match &act {
+        Act::EmptyTrash(false) => Some(("Empty Trash? Click to confirm", Act::EmptyTrash(true))),
+        Act::ForceQuit(ids, false) => Some(("Click again to force quit", Act::ForceQuit(ids.clone(), true))),
+        _ => None,
+    };
+    if let Some((label, act)) = confirm {
         let mut m = m.borrow_mut();
-        m.rows[r] = ("Empty Trash? Click to confirm".into(), Act::EmptyTrash(true), true);
+        m.rows[r] = (label.into(), act, true);
         m.paint.queue_draw();
+        return;
+    }
+    // The slider is set by the press and drag; letting go keeps the menu. Return on it mutes.
+    if matches!(act, Act::Volume) {
         return;
     }
     close_menu();
@@ -2436,6 +2619,11 @@ fn run(m: &Rc<RefCell<Menu>>, r: usize) {
             let app = st.borrow().app.clone();
             crate::quit::quit(&app, &key, ids);
         }
+        Act::ForceQuit(ids, _) => {
+            let app = st.borrow().app.clone();
+            crate::quit::force(&app, &key, ids);
+        }
+        Act::Volume => {}
         Act::OpenTrash => kit::trash::open(),
         Act::EmptyTrash(_) => kit::trash::empty(),
         Act::Stack => {
@@ -2452,12 +2640,7 @@ fn run(m: &Rc<RefCell<Menu>>, r: usize) {
 
 impl Menu {
     fn row_at(&self, y: f64) -> Option<usize> {
-        let top = 9.0 + 30.0;
-        if y < top {
-            return None;
-        }
-        let i = ((y - top) / ROW) as usize;
-        (i < self.rows.len()).then_some(i)
+        places(&self.rows).iter().position(|(top, h)| y >= *top && y < top + h)
     }
 
     fn draw(&self, s: &gtk::Snapshot) {
@@ -2467,22 +2650,105 @@ impl Menu {
         let fade = self.fade.value(now).clamp(0.0, 1.0);
         let pal = dock.app.glass_at(now);
         let cfg = &dock.app.cfg;
-        let (w, h) = (MENU_W, 18.0 + 30.0 + self.rows.len() as f64 * ROW);
+        let round = dock.app.round();
+        let (w, h) = (MENU_W, height(&self.rows));
+        let body = draw::round(0.0, 0.0, w, h, 20.0 * round);
         s.push_opacity(fade);
-        draw::fill(s, &draw::round(0.0, 0.0, w, h, 18.0), pal.body);
-        draw::rim(s, &draw::round(0.0, 0.0, w, h, 18.0), pal.body);
-        draw::text(s, &self.paint, cfg, &self.title, 13.0, Face::Text(600), pal.ink_meta, 16.0, 9.0 + 15.0, w - 32.0, pango::Alignment::Left);
-        for (i, (label, _, danger)) in self.rows.iter().enumerate() {
-            let y = 9.0 + 30.0 + i as f64 * ROW;
-            let lit = self.feel.glow(i, now);
-            if lit > 0.01 {
-                let tint = if *danger { pal.risk.alpha(0.18) } else { pal.ink_main.alpha(0.1) };
-                feel::scaled(s, self.feel.scale(i, feel::ROW, now), w / 2.0, y + ROW / 2.0, || draw::fill(s, &draw::round(6.0, y + 1.0, w - 12.0, ROW - 2.0, 11.0), feel::faint(tint, lit)));
+        draw::fill(s, &body, pal.body);
+        draw::rim(s, &body, pal.body);
+        // Header: the app's icon and name, with what it is doing under it.
+        let mid = EDGE + HEADER / 2.0 + 2.0;
+        match &self.icon {
+            Some(p) => draw::paintable(s, p, 14.0, mid - 14.0, 28.0),
+            None => draw::monogram(s, &self.paint, cfg, &self.title, 14.0, mid - 14.0, 28.0, pal.ink_main.alpha(0.1), pal.ink_main),
+        }
+        let windows = self.rows.iter().filter(|r| matches!(r.1, Act::Focus(_))).count();
+        let doing = match (self.sound.is_empty(), windows) {
+            (false, _) => "Playing sound".to_string(),
+            (true, 0) => String::new(),
+            (true, 1) => "1 window".to_string(),
+            (true, n) => format!("{n} windows"),
+        };
+        let name_mid = if doing.is_empty() { mid } else { mid - 8.0 };
+        draw::text(s, &self.paint, cfg, &self.title, 14.5, Face::Text(600), pal.ink_main, 52.0, name_mid, w - 66.0, pango::Alignment::Left);
+        if !doing.is_empty() {
+            draw::text(s, &self.paint, cfg, &doing, 12.0, Face::Text(420), pal.ink_meta, 52.0, mid + 10.0, w - 66.0, pango::Alignment::Left);
+        }
+        for (i, ((label, act, danger), (y, rh))) in self.rows.iter().zip(places(&self.rows)).enumerate() {
+            if i == 0 || group(act) != group(&self.rows[i - 1].1) {
+                draw::fill(s, &draw::round(14.0, y - GROUP / 2.0, w - 28.0, 1.0, 0.0), pal.ink_main.alpha(0.08));
             }
-            let ink = if *danger { pal.risk } else { pal.ink_main };
-            draw::text(s, &self.paint, cfg, label, 14.0, Face::Text(450), ink, 16.0, y + ROW / 2.0, w - 32.0, pango::Alignment::Left);
+            let mid = y + rh / 2.0;
+            if matches!(act, Act::Volume) {
+                self.draw_volume(s, &dock.app, i, mid, now);
+                continue;
+            }
+            let lit = self.feel.glow(i, now);
+            // Asking to be clicked again, it stays filled.
+            let asking = matches!(act, Act::ForceQuit(_, true) | Act::EmptyTrash(true));
+            let on = if asking { 1.0 } else { lit };
+            if on > 0.01 {
+                let tint = if *danger { pal.risk.alpha(0.85) } else { pal.accent };
+                feel::scaled(s, self.feel.scale(i, feel::ROW, now), w / 2.0, mid, || draw::fill(s, &draw::round(EDGE, y + 1.0, w - 2.0 * EDGE, rh - 2.0, 11.0 * round), feel::faint(tint, on)));
+            }
+            let rest = if *danger { pal.risk } else { pal.ink_main };
+            let ink = pal.on_accent.mix(rest, on);
+            let glyph = match act {
+                Act::Focus(window) if window.focused => "check",
+                Act::Focus(_) => "web_asset",
+                Act::Launch if windows == 0 => "open_in_new",
+                Act::Launch => "add",
+                Act::Pin if label.starts_with("Remove") => "keep_off",
+                Act::Pin => "keep",
+                Act::Quit(_) => "close",
+                Act::ForceQuit(..) => "bolt",
+                Act::OpenTrash | Act::OpenRecent => "folder_open",
+                Act::EmptyTrash(_) => "delete_forever",
+                Act::Stack => "history",
+                Act::Volume => "",
+            };
+            let tint = if *danger { ink } else { pal.on_accent.mix(pal.ink_sec, on) };
+            draw::icon(s, &self.paint, cfg, glyph, 18.0, false, tint, 25.0, mid);
+            draw::text(s, &self.paint, cfg, label, 14.0, Face::Text(450), ink, 44.0, mid, w - 58.0, pango::Alignment::Left);
         }
         s.pop();
+    }
+
+    /// Control Center's volume bar: the speaker mutes, the thin line drags.
+    fn draw_volume(&self, s: &gtk::Snapshot, app: &App, i: usize, mid: f64, now: i64) {
+        let pal = app.glass_at(now);
+        let cfg = &app.cfg;
+        let level = self.sound.iter().map(|c| c.level).fold(0.0, f64::max).clamp(0.0, 1.0);
+        let muted = self.sound.iter().all(|c| c.muted);
+        let speaker = if muted { "volume_off" } else if level < 0.01 { "volume_mute" } else if level < 0.5 { "volume_down" } else { "volume_up" };
+        let (mx, lit) = (CAPSULE_X + KNOB / 2.0, self.feel.glow(i, now));
+        draw::fill(s, &draw::round(CAPSULE_X, mid - KNOB / 2.0, KNOB, KNOB, KNOB / 2.0), pal.tile(0.06 + 0.06 * lit));
+        draw::icon(s, &self.paint, cfg, speaker, 20.0, true, if muted { pal.ink_meta } else { pal.ink_main }, mx, mid);
+        let (sx, sw) = TRACK;
+        draw::fill(s, &draw::round(sx, mid - 3.0, sw, 6.0, 3.0), pal.ink_main.alpha(0.15));
+        let ink = if muted { pal.ink_meta } else { pal.accent };
+        // Muted, it runs dry; the knob keeps the level it comes back to.
+        if !muted && level > 0.0 {
+            draw::fill(s, &draw::round(sx, mid - 3.0, (sw * level).max(6.0), 6.0, 3.0), ink);
+        }
+        let r = if self.grab || self.hover == Some(i) { 9.0 } else { 7.0 };
+        draw::fill(s, &draw::round(sx + sw * level - r, mid - r, 2.0 * r, 2.0 * r, r), ink);
+        draw::text(s, &self.paint, cfg, &format!("{:.0}%", level * 100.0), 13.0, Face::Number(500), pal.ink_meta, sx + sw + 8.0, mid, 40.0, pango::Alignment::Right);
+    }
+}
+
+#[cfg(test)]
+mod menu_tests {
+    use super::*;
+
+    #[test]
+    fn menu_rows_never_overlap_and_the_slider_reaches_both_ends() {
+        let rows = vec![("a".to_string(), Act::Volume, false), ("b".into(), Act::Pin, false), ("c".into(), Act::Quit(Vec::new()), true)];
+        let p = places(&rows);
+        assert!(p.windows(2).all(|w| w[0].0 + w[0].1 + GROUP == w[1].0));
+        assert_eq!(height(&rows), p[2].0 + ROW + EDGE);
+        assert_eq!(slider_level(0.0), 0.0);
+        assert_eq!(slider_level(MENU_W), 1.0);
     }
 }
 

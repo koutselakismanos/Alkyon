@@ -27,7 +27,7 @@ pub(super) struct Tiles(Vec<Tile>);
 impl Tiles {
     /// Takes the files from where they were in `before` to their places in `after`, with the list
     /// scrolled `slid` further back.
-    fn follow(&mut self, before: &[PathBuf], after: &[PathBuf], slid: f64, now: i64) {
+    pub(super) fn follow(&mut self, before: &[PathBuf], after: &[PathBuf], slid: f64, now: i64) {
         let old = std::mem::take(&mut self.0);
         let mut fresh = 0;
         let wait = if before.is_empty() { 0 } else { ROOM_MS };
@@ -86,7 +86,9 @@ impl View {
         let (before, from) = (crate::tray::paths(), self.scrolled(List::Files));
         change(self);
         let to = self.scrolled(List::Files);
-        self.tiles.follow(&before, &crate::tray::paths(), from - to, now);
+        let after = crate::tray::paths();
+        self.tiles.follow(&before, &after, from - to, now);
+        self.formats.check(&after, now);
     }
 
     pub(super) fn files_rect(&self) -> Rect {
@@ -191,7 +193,7 @@ impl View {
             draw::fill(s, &gsk::RoundedRect::from_rect(r.graphene(), 13.0), pal.raised.alpha(1.0));
             self.text(s, &e, 12.0, REST, pal.risk, r.x, r.y + r.h / 2.0, r.w, center);
         }
-        self.draw_cards(s, now);
+        self.draw_column(s, now);
     }
 }
 

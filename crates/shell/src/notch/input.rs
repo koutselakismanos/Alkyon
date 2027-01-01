@@ -106,6 +106,7 @@ impl Notch {
             }
             v.turn(tab, App::now());
             v.scrolls = Default::default();
+            v.formats.back(App::now());
             // The other tab's buttons start as they are.
             v.feel.retain(|h| matches!(h, Hot::Tab(_) | Hot::Gear | Hot::Edit | Hot::Volume));
             v.hot = None;
@@ -207,6 +208,8 @@ impl Notch {
         } else {
             self.switch_tab(Tab::Tray);
         }
+        // The cards are what files are dropped on.
+        self.0.borrow_mut().formats.back(App::now());
         let app = self.0.borrow().app.clone();
         crate::share::scan(&app);
         self.kick();
@@ -278,12 +281,20 @@ impl Notch {
             // One that's still at it leaves these in the tray.
             DropLanding::Device(device) if !crate::share::busy(&device.via) => crate::share::send(&app, &device, paths),
             DropLanding::Sender(sender) => crate::share::send_with(&app, &sender, paths),
-            DropLanding::Files | DropLanding::Device(_) => {
+            other => {
+                // Dropped on Convert, unless it's busy, they are asked about once they're in.
+                let asked = (matches!(other, DropLanding::Convert) && !crate::convert::busy()).then(|| paths.clone());
                 self.0.borrow_mut().rearrange(App::now(), |v| {
                     crate::tray::add(paths);
                     // They go first.
                     v.scrolls = Default::default();
                 });
+                if let Some(mut files) = asked {
+                    // No more than the tray kept, however many came.
+                    let kept = crate::tray::paths();
+                    files.retain(|p| kept.contains(p));
+                    self.offer_formats(files);
+                }
                 self.kick();
             }
         }
@@ -624,6 +635,7 @@ impl Notch {
             }
             Some(Hot::Clear) => {
                 crate::tray::clear();
+                self.0.borrow_mut().formats.check(&[], App::now());
                 let at = self.0.borrow().pointer;
                 self.point(at);
                 self.kick();
@@ -640,9 +652,21 @@ impl Notch {
                 }
                 return;
             }
+            Some(Hot::Convert) => {
+                self.click_convert();
+                return;
+            }
+            Some(Hot::Format(i)) => {
+                self.pick_format(i);
+                return;
+            }
+            Some(Hot::FormatBack) => {
+                self.format_back();
+                return;
+            }
             Some(Hot::Device(i)) => {
                 let files: Vec<std::path::PathBuf> = (0..crate::tray::len()).filter_map(crate::tray::path).collect();
-                if let Some(d) = crate::share::devices().get(i).filter(|d| !self.0.borrow().sweeps.filling(&d.via)) {
+                if let Some(d) = crate::share::devices().get(i).filter(|d| !self.0.borrow().sweeps.filling(&crate::share::To::Device(d.via.clone()))) {
                     crate::share::send(&app, d, files);
                 }
                 return;
@@ -691,7 +715,14 @@ impl Notch {
                 _ => None,
             }
         };
-        if let Some(key) = action {
+        let code = match &*app.peek.borrow() {
+            Some(Peek::Code { code, .. }) => Some(code.clone()),
+            _ => None,
+        };
+        if let Some(code) = code {
+            app.dismiss(Ending::Clicked);
+            crate::phone::paste_code(&app, code);
+        } else if let Some(key) = action {
             app.dismiss(Ending::Action(key));
         } else if peeking {
             app.dismiss(Ending::Clicked);

@@ -84,7 +84,7 @@ pub(crate) fn fold_char(c: char) -> Option<char> {
     })
 }
 
-/// The words of a folded query: split at anything that isn't a letter or a digit.
+/// The words of a folded query: split at anything that isn't a letter or a number.
 pub(crate) fn words(folded: &str) -> Vec<&str> {
     folded.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect()
 }

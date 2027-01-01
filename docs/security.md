@@ -118,6 +118,17 @@ for console access and recovery options.
   GitHub, and checked against fixed SHA-256 checksums before they are installed.
 - The text is typed without Enter or other control characters.
 
+## Fixing what is typed
+
+- Small mistakes and words in the wrong keyboard language are fixed by a separate process (`digit correct`),
+  which is the session's input method. Apps tell it the text around the cursor of the field in use; it
+  never gets the keys that are pressed.
+- That text stays in memory and is replaced by the next. It is never written to disk, logged or sent.
+- Password fields, and fields an app marks as private, are left alone.
+- While there are words to pick from, Hyprland hands Esc to the shell instead of the app, for one press.
+- When you take a fix back with Backspace, or keep a word with Esc, that one word is kept in
+  `~/.local/share/digit/typing-words.txt`, so it isn't changed again. Settings > Keyboard shows these words.
+
 ## Helper
 
 The helper (`crates/shell/src/helper.rs`) gives what you say to Claude Code and Codex projects on this computer.

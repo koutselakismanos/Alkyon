@@ -1,4 +1,5 @@
 use crate::app::App;
+use crate::audio::Channel;
 use gtk::{gio, glib};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::MetadataExt;
@@ -82,8 +83,63 @@ fn hold(pid: u32) -> Option<(u32, OwnedFd)> {
 
 /// Asks the process behind `fd` to quit. A process that is gone already gets nothing.
 fn terminate(fd: &OwnedFd) {
+    signal(fd, libc::SIGTERM);
+}
+
+fn signal(fd: &OwnedFd, signal: libc::c_int) {
     // SAFETY: `fd` is an open pidfd; a null siginfo with no flags is the plain kill(2) equivalent.
-    unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd.as_raw_fd(), libc::SIGTERM, std::ptr::null::<libc::siginfo_t>(), 0) };
+    unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd.as_raw_fd(), signal, std::ptr::null::<libc::siginfo_t>(), 0) };
+}
+
+fn parent(pid: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // The name in brackets may hold anything; the fields count from its last bracket.
+    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// `pid` and the processes above it, nearest first.
+pub fn ancestors(pid: u32) -> Vec<u32> {
+    std::iter::successors((pid > 1).then_some(pid), |p| parent(*p).filter(|p| *p > 1)).take(16).collect()
+}
+
+/// The sound streams that belong to `key`: played by one of its windows' processes or a child
+/// of one, or naming the app's own program.
+pub fn heard(app: &App, key: &str, windows: Vec<u64>) -> impl FnOnce() -> Vec<Channel> + Send + 'static {
+    let t = target(app, key);
+    move || {
+        let streams = crate::audio::mix(false).map(|m| m.apps).unwrap_or_default();
+        if streams.is_empty() {
+            return streams;
+        }
+        let owners: Vec<u32> = kit::wm::windows().iter().filter(|w| windows.contains(&w.id)).filter_map(|w| w.pid).filter(|p| mine(*p) && !protected(*p)).collect();
+        streams.into_iter().filter(|c| names(&t, c) || ancestors(c.pid).iter().any(|p| owners.contains(p))).collect()
+    }
+}
+
+fn names(t: &Target, c: &Channel) -> bool {
+    let same = |s: &str| !s.is_empty() && (t.exe.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(s)) || t.ids.iter().any(|i| i.eq_ignore_ascii_case(s)));
+    same(&c.binary) || same(&c.name)
+}
+
+/// Ends the app at once, for one that stopped answering. What it had not saved is lost.
+pub fn force(app: &App, key: &str, windows: Vec<u64>) {
+    let t = target(app, key);
+    glib::spawn_future_local(async move {
+        let _ = gio::spawn_blocking(move || {
+            let mut pids: Vec<u32> = kit::wm::windows().iter().filter(|w| windows.contains(&w.id)).filter_map(|w| w.pid).collect();
+            if let Some(f) = &t.flatpak {
+                let _ = std::process::Command::new("flatpak").args(["kill", f.as_str()]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+            } else if let Some(x) = &t.exe {
+                pids.extend(named(x));
+            }
+            pids.sort_unstable();
+            pids.dedup();
+            for (_, fd) in pids.into_iter().filter(|p| mine(*p) && !protected(*p)).filter_map(hold) {
+                signal(&fd, libc::SIGKILL);
+            }
+        })
+        .await;
+    });
 }
 
 pub fn running(app: &App, key: &str) -> bool {
@@ -141,6 +197,15 @@ pub fn quit(app: &Rc<App>, key: &str, windows: Vec<u64>) {
 mod tests {
     use super::*;
     use std::os::unix::process::ExitStatusExt;
+
+    #[test]
+    fn a_process_knows_who_started_it() {
+        let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+        let family = ancestors(child.id());
+        assert_eq!(family[..2], [child.id(), std::process::id()]);
+        child.kill().unwrap();
+        child.wait().unwrap();
+    }
 
     #[test]
     fn a_held_process_gets_the_signal_and_a_gone_one_nothing() {

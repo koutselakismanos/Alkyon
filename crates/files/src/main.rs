@@ -247,6 +247,11 @@ pub fn jobs_done(row: &gtk::Box) {
     }
 }
 
+/// Whether a Files window is the one you are using.
+pub fn looking() -> bool {
+    gtk::Window::list_toplevels().into_iter().filter_map(|w| w.downcast::<gtk::Window>().ok()).any(|w| w.is_active())
+}
+
 pub fn refresh_all() {
     for p in panes() {
         if !p.location().is_native() && !ops::is_trash(&p.location()) {
@@ -1165,7 +1170,7 @@ pub fn menu(p: &Rc<Pane>, at: Option<(f64, f64)>, items: bool) {
             }
             let conv = tools::targets(&picked);
             if !conv.is_empty() {
-                let items = conv.into_iter().map(|(label, ext)| act_with("transform", label, "win.convert", ext.to_variant())).collect();
+                let items = conv.into_iter().map(|f| act_with("transform", f.label, "win.convert", f.ext.to_variant())).collect();
                 m.push(sub("transform", "Convert To", items));
             }
             if tools::shrinkable(&picked) {

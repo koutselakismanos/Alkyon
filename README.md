@@ -18,6 +18,10 @@ curl -fsSLO https://raw.githubusercontent.com/koutselakismanos/Alkyon/main/insta
 
 `bash install.sh --glass` rebuilds Liquid glass after a Hyprland update. `bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
 
+**Convert files:** right-click a file in Files and choose Convert To, or drop it on Convert in the notch's Tray. Pictures
+(iPhone photos too), video, sound, Word, Excel, PowerPoint, PDF, Markdown, web pages and e-books. FFmpeg, ImageMagick,
+LibreOffice, Pandoc and Poppler do the work on this computer; `bash install.sh --convert` adds just those.
+
 **3D and CAD files:** press Space on a STEP, IGES, STL, 3MF, OBJ, GLB or DXF file, then drag to turn it.
 With KiCad installed (`sudo dnf install kicad`), its boards and schematics open the same way.
 
@@ -163,7 +167,7 @@ sudo pacman -S --needed git base-devel rust gtk4 gtk4-layer-shell \
 
 ```bash
 sudo dnf copr enable lionheartp/Hyprland
-sudo dnf install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel \
+sudo dnf install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel libxkbcommon-devel \
   wtype slurp playerctl upower polkit gvfs xdg-desktop-portal-gtk \
   hyprland xdg-desktop-portal-hyprland
 ```
@@ -171,7 +175,7 @@ sudo dnf install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-de
 **openSUSE Tumbleweed**
 
 ```bash
-sudo zypper install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel \
+sudo zypper install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel libxkbcommon-devel \
   wtype slurp playerctl upower polkit gvfs xdg-desktop-portal-gtk \
   hyprland xdg-desktop-portal-hyprland xwayland
 ```
