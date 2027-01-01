@@ -509,7 +509,10 @@ mod tests {
             assert_eq!(late("so teh other", gap, lag), "so the other", "{gap} {lag}");
         }
         assert_eq!(late("i send tommorow", 10, 4), "I send tommorow");
-        assert_eq!(late("it is one of those and we will tihnk ", 10, 4), "it is one of those and we will think ");
+        // This one needs the dictionary.
+        if speller().knows("hello", false) {
+            assert_eq!(late("it is one of those and we will tihnk ", 10, 4), "it is one of those and we will think ");
+        }
         assert_eq!(late("i dont ", 10, 4), "I don't ");
         // Whatever the app is like, a word is as it was typed or as it's fixed.
         for (gap, lag) in [(10, 1), (20, 1), (10, 4), (20, 5), (20, 9), (30, 20), (8, 2), (4, 2), (10, 25), (10, 60)] {
