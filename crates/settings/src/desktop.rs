@@ -1,7 +1,7 @@
 use crate::{prefs, ui};
 use gtk::{gio, glib, prelude::*};
 use kit::motion::Part;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -43,7 +43,7 @@ pub(crate) fn save_many(values: &[(&str, toml::Value)]) -> bool {
     }
     // Compositor settings (and the accent, which colors niri's window border) go straight into
     // digit's part of the compositor config.
-    if values.iter().any(|(key, _)| key.starts_with("hypr_") || key.starts_with("niri_") || matches!(*key, "spaces_always" | "window_rules" | "ui_accent" | "border_color" | "reduce_motion" | "reduced_effects" | "compositor_motion" | "terminal" | "theme_qt" | "nvidia_env" | "cursor_theme" | "cursor_size" | "hdr_fullscreen" | "hold_hints")) {
+    if values.iter().any(|(key, _)| key.starts_with("hypr_") || key.starts_with("niri_") || matches!(*key, "spaces_always" | "window_rules" | kit::glass::KEY | "ui_accent" | "border_color" | "reduce_motion" | "reduced_effects" | "compositor_motion" | "terminal" | "theme_qt" | "nvidia_env" | "cursor_theme" | "cursor_size" | "hdr_fullscreen" | "hold_hints")) {
         apply_compositor();
     }
     if values.iter().any(|(key, _)| matches!(*key, "button_maximize" | "button_close")) {
@@ -87,6 +87,8 @@ pub(crate) fn accent_swatches(card: &gtk::Box, current: &str, inherit: bool, pic
         b.add_css_class("swatch");
         b.set_halign(gtk::Align::Center);
         b.set_valign(gtk::Align::Center);
+        // White is drawn black on light surfaces.
+        let name = if name == "White" && kit::theme::light() { "Black" } else { name };
         b.set_tooltip_text(Some(name));
         b.update_property(&[gtk::accessible::Property::Label(name)]);
         if matches!(value, "" | "wallpaper") {
@@ -133,7 +135,7 @@ fn controlled_in(key: &str, motion: bool, effects: bool, still: bool) -> Option<
         "smooth_scroll" | "smooth_caret" | "intro" | "intro_sound" | "compositor_motion" | "hypr_window_anim" | "hypr_workspace_anim" | "niri_motion" | "desktop_motion" | "desktop_lyrics_beat" | "desktop_glow" | "desktop_snow" | "lock_motion" if motion => Some("Off while Reduce motion is on"),
         key if motion && Part::ALL.iter().any(|p| p.key() == key) => Some("Off while Reduce motion is on"),
         "hypr_window_anim" | "hypr_workspace_anim" | "niri_motion" if still => Some("Off while Compositor animations is off"),
-        "hypr_blur" | "hypr_shadow" | "menubar_look" | "desktop_glow" | "desktop_snow" if effects => Some("Off while Reduce effects is on"),
+        "hypr_blur" | "hypr_shadow" | "menubar_look" | kit::glass::KEY | "desktop_glow" | "desktop_snow" if effects => Some("Off while Reduce effects is on"),
         _ => None,
     }
 }
@@ -366,13 +368,46 @@ pub(crate) fn corners(card: &gtk::Box, icon: &str, title: &str, sub: &str, key: 
     tiles(card, icon, title, sub, items, at, move |i| save(key, toml::Value::Float(CORNERS[i].0)))
 }
 
+pub(crate) const SURFACES: [&str; 3] = ["black", "graphite", "tinted"];
+
+thread_local! {
+    /// The surfaces' names under their pictures, which change with light and dark.
+    static SURFACE_NAMES: RefCell<Vec<[glib::WeakRef<gtk::Label>; 3]>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Keeps the names under a block of surface tiles right as surfaces turn light or dark.
+fn name_surfaces(block: &gtk::Box) {
+    fn labels(w: &gtk::Widget, out: &mut Vec<glib::WeakRef<gtk::Label>>) {
+        if let Some(l) = w.downcast_ref::<gtk::Label>().filter(|l| l.has_css_class("corner-name")) { out.push(l.downgrade()); }
+        let mut child = w.first_child();
+        while let Some(c) = child {
+            labels(&c, out);
+            child = c.next_sibling();
+        }
+    }
+    let mut found = Vec::new();
+    labels(block.upcast_ref(), &mut found);
+    if let Ok(names) = found.try_into() { SURFACE_NAMES.with(|s| s.borrow_mut().push(names)); }
+}
+
+pub(crate) fn rename_surfaces() {
+    let light = kit::theme::light();
+    SURFACE_NAMES.with(|s| {
+        let mut all = s.borrow_mut();
+        all.retain(|names| names.iter().any(|l| l.upgrade().is_some()));
+        for (value, label) in all.iter().flat_map(|names| SURFACES.iter().zip(names)) {
+            if let Some(l) = label.upgrade() { l.set_text(kit::style::surface_name(value, light)); }
+        }
+    });
+}
+
 /// App surfaces, each pictured as the corner of a window in that surface with a card inside.
 pub(crate) fn surfaces(card: &gtk::Box, icon: &str, title: &str, sub: &str, current: &str) -> gtk::Box {
-    const SURFACES: [(&str, &str); 3] = [("black", "Black"), ("graphite", "Graphite"), ("tinted", "Tinted")];
-    let at = SURFACES.iter().position(|s| s.0 == current).unwrap_or(0);
+    let at = SURFACES.iter().position(|s| *s == current).unwrap_or(0);
+    let light = kit::theme::light();
     let items = SURFACES
         .into_iter()
-        .map(|(value, name)| {
+        .map(|value| {
             let tile = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             let win = gtk::Box::new(gtk::Orientation::Vertical, 5);
             win.add_css_class("surf-win");
@@ -396,10 +431,12 @@ pub(crate) fn surfaces(card: &gtk::Box, icon: &str, title: &str, sub: &str, curr
             inner.append(&pill);
             win.append(&inner);
             tile.append(&win);
-            (name, tile.upcast())
+            (kit::style::surface_name(value, light), tile.upcast())
         })
         .collect();
-    tiles(card, icon, title, sub, items, at, move |i| save("ui_surface", toml::Value::String(SURFACES[i].0.to_string())))
+    let block = tiles(card, icon, title, sub, items, at, move |i| save("ui_surface", toml::Value::String(SURFACES[i].to_string())));
+    name_surfaces(&block);
+    block
 }
 
 fn find_switch(w: &gtk::Widget) -> Option<ui::Switch> {
@@ -635,8 +672,8 @@ fn hhmm(s: &str) -> bool {
 }
 
 fn icon_themes() -> Vec<String> {
-    let mut dirs = vec![std::path::PathBuf::from("/usr/share/icons"), glib::user_data_dir().join("icons"), glib::home_dir().join(".icons")];
-    dirs.dedup();
+    let mut dirs: Vec<_> = glib::system_data_dirs().into_iter().map(|d| d.join("icons")).collect();
+    dirs.extend([glib::user_data_dir().join("icons"), glib::home_dir().join(".icons")]);
     let mut out: Vec<String> = Vec::new();
     for d in dirs {
         let Ok(entries) = std::fs::read_dir(d) else { continue };
@@ -698,7 +735,7 @@ pub fn sections(page: &str) -> &'static [Section] {
         "dock" => &[dock],
         "notch" => &[notch, menu_bar, workspaces],
         "desktop" => &[crate::wallpaper::section_for, desktop, desktop_effects, screen_edges],
-        "spotlight" => &[search, scopes, clipboard],
+        "spotlight" => &[search, quick_ask, helper, scopes, clipboard],
         "compositor" => &[session],
         "displays" => &[night_light],
         "power" => &[power, crate::battery::section_for],
@@ -775,18 +812,41 @@ fn icon_style(card: &gtk::Box, t: &toml::Table) {
     tiles(card, "style", "App icon style", "", items, STYLES.iter().position(|s| s.0 == style).unwrap_or(0), |i| save("dock_icons", toml::Value::String(STYLES[i].0.into())));
 }
 
+/// Light, dark, or light by day and dark by night.
+pub(crate) fn color_mode(card: &gtk::Box, t: &toml::Table) {
+    choice(card, "contrast", "Light and dark", "Alkyon and the apps that follow it. Automatic is light by day", kit::theme::COLOR_MODE, &kit::theme::COLOR_MODES, &kit::theme::color_mode(t));
+}
+
+/// What the shell's panels are made of. Only Hyprland can blur them for now.
+fn panels(card: &gtk::Box, t: &toml::Table) {
+    if kit::wm::which() == kit::wm::Wm::Niri { return; }
+    let sub = if kit::glass::plugin().is_some() {
+        "Frosted blurs what is behind them. Liquid also bends it at the edges, and costs more GPU time"
+    } else {
+        "Frosted blurs what is behind them. Liquid needs an add-on: run install.sh --glass once"
+    };
+    choice(card, "blur_on", "Panels", sub, kit::glass::KEY, &kit::glass::LOOKS, match kit::glass::chosen(t) {
+        kit::glass::Glass::Solid => "solid",
+        kit::glass::Glass::Frosted => "frosted",
+        kit::glass::Glass::Liquid => "liquid",
+    });
+}
+
 fn shell_look(body: &gtk::Box, t: &toml::Table) {
     let look = section(body, "Shell");
-    const SURFACES: [(&str, &str); 3] = [("black", "Black"), ("graphite", "Graphite"), ("tinted", "Tinted")];
+    color_mode(&look, t);
     // "frosted", from older configs, reads as tinted.
     let current = match prefs::get_str(t, "surface", "black").as_str() {
         "frosted" => "tinted".to_string(),
         s => s.to_string(),
     };
-    let at = SURFACES.iter().position(|s| s.0 == current).unwrap_or(0);
+    let at = SURFACES.iter().position(|s| *s == current).unwrap_or(0);
     // The same colors as App surfaces: panels are the window color and their tiles the cards.
-    let items = SURFACES.iter().map(|(value, name)| (*name, kit::pictures::shell_surface(value).upcast())).collect();
-    tiles(&look, "dark_mode", "Shell surfaces", "Notch, dock, menus and panels", items, at, |i| save("surface", toml::Value::String(SURFACES[i].0.into())));
+    let light = kit::theme::light();
+    let items = SURFACES.iter().map(|value| (kit::style::surface_name(value, light), kit::pictures::shell_surface(value).upcast())).collect();
+    let block = tiles(&look, "dark_mode", "Shell surfaces", "Notch, dock, menus and panels", items, at, |i| save("surface", toml::Value::String(SURFACES[i].into())));
+    name_surfaces(&block);
+    panels(&look, t);
     scheme_choice(&look, t);
     icon_theme_choice(&look, t);
     icon_style(&look, t);
@@ -829,13 +889,13 @@ fn previewed(card: &gtk::Box, icon: &str, title: &str, sub: &str, labels: &[&str
 }
 
 /// A scheme's look: three dots in its primary, secondary and tertiary colors on its surface.
-fn scheme_swatch(colors: [(f64, f64, f64); 4]) -> gtk::Widget {
+fn scheme_swatch(looks: [[(f64, f64, f64); 4]; 2]) -> gtk::Widget {
     let a = gtk::DrawingArea::new();
     a.set_content_width(58);
     a.set_content_height(24);
     a.set_draw_func(move |_, cr, w, h| {
         let (w, h) = (w as f64, h as f64);
-        let [surface, x, y, z] = colors;
+        let [surface, x, y, z] = looks[usize::from(kit::theme::light())];
         cr.set_source_rgb(surface.0, surface.1, surface.2);
         kit::paint::rounded(cr, 0.0, 0.0, w, h, h / 2.0);
         let _ = cr.fill();
@@ -855,7 +915,9 @@ fn scheme_choice(card: &gtk::Box, t: &toml::Table) {
     let current = theme.as_ref().map(|t| t.scheme.clone()).unwrap_or_else(|| prefs::get_str(t, "scheme", "content"));
     let source = theme.map(|t| t.source).unwrap_or_else(|| "#6750a4".into());
     let at = kit::theme::SCHEMES.iter().position(|s| *s == current).unwrap_or(0);
-    let colors: Vec<[(f64, f64, f64); 4]> = kit::theme::SCHEMES.iter().map(|s| kit::theme::preview(&source, s).map(|c| c.map(|c| (c.r, c.g, c.b))).unwrap_or([(0.15, 0.15, 0.17), (0.6, 0.5, 0.9), (0.6, 0.6, 0.7), (0.8, 0.6, 0.6)])).collect();
+    let look = |s: &str, light: bool| kit::theme::preview(&source, s, light).map(|c| c.map(|c| (c.r, c.g, c.b))).unwrap_or([(0.15, 0.15, 0.17), (0.6, 0.5, 0.9), (0.6, 0.6, 0.7), (0.8, 0.6, 0.6)]);
+    // In dark and in light.
+    let colors: Vec<[[(f64, f64, f64); 4]; 2]> = kit::theme::SCHEMES.iter().map(|s| [look(s, false), look(s, true)]).collect();
     let accepted = Rc::new(Cell::new(at as u32));
     let undoing = Rc::new(Cell::new(false));
     let (accepted2, undoing2) = (accepted.clone(), undoing.clone());
@@ -893,14 +955,17 @@ fn scheme_choice(card: &gtk::Box, t: &toml::Table) {
 
 /// Icon themes, with a few of the chosen one's icons beside the choice.
 fn icon_theme_choice(card: &gtk::Box, t: &toml::Table) {
-    let themes = icon_themes();
+    let own = kit::appearance::default_icons();
+    let mut themes = icon_themes();
+    // Our own theme is the default, so it is listed once, first.
+    themes.retain(|n| n != kit::appearance::OWN_ICONS);
     let chosen = t.get("icon_theme").and_then(|v| v.as_str()).map(str::to_string);
-    let mut names: Vec<String> = vec!["System default".into()];
+    let mut names: Vec<String> = vec![if own == kit::appearance::OWN_ICONS { own.into() } else { "System default".into() }];
     names.extend(themes.iter().cloned());
     let labels: Vec<&str> = names.iter().map(String::as_str).collect();
     let at = chosen.as_ref().and_then(|c| themes.iter().position(|n| n == c)).map_or(0, |i| i + 1);
     let shown = names.clone();
-    previewed(card, "interests", "Icon theme", "", &labels, at, move |i| icon_preview(if i == 0 { "Adwaita" } else { &shown[i] }), move |i, _| {
+    previewed(card, "interests", "Icon theme", "", &labels, at, move |i| icon_preview(if i == 0 { own } else { &shown[i] }), move |i, _| {
         let r = if i == 0 { prefs::unset("icon_theme") } else { themes.get(i - 1).map_or(Ok(()), |n| prefs::set("icon_theme", toml::Value::String(n.clone()))) };
         match r {
             Ok(()) => true,
@@ -1181,8 +1246,8 @@ fn dock_icons(style: &'static str, apps: &[(String, gio::Icon)]) -> gtk::Widget 
     row.append(&inner);
     let Some(display) = gtk::gdk::Display::default() else { return row.upcast() };
     let parsed = kit::art::Style::parse(style);
-    // Styled icons start from the apps' original artwork, as the dock does.
-    let theme = if parsed == kit::art::Style::Native { gtk::IconTheme::for_display(&display) } else { named_theme("Adwaita").unwrap_or_else(|| gtk::IconTheme::for_display(&display)) };
+    // Styled icons start from our own set or the apps' original artwork, as the dock does.
+    let theme = if parsed == kit::art::Style::Native { gtk::IconTheme::for_display(&display) } else { named_theme(kit::appearance::styled_icons(&kit::appearance::icon_theme(&prefs::read()))).unwrap_or_else(|| gtk::IconTheme::for_display(&display)) };
     let accent = kit::palette::Rgb::hex(&kit::style::ink().accent).unwrap_or(kit::palette::Rgb::new(0.55, 0.72, 0.95));
     for (id, icon) in apps {
         let paintable = theme.lookup_by_gicon(icon, PX, 1, gtk::TextDirection::Ltr, gtk::IconLookupFlags::empty());
@@ -2504,6 +2569,64 @@ fn search(body: &gtk::Box, t: &toml::Table) {
         when_on(&enabled, &row);
         find.append(&row);
     }
+}
+
+fn quick_ask(body: &gtk::Box, t: &toml::Table) {
+    use kit::ask::{CLAUDE, CLAUDE_MODELS, FROM, LOCAL, LOCAL_DEFAULT, OFFER, OFFER_DEFAULT};
+    let card = section(body, "Quick ask");
+    let who = kit::ask::who(t);
+    choice(&card, "chat_bubble", "Answers from", "This computer is private and works offline, but makes more mistakes. Claude uses your Claude Code sign-in", FROM, &[("local", "This computer"), ("claude", "Claude")], who.from_value());
+    let (row, end) = ui::row(Some("download"), "Set up", "Opens a terminal and installs what the choice above needs");
+    let set_up = ui::button("Set up…", "");
+    set_up.connect_clicked(|_| {
+        // Already a terminal's command line, for whoever is chosen now.
+        let argv = kit::ask::setup(&kit::ask::who(&kit::prefs::read()));
+        let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
+        match gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE) {
+            Ok(_) => ui::aside(),
+            Err(e) => ui::fail(&e.to_string()),
+        }
+    });
+    end.append(&set_up);
+    card.append(&row);
+    let claude = prefs::get_str(t, CLAUDE, CLAUDE_MODELS[0].0);
+    choice(&card, "bolt", "Claude model", "", CLAUDE, &CLAUDE_MODELS, &claude);
+    let (row, end) = ui::row(Some("memory"), "Local model", "Any model from ollama.com");
+    let entry = gtk::Entry::new();
+    entry.set_text(&prefs::get_str(t, LOCAL, LOCAL_DEFAULT));
+    entry.set_placeholder_text(Some(LOCAL_DEFAULT));
+    entry.set_valign(gtk::Align::Center);
+    entry.set_width_chars(22);
+    entry.set_max_length(200);
+    let check = |text: &str| if text.is_empty() || kit::ask::model_name(text) { Ok(()) } else { Err("A model name, such as qwen3.5:2b".to_string()) };
+    ui::bind_entry(&entry, check, |text| save(LOCAL, toml::Value::String(text.into())));
+    end.append(&entry);
+    card.append(&row);
+    toggle(&card, "search", "Offer answers in search", "When what you type reads like a question", OFFER, prefs::get_bool(t, OFFER, OFFER_DEFAULT));
+}
+
+fn helper(body: &gtk::Box, t: &toml::Table) {
+    use kit::helper::{AUTO, AUTO_DEFAULT, LEAD, LEADS, SHOW, SHOW_DEFAULT};
+    let card = section(body, "Helper");
+    let how = match keys("helper") {
+        Some(k) => format!("{k} or a click on it starts it. It leads your Claude Code and Codex projects: say what you want done"),
+        None => "Click it and say what you want done. It leads your Claude Code and Codex projects".into(),
+    };
+    toggle(&card, "raven", "Kingfisher on the desktop", &how, SHOW, prefs::get_bool(t, SHOW, SHOW_DEFAULT));
+    choice(&card, "psychology", "Who decides", "Chooses the projects and puts their answers together. This computer is private but makes more mistakes", LEAD, &LEADS, kit::helper::lead(t));
+    let (row, end) = ui::row(Some("download"), "Local model", "Opens a terminal and installs the model for This computer: 3 GB to download, and about 4 GB of memory while it decides");
+    let set_up = ui::button("Set up…", "");
+    set_up.connect_clicked(|_| {
+        let argv = kit::ask::setup(&kit::ask::Who::Local(kit::helper::LOCAL.into()));
+        let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
+        match gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE) {
+            Ok(_) => ui::aside(),
+            Err(e) => ui::fail(&e.to_string()),
+        }
+    });
+    end.append(&set_up);
+    card.append(&row);
+    toggle(&card, "send", "Send by itself", "It chooses the projects and starts them, with a moment to stop it. Off, it shows you first", AUTO, prefs::get_bool(t, AUTO, AUTO_DEFAULT));
 }
 
 /// Spotlight's search shortcuts: key, name and when they're offered. Keep in step with

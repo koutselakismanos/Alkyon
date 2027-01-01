@@ -108,45 +108,28 @@ pub fn folders_elsewhere() -> Option<gio::AppInfo> {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    /// Digit's apps' icons in `data/`: a letter on a gradient, top color first.
-    const ICONS: [(&str, &str, (&str, &str)); 4] = [
-        ("dev.digit.Settings", "a", ("#6a8dff", "#2f55e0")),
-        ("dev.digit.Store", "s", ("#4aa3ff", "#0a64e0")),
-        ("dev.digit.Files", "f", ("#5ec8ff", "#1673e6")),
-        ("dev.digit.Snap", "c", ("#ff6a88", "#e8355b")),
-    ];
-
-    fn icon(letter: &str, (top, bottom): (&str, &str)) -> String {
-        let (_, w, h) = crate::pixel::cells(letter);
-        let cell = 12.0;
-        let (ox, oy) = ((128.0 - w as f64 * cell) / 2.0, (128.0 - h as f64 * cell) / 2.0);
-        let (d, _, _) = crate::pixel::path(letter, cell, ox, oy);
-        format!(
-            r##"<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient></defs><rect width="128" height="128" rx="30" fill="url(#g)"/><path d="{d}" fill="#ffffff"/></svg>
-"##
-        )
-    }
+    /// The apps whose icons in `data/` are our own.
+    const ICONS: [&str; 4] = ["dev.digit.Settings", "dev.digit.Store", "dev.digit.Files", "dev.digit.Snap"];
 
     fn data() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
     }
 
-    /// `DIGIT_WRITE_ICONS=1 cargo test -p kit app_icons` writes them again after a change here.
+    /// The same place and corner as the plates of the Alkyon icon theme (packaging/icons.sh), so
+    /// ours and other apps' icons line up.
     #[test]
-    fn the_app_icons_in_data_are_drawn_from_their_letters() {
-        for (id, letter, colors) in ICONS {
-            let path = data().join(format!("icons/hicolor/scalable/apps/{id}.svg"));
-            let svg = icon(letter, colors);
-            if std::env::var_os("DIGIT_WRITE_ICONS").is_some() {
-                std::fs::write(&path, &svg).unwrap();
-            }
-            assert_eq!(std::fs::read_to_string(&path).unwrap_or_default(), svg, "{id}'s icon; DIGIT_WRITE_ICONS=1 writes it");
+    fn our_icons_all_sit_on_the_same_plate() {
+        let apps = ICONS.map(|id| format!("icons/hicolor/scalable/apps/{id}.svg"));
+        let dock = ["recent", "trash", "trash-full"].map(|n| format!("icons/digit-{n}.svg"));
+        for path in apps.iter().chain(&dock) {
+            let svg = std::fs::read_to_string(data().join(path)).unwrap_or_default();
+            assert!(svg.contains(r#"<rect x="8" y="8" width="112" height="112" rx="26" "#), "{path}");
         }
     }
 
     #[test]
     fn every_app_entry_in_data_has_its_icon_and_a_plain_command() {
-        for (id, _, _) in ICONS {
+        for id in ICONS {
             let text = std::fs::read_to_string(data().join(format!("applications/{id}.desktop"))).unwrap();
             assert!(text.lines().any(|l| l == format!("Icon={id}")), "{id}");
             // make install puts its own folder before the command; a package leaves it on PATH.

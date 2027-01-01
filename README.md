@@ -4,8 +4,10 @@ Our version of [Digit](https://github.com/altugcetin/digit) by altugcetin, under
 The commands, settings folder and app ids are still called `digit`, so Digit's updates fit and settings carry over.
 
 **What is different:** four hot corners, recent files that can be dragged out of the dock, a full-screen Workspaces
-view with window pictures, a key on every window while Super is held, macOS-style default shortcuts, app switching,
-a kingfisher at login,
+view with window pictures, speaking instead of typing in any app, a key on every window while Super is held, macOS-style
+default shortcuts, app switching, quick questions answered in the launcher, a kingfisher at login, one set of icons for
+every app ([Colloid](https://github.com/vinceliuice/Colloid-icon-theme) by vinceliuice, GPL-3.0, downloaded when building,
+with our own on top),
 and [Tether](https://github.com/zackb/tether) for the iPhone in place of KDE Connect.
 
 **Install or update** on Fedora 44 or newer, with Hyprland already installed:
@@ -14,7 +16,23 @@ and [Tether](https://github.com/zackb/tether) for the iPhone in place of KDE Con
 curl -fsSLO https://raw.githubusercontent.com/koutselakismanos/Alkyon/main/install.sh && bash install.sh
 ```
 
-`bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
+`bash install.sh --glass` rebuilds Liquid glass after a Hyprland update. `bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
+
+**3D and CAD files:** press Space on a STEP, IGES, STL, 3MF, OBJ, GLB or DXF file, then drag to turn it.
+With KiCad installed (`sudo dnf install kicad`), its boards and schematics open the same way.
+
+**Glass panels:** the tray, dock, launcher and menus are frosted glass. Settings > Appearance > Panels also has Solid, and
+Liquid, which bends what is behind the edges. Liquid is drawn by [HyprGlass](https://github.com/hyprnux/hyprglass).
+On niri the panels stay solid.
+
+**Quick ask:** type a short question in the launcher (Super+Space), or `ask` and anything, and press Enter. A small model
+on the computer answers, or Claude through your own Claude Code: choose in Settings > Spotlight. The first question
+offers to set it up.
+
+**Helper:** the kingfisher on the desktop leads your Claude Code and Codex projects. Press or hold Super+J (or click the
+bird) and say or type what you want. It chooses the projects, asks or tells them, and brings back one answer. Questions
+can only read a project; what may change something waits four seconds so you can stop it, and permissions come to you.
+Settings > Spotlight > Helper has who decides (Claude, Codex or a local model) and the rest.
 
 **Bring in a newer Digit:** `git pull --no-rebase https://github.com/altugcetin/digit main`. Git keeps our changes and
 names the files where the two clash. Digit's own README follows.

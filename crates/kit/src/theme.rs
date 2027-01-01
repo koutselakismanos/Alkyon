@@ -59,7 +59,31 @@ pub struct Theme {
     pub source: String,
     #[serde(default)]
     pub lighting: String,
+    /// Whether the roles are for light surfaces. What the shell last worked out from
+    /// [`COLOR_MODE`], and what it and every app go by.
+    #[serde(default)]
+    pub light: bool,
     pub roles: BTreeMap<String, String>,
+}
+
+/// The preference for light or dark: one of [`COLOR_MODES`].
+pub const COLOR_MODE: &str = "color_mode";
+/// "auto" is light by day and dark by night.
+pub const COLOR_MODES: [(&str, &str); 3] = [("light", "Light"), ("dark", "Dark"), ("auto", "Automatic")];
+
+/// Whether light or dark was picked, rather than left as it comes.
+pub fn color_mode_set(prefs: &toml::Table) -> bool {
+    prefs.contains_key(COLOR_MODE)
+}
+
+pub fn color_mode(prefs: &toml::Table) -> String {
+    let value = crate::prefs::text(prefs, COLOR_MODE, "dark");
+    if COLOR_MODES.iter().any(|m| m.0 == value) { value } else { "dark".into() }
+}
+
+/// Whether surfaces are light now.
+pub fn light() -> bool {
+    load().is_some_and(|t| t.light)
 }
 
 impl Theme {
@@ -80,6 +104,7 @@ impl Theme {
             accent_container: self.role("primary_container")?,
             on_accent: self.role("on_primary")?,
             error: self.role("error")?,
+            light: self.light,
         })
     }
 }
@@ -153,26 +178,26 @@ fn lighting_color(pixels: &[Argb]) -> String {
     Color { r: r / weight, g: g / weight, b: b / weight, a: 1.0 }.hex()
 }
 
-fn scheme(name: &str, source: Hct) -> DynamicScheme {
+fn scheme(name: &str, source: Hct, light: bool) -> DynamicScheme {
     match name {
-        "tonal-spot" => SchemeTonalSpot::new(source, true, None).scheme,
-        "monochrome" => SchemeMonochrome::new(source, true, None).scheme,
-        "neutral" => SchemeNeutral::new(source, true, None).scheme,
-        "expressive" => SchemeExpressive::new(source, true, None).scheme,
-        "fidelity" => SchemeFidelity::new(source, true, None).scheme,
-        "vibrant" => SchemeVibrant::new(source, true, None).scheme,
-        "rainbow" => SchemeRainbow::new(source, true, None).scheme,
-        "fruit-salad" => SchemeFruitSalad::new(source, true, None).scheme,
-        _ => SchemeContent::new(source, true, None).scheme,
+        "tonal-spot" => SchemeTonalSpot::new(source, !light, None).scheme,
+        "monochrome" => SchemeMonochrome::new(source, !light, None).scheme,
+        "neutral" => SchemeNeutral::new(source, !light, None).scheme,
+        "expressive" => SchemeExpressive::new(source, !light, None).scheme,
+        "fidelity" => SchemeFidelity::new(source, !light, None).scheme,
+        "vibrant" => SchemeVibrant::new(source, !light, None).scheme,
+        "rainbow" => SchemeRainbow::new(source, !light, None).scheme,
+        "fruit-salad" => SchemeFruitSalad::new(source, !light, None).scheme,
+        _ => SchemeContent::new(source, !light, None).scheme,
     }
 }
 
 /// A scheme's look for a preview, from the wallpaper's source color: its surface, then its
 /// primary, secondary and tertiary colors.
-pub fn preview(source: &str, name: &str) -> Option<[Rgb; 4]> {
+pub fn preview(source: &str, name: &str, light: bool) -> Option<[Rgb; 4]> {
     let c = Rgb::hex(source)?;
     let argb = Argb::new((c.r * 255.0).round() as u8, (c.g * 255.0).round() as u8, (c.b * 255.0).round() as u8);
-    let dynamic = scheme(name, Hct::new(argb));
+    let dynamic = scheme(name, Hct::new(argb), light);
     let get = |role: Role| {
         let v = dynamic.get_rgb(role());
         Rgb::new(v.red as f64 / 255.0, v.green as f64 / 255.0, v.blue as f64 / 255.0)
@@ -195,15 +220,16 @@ pub fn wallpaper_tones(accent: Rgb) -> [String; 9] {
     })
 }
 
-pub fn generate(image: &Path, name: &str) -> Option<Theme> {
+pub fn generate(image: &Path, name: &str, light: bool) -> Option<Theme> {
     let (source, lighting) = source_colors(image)?;
-    let dynamic = scheme(name, Hct::new(source));
+    let dynamic = scheme(name, Hct::new(source), light);
     let roles = ROLES.iter().map(|(k, role)| (k.to_string(), hex(dynamic.get_rgb(role())))).collect();
     Some(Theme {
         wallpaper: image.to_string_lossy().into_owned(),
         scheme: if SCHEMES.contains(&name) { name.into() } else { "content".into() },
         source: hex(source),
         lighting,
+        light,
         roles,
     })
 }

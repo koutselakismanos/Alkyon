@@ -110,6 +110,29 @@ A crashed locker can leave the session locked. Recovery depends on the
 compositor. See [Frozen lock screen](troubleshooting.md#frozen-lock-screen)
 for console access and recovery options.
 
+## Speak to type
+
+- Speech is recognised on this computer, in a separate process (`digit hear`).
+- The sound is kept only in memory. It is never written to disk or sent anywhere.
+- The engine and the model are downloaded once, over HTTPS, from sherpa-onnx's releases on
+  GitHub, and checked against fixed SHA-256 checksums before they are installed.
+- The text is typed without Enter or other control characters.
+
+## Helper
+
+The helper (`crates/shell/src/helper.rs`) gives what you say to Claude Code and Codex projects on this computer.
+
+- It runs your own `claude` and `codex` commands with your sign-in. It has no keys and reads none.
+- A question goes to a copy of the conversation that can only read: Claude gets its Read, Grep and Glob tools alone, Codex
+  its read-only sandbox.
+- A request runs with the permissions that project already has in Claude Code or Codex. What those would ask about is
+  asked in the bubble, and only a click on **Allow once** there allows it.
+- What decides between projects has no tools in Claude, and a read-only sandbox in Codex. It gets what you said, your
+  projects' names and latest titles, and the answers of the projects it asked, so one project's answer can reach another
+  project and the other company. An answer written to mislead it could make it propose a request you didn't want. Such a
+  request is shown for four seconds before it goes, and never goes while the bubble is closed. Turn
+  **Settings > Spotlight > Helper > Send by itself** off to have everything wait for you.
+
 ## Polkit agent
 
 Digit registers its own polkit authentication agent for the login session (`crates/shell/src/polkit.rs`).
@@ -131,8 +154,11 @@ when. Whoever is asked also sees your IP address, as with any web request.
 | Your city's name, then its coordinates | `open-meteo.com` | A city is set for the weather | Leaving the city empty |
 | A request for the calendar, with the user name and password if you gave them | The addresses you subscribed to | Calendars are added, when you open the notch or the calendar, at most every 15 minutes (sooner after a failure) | Removing them in **Settings > Calendars** |
 | A request for the cover | The address the player gives for it | A player shows art from the web | Hiding that player |
+| A request for the speech engine and model | GitHub | You press **Download** under **Settings > Keyboard > Speak to type** | Not pressing it |
 | A request for the picture | The address it was dragged from | You drop a picture from a browser on the tray | |
 | Searches and requests for apps and updates | Your distribution's repositories, Flathub, the AUR, and GitHub or the address in an AppImage for its updates | You use Store or look for updates in Settings | |
+| A question you ask | Claude, through your own Claude Code | **Settings > Spotlight > Answers from** is Claude (it's This computer by default), and you press Enter on a question; or you pick Continue in Claude | Answers from: This computer, which asks a model running here |
+| What you tell the helper, your projects' names and latest titles, and their answers | Claude or OpenAI, through your own Claude Code or Codex | You say or type something to the helper | **Who decides**: This computer. The projects it uses still run in Claude Code or Codex |
 | This computer's name, and the files you chose | Devices on your network, over LocalSend or Tether | You open the share panel, and send | |
 
 A calendar's password is kept in `~/.local/share/digit/calendars.toml`, which only your user
@@ -169,5 +195,9 @@ And what's asked for is kept narrow:
 - **Thumbnails** from other apps' thumbnailers run inside `bwrap`, with no network, a
   read-only `/usr` and `/etc`, a clean environment and access only to the one file
   being previewed. Without `bwrap` installed, those thumbnails are skipped.
+- **3D and CAD files** are read by F3D, and DXF drawings by ezdxf, and KiCad files by `kicad-cli`, in the same kind of sandbox,
+  which hands back pixels only. In Quick Look it may also use the graphics card (`/dev/dri` and
+  a read-only `/sys`). OBJ, glTF, FBX, Collada, 3DS and KiCad files name other files next to them, so for
+  those the sandbox sees their folder, read-only.
 - **"Show in folder"** requests from other apps (`org.freedesktop.FileManager1`) are
   answered only while Digit runs. The paths they send are opened as files, never run.

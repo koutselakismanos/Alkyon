@@ -51,7 +51,7 @@ impl Section {
 }
 
 impl Tile {
-    const ALL: [Tile; 8] = [Tile::Network, Tile::Bluetooth, Tile::Quiet, Tile::Awake, Tile::Night, Tile::Keyboard, Tile::Power, Tile::Modes];
+    const ALL: [Tile; 9] = [Tile::Network, Tile::Bluetooth, Tile::Quiet, Tile::Awake, Tile::Night, Tile::Light, Tile::Keyboard, Tile::Power, Tile::Modes];
 
     pub(super) fn name(self) -> &'static str {
         kit::control::BUTTONS[Self::ALL.iter().position(|t| *t == self).unwrap_or(0)]

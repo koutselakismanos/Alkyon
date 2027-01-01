@@ -207,7 +207,7 @@ pub fn toggle(app: &Rc<App>) {
     let output = compositor::focused_output();
     window.set_monitor(crate::screens::for_output(output.as_deref()).as_ref());
     let paint = Paint::new(W as i32, H as i32);
-    window.set_child(Some(&paint));
+    crate::blur::glass(&window, &paint);
     let mut fade = Tween::still(0.0);
     fade.go(1.0, glib::monotonic_time(), 200, motion::STANDARD);
     let st = Rc::new(RefCell::new(State {
@@ -459,13 +459,14 @@ impl State {
     fn draw(&self, s: &gtk::Snapshot) {
         let now = self.paint.frame_clock().map(|c| c.frame_time()).unwrap_or_else(glib::monotonic_time);
         let fade = self.fade.value(now).clamp(0.0, 1.0);
-        let pal = self.app.palette_at(now);
+        let pal = self.app.glass_at(now);
         let cfg = &self.app.cfg;
         let rise = (6.0 * (1.0 - fade)).round();
         s.save();
         s.translate(&gtk::graphene::Point::new(0.0, -rise as f32));
         s.push_opacity(fade);
-        draw::fill(s, &draw::round(0.0, 0.0, W, H, 26.0), pal.body.alpha(1.0));
+        draw::fill(s, &draw::round(0.0, 0.0, W, H, 26.0), pal.body);
+        draw::rim(s, &draw::round(0.0, 0.0, W, H, 26.0), pal.body);
         draw::text(s, &self.paint, cfg, "Window layout", 15.0, Face::Text(600), pal.ink_main, PAD + 2.0, PAD + 12.0, 240.0, pango::Alignment::Left);
         draw::text(s, &self.paint, cfg, &kit::keybinds::shown("layouts").unwrap_or_default(), 12.0, Face::Text(450), pal.ink_faint, W - PAD - 120.0, PAD + 12.0, 120.0, pango::Alignment::Right);
         for (i, l) in LAYOUTS.iter().enumerate() {

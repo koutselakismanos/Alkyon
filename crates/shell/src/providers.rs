@@ -231,10 +231,13 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
     gio::spawn_blocking(f).await.ok()
 }
 
-async fn wtype(args: &[&str], stdin: Option<&str>) -> bool {
+pub(crate) async fn wtype(args: &[&str], stdin: Option<&str>) -> bool {
     let argv: Vec<&std::ffi::OsStr> = std::iter::once("wtype").chain(args.iter().copied()).map(std::ffi::OsStr::new).collect();
     let flags = if stdin.is_some() { gio::SubprocessFlags::STDIN_PIPE } else { gio::SubprocessFlags::NONE } | gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE;
-    let Ok(p) = gio::Subprocess::newv(&argv, flags) else { return false };
+    let launcher = gio::SubprocessLauncher::new(flags);
+    // In a session without a UTF-8 locale it types nothing of a text that isn't all English, and says it did.
+    launcher.setenv("LC_ALL", "C.UTF-8", true);
+    let Ok(p) = launcher.spawn(&argv) else { return false };
     let input = stdin.map(|s| glib::Bytes::from(s.as_bytes()));
     p.communicate_future(input.as_ref()).await.is_ok() && p.is_successful()
 }

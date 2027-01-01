@@ -1,0 +1,35 @@
+[Icon Theme]
+Name=Alkyon
+Comment=Alkyon's own icons, with Colloid by vinceliuice (GPL-3.0) for everything else
+Inherits=Adwaita,hicolor
+Example=folder
+# A name in two folders comes from the first: PDF files get the page, not the app.
+Directories=mimetypes,apps,places,devices
+
+[apps]
+Size=64
+MinSize=16
+MaxSize=512
+Context=Applications
+Type=Scalable
+
+[places]
+Size=64
+MinSize=16
+MaxSize=512
+Context=Places
+Type=Scalable
+
+[mimetypes]
+Size=64
+MinSize=16
+MaxSize=512
+Context=MimeTypes
+Type=Scalable
+
+[devices]
+Size=64
+MinSize=16
+MaxSize=512
+Context=Devices
+Type=Scalable

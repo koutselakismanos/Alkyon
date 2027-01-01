@@ -159,12 +159,12 @@ impl Menu {
     fn draw(&self, s: &gtk::Snapshot) {
         let now = self.paint.frame_clock().map(|c| c.frame_time()).unwrap_or_else(glib::monotonic_time);
         let fade = self.fade.value(now).clamp(0.0, 1.0);
-        let pal = self.app.palette_at(now);
+        let pal = self.app.glass_at(now);
         let cfg = &self.app.cfg;
         let (w, h) = (self.width, self.shown());
         s.push_opacity(fade);
-        draw::fill(s, &draw::round(0.0, 0.0, w, h, 14.0), pal.body.alpha(1.0));
-        let edge = gdk::RGBA::new(1.0, 1.0, 1.0, 0.07);
+        draw::fill(s, &draw::round(0.0, 0.0, w, h, 14.0), pal.body);
+        let edge = pal.ink_main.alpha(0.07).rgba();
         s.append_border(&draw::round(0.0, 0.0, w, h, 14.0), &[1.0; 4], &[edge, edge, edge, edge]);
         s.push_rounded_clip(&draw::round(0.0, 0.0, w, h, 14.0));
         s.save();
@@ -284,7 +284,7 @@ fn show_inner(app: &Rc<App>, monitor: Option<gdk::Monitor>, x: f64, y: f64, titl
     window.set_margin(Edge::Top, top as i32);
     window.set_default_size(width as i32, h as i32);
     paint.set_size_request(width as i32, h as i32);
-    window.set_child(Some(&paint));
+    crate::blur::glass(&window, &paint);
     let weak = Rc::downgrade(&menu);
     paint.on_draw(move |s| {
         if let Some(m) = weak.upgrade() {

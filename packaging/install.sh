@@ -5,6 +5,7 @@ set -euo pipefail
 root=$1
 prefix=$2
 fonts=$3
+icons=${4:-}
 bin=$root$prefix/bin
 share=$root$prefix/share
 sessions=$root/usr/share/wayland-sessions
@@ -115,3 +116,17 @@ for i in "${!targets[@]}"; do
     mv -fT -- "${stages[i]}/new" "${targets[i]}"
 done
 pending=0
+
+# The icon theme is thousands of files and links, so it goes in as one folder.
+if [[ -n $icons && -f $icons/index.theme ]]; then
+    mkdir -p -- "$share/icons"
+    dir=$(mktemp -d "$share/icons/.digit-install.XXXXXXXX")
+    stages+=("$dir")
+    targets+=("$share/icons/Alkyon")
+    cp -r --preserve=mode,links -- "$icons" "$dir/new"
+    if [[ -e $share/icons/Alkyon ]]; then mv -T -- "$share/icons/Alkyon" "$dir/old"; fi
+    if ! mv -T -- "$dir/new" "$share/icons/Alkyon"; then
+        if [[ -e $dir/old ]]; then mv -T -- "$dir/old" "$share/icons/Alkyon"; fi
+        exit 1
+    fi
+fi

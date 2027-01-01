@@ -73,6 +73,7 @@ fn action(b: &Bind, across: bool) -> Option<String> {
     let bin = bin();
     let exec = |cmd: String| format!("hl.dsp.exec_cmd({})", lua_str(&cmd));
     Some(match &b.act {
+        Act::Ctl(_) if keybinds::TALKS.contains(&b.id.as_str()) => format!("talk.{}", b.id),
         Act::Ctl(args) => exec(format!("{} {args}", bin.join("digitctl").display())),
         Act::Run(cmd) => exec(format!("{}", bin.join(cmd).display())),
         Act::Shell(cmd) => exec(cmd.clone()),
@@ -182,6 +183,25 @@ fn follow_super(hints: bool) -> String {
     )
 }
 
+/// Speak to type and the helper listen while their keys are held, and go on only once every key is
+/// let go: with Super still down, the letters it types would be shortcuts. Keys down for long
+/// before it starts don't count, as the release of one can get lost.
+fn follow_talk() -> String {
+    let start = lua_str(&format!("{} key ", bin().join("digitctl").display()));
+    let each: String = keybinds::TALKS.iter().map(|id| format!("        {id} = function() begin(\"{id}\") end,\n")).collect();
+    format!(
+        "-- Speak to type and the helper: says when their keys go down, and when every key is up again.\n\
+         local talk\n\
+         do\n    local down, talking = {{}}, nil\n    \
+         local function say(what)\n        hl.exec_cmd({start} .. what)\n    end\n    \
+         hl.on(\"input.keyboard.key\", function(code, _, state)\n        \
+         if state == 0 then\n            down[code] = nil\n        elseif not down[code] then\n            down[code] = os.time()\n        end\n        \
+         if talking and next(down) == nil then\n            say(talking .. \"-up\")\n            talking = nil\n        end\n    end)\n    \
+         local function begin(what)\n        for code, since in pairs(down) do\n            if os.time() - since > 30 then\n                down[code] = nil\n            end\n        end\n        \
+         talking = what\n        say(what .. \"-down\")\n    end\n    talk = {{\n{each}    }}\nend\n\n",
+    )
+}
+
 fn render_keybinds_with(binds: &[Bind], across: bool, hints: bool) -> String {
     // A shortcut on several combinations is bound once for each.
     let binds = &keybinds::expand(binds);
@@ -234,6 +254,9 @@ fn render_keybinds_with(binds: &[Bind], across: bool, hints: bool) -> String {
     let tapped = binds.iter().any(|b| keybinds::super_alone(&b.keys));
     if hints || tapped {
         out.push_str(&follow_super(hints));
+    }
+    if binds.iter().any(|b| keybinds::TALKS.contains(&b.id.as_str()) && !b.keys.trim().is_empty()) {
+        out.push_str(&follow_talk());
     }
     // A saved override keeps its keys if a new default lands on the same combination.
     let taken: Vec<_> = binds.iter().filter(|b| supports(b) && (keybinds::changed(&b.id) || b.id.starts_with("custom-"))).map(|b| keybinds::normalize(&b.keys)).collect();
@@ -487,7 +510,7 @@ fn compositor_with(t: &toml::Table, motion: bool, reduced: bool) -> String {
         let (active, inactive) = if c == "default" {
             ("rgba(595959ff)".to_string(), "rgba(5959591a)".to_string())
         } else {
-            (format!("rgba({}ff)", crate::niriconf::accent().trim_start_matches('#')), "rgba(ffffff14)".to_string())
+            (format!("rgba({}ff)", crate::niriconf::accent().trim_start_matches('#')), if crate::theme::light() { "rgba(00000014)" } else { "rgba(ffffff14)" }.to_string())
         };
         general.push(format!("col = {{ active_border = {}, inactive_border = {} }}", lua_str(&active), lua_str(&inactive)));
     }
@@ -502,13 +525,15 @@ fn compositor_with(t: &toml::Table, motion: bool, reduced: bool) -> String {
         };
         decoration.push(format!("shadow = {{ enabled = {on}, range = {range}, render_power = 3, color = 0x66000000 }}"));
     }
-    if let Some(on) = flag("blur", false) {
+    let panels = if reduced { crate::glass::Glass::Solid } else { crate::glass::chosen(t) };
+    let windows = flag("blur", false) == Some(true);
+    if let Some(on) = flag("blur", false).map(|on| on || panels != crate::glass::Glass::Solid) {
         let (size, passes) = match text("blur_strength", "medium").as_deref() {
             Some("light") => (4, 2),
             Some("strong") => (12, 4),
             _ => (8, 3),
         };
-        decoration.push(format!("blur = {{ enabled = {on}, size = {size}, passes = {passes} }}"));
+        decoration.push(format!("blur = {{ enabled = {on}, size = {size}, passes = {passes}, vibrancy = 0.35, noise = 0.012, popups = false }}"));
     }
     let mut out = String::from("-- Settings > Compositor\n");
     let mut sections = vec![format!("    animations = {{ enabled = {} }},", !motion)];
@@ -541,6 +566,7 @@ fn compositor_with(t: &toml::Table, motion: bool, reduced: bool) -> String {
     if scanout == 2 {
         out.push_str(&format!("hl.window_rule({{ name = \"digit-games\", match = {{ class = {} }}, content = \"game\" }})\n", lua_str(GAMES)));
     }
+    out.push_str(&crate::glass::lua(panels, windows, crate::theme::light(), crate::glass::plugin().as_deref()));
     // Motion: how windows open and close, and which way workspaces slide.
     let enabled = !motion;
     let windows = text("window_anim", "popin");
@@ -930,6 +956,24 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn talking_ends_once_every_key_is_up() {
+        use std::process::Command;
+        if !Command::new("lua").arg("-v").output().is_ok_and(|o| o.status.success()) {
+            return eprintln!("Skipping the talk keys check: lua is not installed");
+        }
+        // Super goes down, T starts it, T goes up first, then Super; later keys say nothing more.
+        let script = format!(
+            "local said, key = {{}}, nil\n\
+             hl = {{ exec_cmd = function(c) said[#said + 1] = c:match(\"key (%S+)$\") end, on = function(_, f) key = f end }}\n\
+             {}key(133, 0, 1)\nkey(28, 0, 1)\ntalk.dictate()\nkey(28, 0, 0)\nsaid[#said + 1] = \"held\"\nkey(133, 0, 0)\nkey(40, 0, 1)\nkey(40, 0, 0)\ntalk.helper()\nkey(40, 0, 1)\nkey(40, 0, 0)\nprint(table.concat(said, \" \"))",
+            follow_talk(),
+        );
+        let output = Command::new("lua").args(["-e", &script]).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "dictate-down held dictate-up helper-down helper-up");
     }
 
     #[test]

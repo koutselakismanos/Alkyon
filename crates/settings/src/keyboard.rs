@@ -15,6 +15,7 @@ pub fn build() -> gtk::Widget {
     }
     crate::compositor::typing(&body);
     cheat_sheet(&body);
+    crate::speech::section(&body);
     // Only what the compositor can do: niri has no scratchpad or pinned windows, for one.
     // Going to and moving to workspaces are set as a whole, at the top of their group.
     let all: Vec<Bind> = keybinds::all().into_iter().filter(kit::setup::supports).filter(|b| !numbered(b)).collect();

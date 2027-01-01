@@ -41,6 +41,7 @@ enum Tile {
     Quiet,
     Awake,
     Night,
+    Light,
     Keyboard,
     Power,
     Modes,
@@ -394,7 +395,7 @@ impl Control {
         window.set_keyboard_mode(KeyboardMode::None);
         window.add_css_class("digit");
         let canvas: Canvas = glib::Object::new();
-        window.set_child(Some(&canvas));
+        crate::blur::glass(&window, &canvas);
         let state = Rc::new(RefCell::new(State {
             app: app.clone(),
             window,
@@ -920,6 +921,10 @@ impl Control {
                 app.request(crate::app::Peek::Mode { icon: "light_mode", label: "Night Light", on: !on });
                 self.0.borrow().canvas.queue_draw();
             }
+            Some(Hit::Tile(Tile::Light)) => {
+                crate::theming::set_light(&app, !app.light());
+                self.0.borrow().canvas.queue_draw();
+            }
             Some(Hit::Tile(Tile::Keyboard)) => self.press_kbd(),
             Some(Hit::Tile(Tile::Power)) => crate::powermode::step(&app),
             Some(Hit::Tile(Tile::Network)) => {
@@ -1330,6 +1335,17 @@ impl State {
                 };
                 ("light_mode", "Night Light".into(), state, on)
             }
+            Tile::Light => {
+                let on = self.app.light();
+                let auto = self.app.prefs.borrow().color_mode == "auto";
+                let state = match (on, auto) {
+                    (true, true) => "On until the evening",
+                    (false, true) => "On by day",
+                    (true, false) => "On",
+                    (false, false) => "Off",
+                };
+                ("contrast", "Light mode".into(), state.into(), on)
+            }
             Tile::Keyboard => {
                 let (state, on) = self.kbd.as_ref().map_or(("Off".into(), false), |k| (k.label(), k.level > 0));
                 ("keyboard", "Keyboard light".into(), state, on)
@@ -1382,7 +1398,7 @@ impl State {
         if rise <= 0.001 {
             return;
         }
-        let pal = self.app.palette_at(now);
+        let pal = self.app.glass_at(now);
         let app = self.app.clone();
         let cfg = &app.cfg;
         let canvas = self.canvas.clone();
@@ -1714,7 +1730,7 @@ mod tests {
     fn details_unfold_below_the_row_of_their_tile() {
         use Tile::*;
         let mut order = kit::control::Layout::default().buttons;
-        assert_eq!(tiles_of(&order, |_| true, None), [Network, Bluetooth, Quiet, Awake, Night, Keyboard, Power, Modes]);
+        assert_eq!(tiles_of(&order, |_| true, None), [Network, Bluetooth, Quiet, Awake, Night, Light, Keyboard, Power, Modes]);
         for mask in 0..16 {
             let has = |t: Tile| [Bluetooth, Awake, Keyboard, Power].iter().position(|o| *o == t).is_none_or(|i| mask & (1 << i) != 0);
             let tiles = tiles_of(&order, has, None);

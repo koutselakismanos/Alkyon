@@ -1556,6 +1556,7 @@ window.look-layer {{ background: transparent; }}
 .look-head button.ctl:checked {{ background: {accent}; color: {on_accent}; }}
 .stage {{ border-radius: 14px; }}
 .stage > picture {{ border-radius: 14px; }}
+.look-model {{ background: mix(@d_base, @d_card, 0.5); border-radius: 14px; }}
 scrolledwindow.look-scroll {{ background: mix(@d_base, @d_card, 0.5); border-radius: 16px; }}
 textview.look-text, textview.look-text text {{ background: mix(@d_base, @d_card, 0.5); color: {main}; font-size: 13px; }}
 textview.look-text.markdown, textview.look-text.markdown text {{ font-size: 15px; }}

@@ -202,7 +202,7 @@ impl View {
             // On the wallpaper it stays there; drawn over the windows, it goes with the bar.
             shadow: self.shadow.value(now).clamp(0.0, 1.0) * if self.shows() == Shows::Windows && !crate::shade::on(&self.output) { 1.0 - self.bar_away.iter().chain(&self.card).map(|t| t.value(now)).fold(0.0, f64::max) } else { 1.0 },
             luma: self.app.wallpapers.top_luma(&self.output, 0.04).unwrap_or(0.0),
-            blur: self.effect.is_some(),
+            blur: self.effect.is_some() || self.frosted(),
             up: [0, 1].map(|i| self.bar_shift(i, now)),
             gone: [0, 1].map(|i| self.bar_hidden(i) && self.bar_away[i].settled(now)),
             card: [0, 1].map(|i| self.card[i].value(now).clamp(0.0, 1.0)),

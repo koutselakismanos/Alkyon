@@ -2,15 +2,18 @@
 # Installs Alkyon on Fedora 44 or newer with Hyprland. Alkyon is our version of Digit (https://digit.rocks, MIT).
 #   install.sh              build and install it, or update it
 #   install.sh --original   the newest Digit without our changes
+#   install.sh --glass      only builds HyprGlass (https://github.com/hyprnux/hyprglass, BSD) for the Liquid panels;
+#                           run it again when a Hyprland update turns them back to Frosted
 #   install.sh --iphone     only adds Tether (https://github.com/zackb/tether, MIT), which links an iPhone
 # Inside a clone it builds that clone. On its own it downloads Alkyon first.
 set -euo pipefail
 repo=https://github.com/koutselakismanos/Alkyon
 branch=${ALKYON_BRANCH:-main}
-here=$(dirname "$(realpath "$0")")
+self=$(realpath "$0")
+here=$(dirname "$self")
 case ${1:-} in
-    ''|--original|--iphone) ;;
-    *) echo "Usage: install.sh [--original | --iphone]" >&2; exit 2 ;;
+    ''|--original|--glass|--iphone) ;;
+    *) echo "Usage: install.sh [--original | --glass | --iphone]" >&2; exit 2 ;;
 esac
 [ "$(id -u)" != 0 ] || { echo "Run this as yourself, not with sudo. It asks for your password when it needs it." >&2; exit 1; }
 
@@ -32,12 +35,47 @@ if [ "${1:-}" = --iphone ]; then
     exit 0
 fi
 
+# Each compiler job can need about 1.5 GB: fewer at once on a small virtual machine.
+jobs=$(awk '/^MemTotal/ {n = int($2 / 1572864); print n < 1 ? 1 : n}' /proc/meminfo)
+jobs=$((jobs < $(nproc) ? jobs : $(nproc)))
+
+if [ "${1:-}" = --glass ]; then
+    version=$(Hyprland --version 2>/dev/null | sed -n '1s/[^0-9]*\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' || true)
+    [ -n "$version" ] || { echo "Hyprland isn't installed, so there is nothing to build Liquid glass for." >&2; exit 1; }
+    sudo dnf -y install git make gcc-c++ hyprland-devel pixman-devel libdrm-devel wayland-devel
+    src=${XDG_CACHE_HOME:-$HOME/.cache}/zen-digit-glass
+    mkdir -p "$src"
+    cd "$src"
+    git init -q
+    git fetch -q --depth 1 https://github.com/hyprnux/hyprglass main
+    # A plugin only fits the Hyprland it was made for: HyprGlass lists which of its versions goes with which.
+    commit=$(git show FETCH_HEAD:hyprpm.toml | sed -n "s/.*\"\([0-9a-f]\{40\}\)\"\], # hyprland ${version//./\\.} -> .*/\1/p" | tail -n 1)
+    [ -n "$commit" ] || { echo "HyprGlass has no version for Hyprland $version yet. Panels stay Frosted until it does." >&2; exit 1; }
+    lib=/usr/local/lib/digit
+    made="$commit for $(Hyprland --version 2>/dev/null | sha256sum | cut -c1-16)"
+    if [ -f $lib/hyprglass.so ] && [ "$(cat $lib/hyprglass.version 2>/dev/null)" = "$made" ]; then
+        echo "HyprGlass is already built for this Hyprland."
+        exit 0
+    fi
+    git fetch -q --depth 1 https://github.com/hyprnux/hyprglass "$commit"
+    git checkout -qf --detach "$commit"
+    make -s clean
+    echo "Building HyprGlass for Hyprland $version"
+    make -s -j"$jobs"
+    sudo install -D -m 755 hyprglass.so $lib/hyprglass.so
+    echo "$made" | sudo tee $lib/hyprglass.version >/dev/null
+    echo "Done. Choose Liquid in Settings > Appearance > Panels."
+    exit 0
+fi
+
 if rpm -q digit digit-git >/dev/null 2>&1; then
     echo "Digit is installed as a package. Remove it first: sudo dnf remove digit digit-git" >&2; exit 1
 fi
 echo "1/4  Tools"
 sudo dnf -y install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel pam-devel \
-    wtype slurp playerctl upower polkit gvfs xdg-desktop-portal-gtk
+    wtype slurp playerctl upower polkit gvfs xdg-desktop-portal-gtk tar bzip2 \
+    bubblewrap f3d f3d-python3 python3-ezdxf python3-cairo python3-pillow \
+    python3-gobject python3-numpy
 echo "2/4  Source"
 if [ "${1:-}" = --original ]; then repo=https://github.com/altugcetin/digit; branch=main; fi
 if [ "${1:-}" != --original ] && [ -f "$here/crates/shell/Cargo.toml" ]; then
@@ -53,9 +91,15 @@ else
     git clean -qfd -e target
 fi
 echo "3/4  Building $(git log -1 --format='%h, %cs' 2>/dev/null || true) (the first time takes a while)"
-# Each compiler job can need about 1.5 GB: fewer at once on a small virtual machine.
-jobs=$(awk '/^MemTotal/ {n = int($2 / 1572864); print n < 1 ? 1 : n}' /proc/meminfo)
-CARGO_BUILD_JOBS=$((jobs < $(nproc) ? jobs : $(nproc))) make
+CARGO_BUILD_JOBS=$jobs make
 echo "4/4  Installing"
 sudo make install
+# Other apps use the same icons, unless another set was chosen.
+if [ "${1:-}" != --original ] && [ "$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null)" = "'Adwaita'" ] \
+    && ! grep -qs '^icon_theme' "${XDG_CONFIG_HOME:-$HOME/.config}/digit/config.toml"; then
+    gsettings set org.gnome.desktop.interface icon-theme Alkyon || true
+fi
+if [ "${1:-}" != --original ]; then
+    bash "$self" --glass || echo "Liquid glass isn't there this time. Everything else is, with Frosted panels."
+fi
 echo "Done. Log out and back in, and choose \"Hyprland with Alkyon\"."

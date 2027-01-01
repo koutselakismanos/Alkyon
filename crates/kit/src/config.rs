@@ -87,6 +87,8 @@ pub struct Config {
     pub menubar_app_icon: bool,
     /// What the menu bar lies on: a soft "shadow", "glass", or nothing ("clear").
     pub menubar_look: String,
+    /// What the shell's panels are made of (see `glass`).
+    pub panel_glass: String,
     /// When the menu bar hides, and what of it (see `barhide`).
     pub menubar_mode: String,
     pub menubar_hide: String,
@@ -109,6 +111,8 @@ pub struct Config {
     pub lock_at_login: bool,
     /// Unlocking the screen opens the login keyring too. On unless turned off.
     pub lock_keyring: bool,
+    /// See `theme::COLOR_MODES`.
+    pub color_mode: String,
     pub night_light: String,
     pub night_temp: f64,
     pub night_from: String,
@@ -265,6 +269,7 @@ impl Default for Config {
             menubar: true,
             menubar_app_icon: true,
             menubar_look: "shadow".into(),
+            panel_glass: "frosted".into(),
             menubar_mode: String::new(),
             menubar_hide: "off".into(),
             menubar_solid: false,
@@ -280,6 +285,7 @@ impl Default for Config {
             lock_on_sleep: true,
             lock_at_login: false,
             lock_keyring: true,
+            color_mode: "dark".into(),
             night_light: "off".into(),
             night_temp: 4200.0,
             night_from: "20:00".into(),

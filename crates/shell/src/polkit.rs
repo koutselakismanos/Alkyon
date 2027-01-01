@@ -347,12 +347,12 @@ fn process_name(pid: &str) -> Option<String> {
 }
 
 fn css(app: &App) -> String {
-    let pal = app.palette.get();
+    let pal = app.palette.get().opaque();
     let c = crate::draw::css;
     format!(
         r#"
 window.digit-auth {{ background: rgba(0,0,0,0.55); }}
-.auth-card {{ background: #0b0b0b; border-radius: 28px; padding: 26px 26px 22px 26px; color: {main}; font-family: "{font}", sans-serif; }}
+.auth-card {{ background: {card}; border-radius: 28px; padding: 26px 26px 22px 26px; color: {main}; font-family: "{font}", sans-serif; }}
 .auth-mark {{ background: {accent}; color: {on}; border-radius: 18px; min-width: 52px; min-height: 52px; font-family: "{icons}"; font-size: 28px; }}
 .auth-title {{ font-size: 20px; font-weight: 650; }}
 .auth-text {{ color: {meta}; font-size: 14px; }}
@@ -369,6 +369,7 @@ window.digit-auth {{ background: rgba(0,0,0,0.55); }}
 .auth-card button.pill.accent {{ background: {accent}; color: {on}; }}
 .auth-card button.pill:disabled {{ opacity: 0.5; }}
 "#,
+        card = c(app.gamebar_palette(pal).body),
         main = c(pal.ink_main),
         meta = c(pal.ink_meta),
         faint = c(pal.ink_faint),

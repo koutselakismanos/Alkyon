@@ -68,7 +68,7 @@ fn build(app: &Rc<App>) -> Shared {
     window.add_css_class("digit");
     window.set_default_size(W as i32, H as i32);
     let paint = Paint::new(W as i32, H as i32);
-    window.set_child(Some(&paint));
+    crate::blur::glass(&window, &paint);
     let st = Rc::new(RefCell::new(State {
         app: app.clone(),
         window: window.clone(),
@@ -369,12 +369,14 @@ impl State {
         if fade < 0.003 || self.items.is_empty() {
             return;
         }
-        let pal = self.app.palette_at(now);
+        let pal = self.app.glass_at(now);
         let cfg = &self.app.cfg;
         let (px, py, pw, ph) = self.panel();
         let shape = draw::round(px, py, pw, ph, 28.0);
         s.push_opacity(fade);
+        draw::edge(s, &shape, None, pal.body);
         draw::fill(s, &shape, pal.body);
+        draw::lip(s, &shape, pal.body);
         s.push_rounded_clip(&shape);
         let row = self.items.len().min(MAX) as f64 * CELL;
         let left = px + (pw - row) / 2.0;

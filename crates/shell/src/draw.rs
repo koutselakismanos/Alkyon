@@ -360,8 +360,48 @@ pub fn css(c: Rgb) -> String {
     format!("rgba({},{},{},{:.3})", (c.r * 255.0).round(), (c.g * 255.0).round(), (c.b * 255.0).round(), c.a)
 }
 
+/// A hairline just outside a light surface, which would run into a white window behind it. It goes
+/// under the fill, so parts that touch join without a line between them.
+pub fn edge(s: &gtk::Snapshot, body: &gsk::RoundedRect, coves: Option<&gsk::Path>, fill: Rgb) {
+    if !fill.light() || fill.a < 0.999 {
+        return;
+    }
+    let line = Rgb::new(0.0, 0.0, 0.0).alpha(0.10).rgba();
+    s.append_outset_shadow(body, &line, 0.0, 0.0, 1.0, 0.0);
+    if let Some(c) = coves {
+        s.append_stroke(c, &gsk::Stroke::new(2.0), &line);
+    }
+}
+
+/// The same hairline just inside, for a light surface that fills its window.
+pub fn rim(s: &gtk::Snapshot, body: &gsk::RoundedRect, fill: Rgb) {
+    if fill.a < 0.999 {
+        return lip(s, body, fill);
+    }
+    if fill.light() {
+        s.append_border(body, &[1.0; 4], &[Rgb::new(0.0, 0.0, 0.0).alpha(0.10).rgba(); 4]);
+    }
+}
+
+/// The light a pane of glass catches along its edge; nothing on a solid `fill`.
+pub fn lip(s: &gtk::Snapshot, body: &gsk::RoundedRect, fill: Rgb) {
+    if fill.a < 0.999 {
+        let line = Rgb::new(1.0, 1.0, 1.0).alpha(if fill.light() { 0.45 } else { 0.11 }).rgba();
+        s.append_border(body, &[1.0; 4], &[line; 4]);
+    }
+}
+
 pub fn slab(s: &gtk::Snapshot, parts: &kit::shape::Parts, color: Rgb) {
     let (body, coves) = parts;
+    // The body and its coves overlap by a hair, which glass would show as a line: lay them
+    // down solid and let the light through both at once.
+    if color.a < 0.999 && coves.is_some() {
+        s.push_opacity(color.a);
+        slab(s, parts, color.alpha(1.0));
+        s.pop();
+        return;
+    }
+    edge(s, body, coves.as_ref(), color);
     s.push_rounded_clip(body);
     s.append_color(&color.rgba(), body.bounds());
     s.pop();

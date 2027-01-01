@@ -46,6 +46,11 @@ impl Rgb {
         (self.r.max(self.g).max(self.b) + self.r.min(self.g).min(self.b)) / 2.0
     }
 
+    /// Whether it's nearer white than black.
+    pub fn light(self) -> bool {
+        self.lightness() > 0.5
+    }
+
     fn luminance(self) -> f64 {
         let y = 0.2126729 * self.r.powf(2.4) + 0.7151522 * self.g.powf(2.4) + 0.0721750 * self.b.powf(2.4);
         if y > 0.022 { y } else { y + (0.022 - y).powf(1.414) }
@@ -83,6 +88,8 @@ pub struct Roles {
     pub accent_container: Rgb,
     pub on_accent: Rgb,
     pub error: Rgb,
+    /// Made for light surfaces (see `kit::theme::Theme::light`).
+    pub light: bool,
 }
 
 impl Default for Roles {
@@ -95,6 +102,7 @@ impl Default for Roles {
             accent_container: Rgb::new(0.169, 0.165, 0.165),
             on_accent: Rgb::new(0.27, 0.16, 0.15),
             error: Rgb::new(1.0, 0.706, 0.671),
+            light: false,
         }
     }
 }
@@ -124,19 +132,41 @@ pub const TILE_REST: f64 = 0.06;
 /// and success, red for recording, a muted microphone and a low battery, yellow for Power Saver.
 pub const GREEN: Rgb = Rgb::new(0.19, 0.82, 0.35);
 pub const RED: Rgb = Rgb::new(1.0, 0.27, 0.23);
+/// [`GREEN`] on a light surface, where the bright one can't be read.
+pub const GREEN_DEEP: Rgb = Rgb::new(0.09, 0.53, 0.24);
 pub const YELLOW: Rgb = Rgb::new(1.0, 0.84, 0.04);
 
 impl Palette {
+    /// Whether the body is light and the ink dark.
+    pub fn light(&self) -> bool {
+        self.body.light()
+    }
+
+    /// [`GREEN`] for text, icons and small shapes straight on the body: deeper on a light one.
+    pub fn green(&self) -> Rgb {
+        if self.light() { GREEN_DEEP } else { GREEN }
+    }
+
     /// A tile, button or well on the body, `t` as strong as ink over it would be. At
     /// [`TILE_REST`] it is the card color; lighter ones fade into the body, and stronger ones (a
     /// hovered tile) go from the card toward the ink. With the default card this is exactly ink
     /// over the body by `t`.
     pub fn tile(&self, t: f64) -> Rgb {
+        // On glass a tile is only a veil of ink: the card's own color would hide what shows through.
+        if self.body.a < 0.999 {
+            return self.ink_main.alpha(t * 1.3);
+        }
         if t <= TILE_REST {
             self.card.mix(self.body, (t / TILE_REST).max(0.0))
         } else {
             self.ink_main.mix(self.card, ((t - TILE_REST) / (1.0 - TILE_REST)).min(1.0))
         }
+    }
+
+    /// The same palette with a solid body, for what isn't glass.
+    pub fn opaque(mut self) -> Palette {
+        self.body = self.body.alpha(1.0);
+        self
     }
 
     /// The same palette over another body, its tiles drawn as ink over it.
@@ -230,6 +260,7 @@ pub fn gtk_roles() -> Option<Roles> {
         accent_container: resolve("card_bg_color").unwrap_or(surface),
         on_accent: resolve("accent_fg_color").unwrap_or(fallback.on_accent),
         error: resolve("destructive_bg_color").or_else(|| resolve("error_color")).unwrap_or(fallback.error),
+        light: false,
     })
 }
 
