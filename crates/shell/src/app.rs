@@ -422,6 +422,7 @@ impl App {
         if let Some(launcher) = self.launcher.borrow().as_ref() {
             launcher.refresh_palette();
         }
+        crate::helper::restyle();
         crate::gamebar::appearance_changed();
         crate::paint::refresh_palette(if kit::motion::reduced() { now } else { now + PALETTE_FADE_US });
         let notches: Vec<_> = self.notches.borrow().iter().cloned().collect();
