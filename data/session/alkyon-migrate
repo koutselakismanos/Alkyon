@@ -19,6 +19,7 @@ rewrite() {
         -e "s#\(\.config\|\.local/state\|\.local/share\|\.cache\|share/fonts\)/digit\([/\"']\|\$\)#\1/alkyon\2#g" \
         -e 's#\bdigit\(ctl\b\|-\(files\|snap\|store\|settings\|session\|still\|appimage\)\b\)#alkyon\1#g' \
         -e "s#\(^\|[\"';&| (]\)digit \(msg\|correct\|theme\|wallpaper\|doctor\)\b#\1alkyon \2#g" \
+        -e 's#\b[Dd]igit Settings\b#Alkyon Settings#g' \
         -e "s#\([\"']\)digit\([\"']\)#\1alkyon\2#g" \
         "$1"
 }
@@ -38,6 +39,10 @@ if [ -d "$config/digit" ]; then
                 name=$(printf '%s' "${old##*/}" | sed 's#digit#alkyon#g; s#Digit#Alkyon#g')
                 mv -- "$old" "${old%/*}/$name"
             done
+    done
+    # The files Digit wrote itself hold nothing of yours but what the name sits around.
+    for file in "$config"/alkyon/*/alkyon/* "$config/alkyon/hyprland/hyprland.lua" "$config/alkyon/niri/config.kdl"; do
+        [ ! -f "$file" ] || sed -i 's#digit#alkyon#g; s#Digit#Alkyon#g' "$file"
     done
     find "$config/alkyon" -type f -size -1024k -exec grep -Iq . {} \; -print |
         while IFS= read -r file; do rewrite "$file"; done
