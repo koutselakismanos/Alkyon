@@ -20,8 +20,8 @@ pub fn playing() -> bool {
     COVERED.get() > 0
 }
 
-/// Covers every screen when the shell starts: a dot becomes the wordmark, then the backdrop
-/// closes onto the notch.
+/// Covers every screen when the shell starts: a kingfisher dives, the sea goes
+/// calm and becomes the name, then the backdrop closes onto the notch.
 pub fn play(app: &Rc<App>) {
     if !kit::motion::enabled(app.cfg.intro) {
         return;

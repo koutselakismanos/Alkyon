@@ -11,8 +11,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub fn version() -> String {
     match COMMIT {
-        Some(hash) => format!("digit {VERSION} ({hash})"),
-        None => format!("digit {VERSION}"),
+        Some(hash) => format!("Alkyon {VERSION} ({hash})"),
+        None => format!("Alkyon {VERSION}"),
     }
 }
 

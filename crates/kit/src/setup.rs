@@ -57,7 +57,7 @@ pub(crate) fn entry(root: &std::path::Path, main: &str, body: &str, user: &str, 
     let result = (|| -> std::io::Result<bool> {
         std::fs::create_dir_all(root)?;
         match std::fs::OpenOptions::new().write(true).create_new(true).open(root.join(user)) {
-            Ok(mut file) => writeln!(file, "{comment} Your settings load last. Digit never changes this file.")?,
+            Ok(mut file) => writeln!(file, "{comment} Your settings load last. Alkyon never changes this file.")?,
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
         }

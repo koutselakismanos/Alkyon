@@ -468,7 +468,7 @@ pub fn list() -> Vec<Installed> {
 pub fn remove(app: &Installed) -> Result<(), String> {
     let _lock = lock().map_err(|e| e.to_string())?;
     if !managed(app) || !list().contains(app) {
-        return Err("Refused: not an AppImage Digit installed".into());
+        return Err("Refused: not an AppImage Alkyon installed".into());
     }
     std::fs::remove_file(&app.file).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&app.launcher);

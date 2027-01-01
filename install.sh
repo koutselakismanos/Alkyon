@@ -58,4 +58,4 @@ jobs=$(awk '/^MemTotal/ {n = int($2 / 1572864); print n < 1 ? 1 : n}' /proc/memi
 CARGO_BUILD_JOBS=$((jobs < $(nproc) ? jobs : $(nproc))) make
 echo "4/4  Installing"
 sudo make install
-echo "Done. Log out and back in, and choose \"Hyprland with Digit\"."
+echo "Done. Log out and back in, and choose \"Hyprland with Alkyon\"."

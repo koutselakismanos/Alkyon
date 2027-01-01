@@ -361,7 +361,7 @@ fn workspaces(prefs: &toml::Table) -> String {
 
 fn primary(prefs: &toml::Table) -> String {
     let name = crate::prefs::text(prefs, "primary_monitor", "");
-    let mut text = String::from("-- Primary XWayland output from Digit Settings. Requires xrandr.\n");
+    let mut text = String::from("-- Primary XWayland output from Alkyon Settings. Requires xrandr.\n");
     if prefs.contains_key("primary_monitor") {
         // hl.exec_cmd uses a shell. Quote independently of the Lua string literal.
         let quoted = format!("'{}'", name.replace('\'', "'\\''"));

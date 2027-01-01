@@ -1181,7 +1181,7 @@ mod tests {
                 for x in 0..640 {
                     let i = y * stride + x * channels;
                     let pixel = &b[i..i + channels];
-                    if (280..360).contains(&x) && (155..205).contains(&y) {
+                    if (272..368).contains(&x) && (155..205).contains(&y) {
                         assert_eq!(pixel, center);
                     } else {
                         assert_eq!(pixel, &a[i..i + channels]);

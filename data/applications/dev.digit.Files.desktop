@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Digit Files
+Name=Alkyon Files
 GenericName=Files
 Comment=Browse, find and manage your files
 Exec=digit-files %U

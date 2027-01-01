@@ -398,10 +398,10 @@ pub fn get(title: &str, sub: &str, query: &str) -> gtk::Box {
     open.set_valign(gtk::Align::Center);
     let query = format!("search:{query}");
     open.connect_clicked(move |_| {
-        if gtk::glib::find_program_in_path("digit-store").is_none() { return fail("Digit Store isn't installed"); }
+        if gtk::glib::find_program_in_path("digit-store").is_none() { return fail("Alkyon Store isn't installed"); }
         let argv: [&std::ffi::OsStr; 2] = ["digit-store".as_ref(), query.as_ref()];
         if let Err(e) = gtk::gio::Subprocess::newv(&argv, gtk::gio::SubprocessFlags::NONE) {
-            fail(&format!("Could not open Digit Store: {e}"));
+            fail(&format!("Could not open Alkyon Store: {e}"));
         }
     });
     end.append(&open);
@@ -416,7 +416,7 @@ pub fn packages_failed(title: &str, error: &str) -> gtk::Box {
     if gtk::glib::find_program_in_path("pacman").is_none() {
         return row(Some("download"), error, &format!("{what_for}. Install it with your package manager")).0;
     }
-    get(error, &format!("{what_for}. Get it from Digit Store"), "packagekit")
+    get(error, &format!("{what_for}. Get it from Alkyon Store"), "packagekit")
 }
 
 /// Moves the Settings overlay out of the way of a window it is about to open.

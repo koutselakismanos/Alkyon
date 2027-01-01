@@ -171,7 +171,7 @@ fn adapter_card(page: &Rc<Page>, snap: &Snapshot, pick: Option<&Adapter>) {
     ui::clear(&page.adapter);
     let Some(a) = pick else {
         if snap.missing {
-            page.adapter.append(&ui::get(&kit::optional::absent("BlueZ"), "Bluetooth needs it. Get it from Digit Store", "bluez"));
+            page.adapter.append(&ui::get(&kit::optional::absent("BlueZ"), "Bluetooth needs it. Get it from Alkyon Store", "bluez"));
             return;
         }
         let (row, _) = ui::row(Some("bluetooth_disabled"), "No Bluetooth adapter", "Plug one in, or start bluetooth.service");

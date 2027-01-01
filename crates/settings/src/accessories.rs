@@ -52,7 +52,7 @@ fn support(section: &gtk::Box) {
             let rule = device.changes_rule(enable);
             let detail = match (enable, rule) {
                 (true, true) => device_support::NOTICE,
-                (false, true) => "Stop battery checks and remove Digit’s rule for this model. Reconnect the receiver to drop USB access.",
+                (false, true) => "Stop battery checks and remove Alkyon’s rule for this model. Reconnect the receiver to drop USB access.",
                 (true, false) => "Show battery and charging status using existing USB access.",
                 (false, false) => "Stop battery checks and support prompts for this model. System USB permissions will stay the same.",
             };

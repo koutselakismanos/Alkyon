@@ -103,7 +103,7 @@ fn digit() -> Option<PathBuf> {
 /// and runs `then` once the shell has taken it (the page reads what the shell remembers).
 fn set_shared(path: PathBuf, then: impl FnOnce() + 'static) {
     let Some(digit) = digit() else {
-        ui::fail("Digit isn't installed, so the wallpaper can't be changed");
+        ui::fail("Alkyon isn't installed, so the wallpaper can't be changed");
         return;
     };
     let argv: [&std::ffi::OsStr; 3] = [digit.as_os_str(), "wallpaper".as_ref(), path.as_os_str()];
@@ -113,7 +113,7 @@ fn set_shared(path: PathBuf, then: impl FnOnce() + 'static) {
     };
     glib::spawn_future_local(async move {
         if p.wait_check_future().await.is_err() {
-            ui::fail("Digit could not change the wallpaper");
+            ui::fail("Alkyon could not change the wallpaper");
         }
         then();
     });
@@ -496,7 +496,7 @@ fn source(body: &gtk::Box, t: &toml::Table) {
     });
     end.append(&pick);
     card.append(&row);
-    crate::desktop::toggle(&card, "wallpaper", "Show Digit wallpaper in picker", "", "show_digit_wallpaper",
+    crate::desktop::toggle(&card, "wallpaper", "Show Alkyon wallpaper in picker", "", "show_digit_wallpaper",
         prefs::get_bool(t, "show_digit_wallpaper", true));
     let every = prefs::get_f64(t, "wallpaper_every", 0.0);
     let every = if every.is_finite() && every >= 1.0 { format!("{}", every.round() as i64) } else { "0".into() };

@@ -281,8 +281,8 @@ fn header(window: &gtk::ApplicationWindow, layer: &gtk::Overlay) -> gtk::Widget 
         warning.add_css_class("session-warning");
         warning.set_valign(gtk::Align::Center);
         warning.set_margin_end(6);
-        let session = kit::setup::kind().map_or("a Digit session".to_string(), |kind| format!("“{} with Digit”", kind.name()));
-        let message = format!("You’re not in a Digit session.\nShell changes apply immediately. To use your saved shortcuts, window rules and display settings, choose {session} at login.");
+        let session = kit::setup::kind().map_or("a Alkyon session".to_string(), |kind| format!("“{} with Alkyon”", kind.name()));
+        let message = format!("You’re not in a Alkyon session.\nShell changes apply immediately. To use your saved shortcuts, window rules and display settings, choose {session} at login.");
         // Keep the hint inside Settings, including on layer-shell surfaces.
         warning.set_can_target(true);
         let hint = gtk::Label::new(Some(&message));
@@ -774,7 +774,7 @@ fn main() -> glib::ExitCode {
         };
     }
     if matches!(std::env::args().nth(1).as_deref(), Some("--hypr-setup" | "--niri-setup")) {
-        println!("Log out and select Hyprland with Digit or niri with Digit.");
+        println!("Log out and select Hyprland with Alkyon or niri with Alkyon.");
         return glib::ExitCode::SUCCESS;
     }
     // Spotlight asks for the settings index this way when it has none or it is out of date.

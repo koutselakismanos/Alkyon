@@ -12,7 +12,7 @@ pub(crate) fn generate(root: &Path, login: bool, render: fn(&Path) -> Result<boo
         .open(root.join(".generation.lock")).map_err(error)?;
     lock.lock().map_err(error)?;
     if !crate::prefs::usable() {
-        return Err("No valid Digit preferences. Keeping the previous session configuration.".into());
+        return Err("No valid Alkyon preferences. Keeping the previous session configuration.".into());
     }
     if !login {
         return render(root);

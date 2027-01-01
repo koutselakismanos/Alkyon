@@ -275,7 +275,7 @@ fn dim(on: bool) {
 
 async fn inhibit(conn: &zbus::Connection) -> Option<zbus::OwnedFd> {
     let m = zbus::Proxy::new_owned(conn.clone(), "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager").await.ok()?;
-    m.call::<_, _, zbus::OwnedFd>("Inhibit", &("sleep", "Digit", "Lock the screen before sleep", "delay")).await.ok()
+    m.call::<_, _, zbus::OwnedFd>("Inhibit", &("sleep", "Alkyon", "Lock the screen before sleep", "delay")).await.ok()
 }
 
 pub(crate) fn sleep_watch(weak: Weak<App>) {

@@ -196,7 +196,7 @@ pub fn scopes(app: &App, table: &toml::Table) -> Vec<Scope> {
         out.push(Scope { key: "set".into(), name: "Settings".into(), reach: Reach::Settings, icon: None, symbol: "settings", app: false });
     }
     if glib::find_program_in_path("digit-store").is_some() {
-        out.push(Scope { key: "app".into(), name: "Digit Store".into(), reach: Reach::Store, icon: None, symbol: "storefront", app: false });
+        out.push(Scope { key: "app".into(), name: "Alkyon Store".into(), reach: Reach::Store, icon: None, symbol: "storefront", app: false });
     }
     for (key, name, url, symbol) in [
         ("yt", "YouTube", "https://www.youtube.com/results?search_query={}", "smart_display"),

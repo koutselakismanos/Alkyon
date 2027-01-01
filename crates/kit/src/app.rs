@@ -110,7 +110,7 @@ mod tests {
 
     /// Digit's apps' icons in `data/`: a letter on a gradient, top color first.
     const ICONS: [(&str, &str, (&str, &str)); 4] = [
-        ("dev.digit.Settings", "d", ("#6a8dff", "#2f55e0")),
+        ("dev.digit.Settings", "a", ("#6a8dff", "#2f55e0")),
         ("dev.digit.Store", "s", ("#4aa3ff", "#0a64e0")),
         ("dev.digit.Files", "f", ("#5ec8ff", "#1673e6")),
         ("dev.digit.Snap", "c", ("#ff6a88", "#e8355b")),

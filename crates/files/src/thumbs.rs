@@ -288,7 +288,7 @@ fn scale(path: &Path, n: i32, uri: &str, mtime: i64, out: &Path) -> bool {
     let Ok(pb) = gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(path, n, n, true) else { return false };
     let pb = pb.apply_embedded_orientation().unwrap_or(pb);
     let m = mtime.to_string();
-    pb.savev(out, "png", &[("tEXt::Thumb::URI", uri), ("tEXt::Thumb::MTime", m.as_str()), ("tEXt::Software", "Digit Files")]).is_ok()
+    pb.savev(out, "png", &[("tEXt::Thumb::URI", uri), ("tEXt::Thumb::MTime", m.as_str()), ("tEXt::Software", "Alkyon Files")]).is_ok()
 }
 
 fn external(path: &Path, uri: &str, ct: &str, n: i32, out: &Path) -> bool {
@@ -351,7 +351,7 @@ fn external(path: &Path, uri: &str, ct: &str, n: i32, out: &Path) -> bool {
         match gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(&target, n, n, true) {
             Ok(pb) => {
                 let m = std::fs::metadata(path).ok().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0).to_string();
-                pb.savev(out, "png", &[("tEXt::Thumb::URI", uri), ("tEXt::Thumb::MTime", m.as_str()), ("tEXt::Software", "Digit Files")]).is_ok()
+                pb.savev(out, "png", &[("tEXt::Thumb::URI", uri), ("tEXt::Thumb::MTime", m.as_str()), ("tEXt::Software", "Alkyon Files")]).is_ok()
             }
             Err(_) => false,
         }

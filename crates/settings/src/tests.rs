@@ -72,7 +72,7 @@ fn settings_controls_and_dialogs() {
     }
     assert!(warning.has_css_class("session-warning"));
     let hint = header_layer.last_child().unwrap().downcast::<gtk::Label>().unwrap();
-    assert!(hint.text().contains("choose “niri with Digit” at login"));
+    assert!(hint.text().contains("choose “niri with Alkyon” at login"));
     assert!(warning.can_target() && !hint.can_target());
     let motion = warning.observe_controllers().iter::<glib::Object>()
         .find_map(|c| c.ok()?.downcast::<gtk::EventControllerMotion>().ok()).unwrap();
@@ -518,14 +518,14 @@ fn settings_controls_and_dialogs() {
     assert_eq!(logos.len(), 3);
     assert!(logos[0].is_active(), "the distribution logo is the default");
     assert_eq!(logos[0].label().as_deref(), Some("Distribution"));
-    assert_eq!(logos[1].label().as_deref(), Some("Digit"));
+    assert_eq!(logos[1].label().as_deref(), Some("Alkyon"));
     assert_eq!(logos[2].label().as_deref(), Some("Your own"));
     let own_row = widgets(&notch_page).into_iter().filter_map(|w| w.downcast::<gtk::Label>().ok()).find(|l| l.text() == "Your logo").unwrap().parent().unwrap().parent().unwrap();
     assert!(!own_row.is_sensitive(), "picking a picture waits for Your own");
     logos[1].set_active(true);
     assert_eq!(prefs::get_str(&prefs::read(), "menubar_logo", ""), "digit");
     let rebuilt = desktop::build("notch", "Notch and menu bar", "");
-    assert!(widgets(&rebuilt).into_iter().filter_map(|w| w.downcast::<gtk::ToggleButton>().ok()).any(|b| b.label().as_deref() == Some("Digit") && b.is_active()));
+    assert!(widgets(&rebuilt).into_iter().filter_map(|w| w.downcast::<gtk::ToggleButton>().ok()).any(|b| b.label().as_deref() == Some("Alkyon") && b.is_active()));
     let accepted = std::fs::read(prefs::path()).unwrap();
     std::fs::write(prefs::path(), damaged).unwrap();
     logos[0].set_active(true);

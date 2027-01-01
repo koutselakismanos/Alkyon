@@ -769,7 +769,7 @@ fn target(arg: &str) -> Page {
         let field = |k: &str| text.lines().find_map(|l| l.strip_prefix(&format!("{k}="))).map(str::trim).unwrap_or("");
         let (name, url) = (field("Name"), field("Url"));
         if !url.starts_with("https://dl.flathub.org/repo") {
-            return Page::Problem("This file installs from a source other than Flathub, so Digit Store won't open it.".into());
+            return Page::Problem("This file installs from a source other than Flathub, so Alkyon Store won't open it.".into());
         }
         return if flatpak::valid(name) { Page::App(name.to_string()) } else { Page::Problem("The file doesn't name a valid app".into()) };
     }
@@ -1041,7 +1041,7 @@ fn load_with(store: &Rc<Store>, retry: bool) {
                     me.refresh();
                 }
             }
-            None if glib::find_program_in_path("flatpak").is_none() => me.open(Page::Problem("Digit Store gets apps from Flathub and needs Flatpak. Install the “flatpak” package with your package manager, then open the store again.".into())),
+            None if glib::find_program_in_path("flatpak").is_none() => me.open(Page::Problem("Alkyon Store gets apps from Flathub and needs Flatpak. Install the “flatpak” package with your package manager, then open the store again.".into())),
             None => me.open(Page::Problem("Flathub's app catalogue could not be downloaded. Check your internet connection, run “flatpak update --appstream” once, then open the store again.".into())),
         }
         kit::app::trim_later(2000);

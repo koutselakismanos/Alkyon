@@ -20,9 +20,9 @@ pub fn build() -> gtk::Widget {
     let status = ui::badge("Checking updates…", "");
     chips.append(&status);
     chips.append(&ui::badge(&format!("Linux {}", system::kernel()), ""));
-    chips.append(&ui::badge(&format!("digit {}", kit::doctor::VERSION), ""));
+    chips.append(&ui::badge(&format!("Alkyon {}", kit::doctor::VERSION), ""));
     col.append(&chips);
-    let again = ui::button("Set up Digit…", "");
+    let again = ui::button("Set up Alkyon…", "");
     again.set_halign(gtk::Align::Start);
     again.set_margin_top(10);
     again.connect_clicked(|_| {
@@ -57,7 +57,7 @@ pub fn build() -> gtk::Widget {
     sw.append(&ui::row(Some("terminal"), "Kernel", &system::kernel()).0);
     let (niri_row, _) = ui::row(Some("view_column"), "Compositor", kit::wm::name());
     sw.append(&niri_row);
-    let (shell, end) = ui::row(Some("deployed_code"), "Shell", &format!("digit {}", kit::doctor::VERSION));
+    let (shell, end) = ui::row(Some("deployed_code"), "Shell", &format!("Alkyon {}", kit::doctor::VERSION));
     let copy = ui::button("Copy diagnostics", "");
     copy.connect_clicked(|button| {
         button.set_sensitive(false);
