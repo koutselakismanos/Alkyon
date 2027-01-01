@@ -2,50 +2,8 @@
 
 [Check compatibility](compatibility.md) · [Troubleshoot installation and login](troubleshooting.md#missing-login-entry)
 
-Alkyon runs on **Hyprland** or **niri**. There are four ways to install it:
-
-| | Arch Linux (AUR) | Fedora (COPR) | openSUSE (COPR) | From source |
-| --- | --- | --- | --- | --- |
-| Distros | Arch and Arch-based | Fedora 44+ | Tumbleweed | Arch, Fedora 44+, openSUSE Tumbleweed |
-| Goes to | `/usr` | `/usr` | `/usr` | `/usr/local` |
-| Updates | your AUR helper | `sudo dnf upgrade` | `sudo zypper dup` | `git pull`, `make`, `sudo make install` |
-
-Use one of them: `make install` stops when a package is installed.
-
-## Arch Linux (AUR)
-
-```bash
-yay -S alkyon-git hyprland    # or niri
-```
-
-Any AUR helper works. The package builds the latest commit and installs everything
-system-wide, the login sessions and the lock screen's PAM service included. Leave the
-compositor out if you have one: the package doesn't pull one in. Optional features
-(Wi-Fi, Bluetooth, screen recording, phones in Files…) are listed as optional
-dependencies; pacman shows them after the install.
-
-## Fedora (COPR)
-
-```bash
-sudo dnf copr enable elrondforwin/digit
-sudo dnf install alkyon-git          # or: alkyon-git niri
-```
-
-The package is ready-built. If you have neither compositor, Hyprland comes with it, from the
-[`lionheartp/Hyprland`](https://copr.fedorainfracloud.org/coprs/lionheartp/Hyprland/) COPR
-that the first command enables too. A compositor you already have is kept, and nothing
-is added next to it.
-
-## openSUSE Tumbleweed (COPR)
-
-```bash
-sudo zypper addrepo --refresh https://copr.fedorainfracloud.org/coprs/elrondforwin/digit-opensuse/repo/opensuse-tumbleweed/elrondforwin-digit-opensuse-opensuse-tumbleweed.repo
-sudo zypper install alkyon-git       # or: alkyon-git niri
-```
-
-This is the same package, built for Tumbleweed. Zypper asks once whether to trust the
-repository's key: answer `a` (always), as Enter rejects it and stops the install. Hyprland
-comes from openSUSE itself, when you have neither compositor.
+Alkyon runs on **Hyprland** or **niri**. On Fedora 44 or newer with Hyprland, the [install script](../README.md) does
+everything; on Arch, openSUSE or niri, build it from source. There are no ready-made packages yet.
 
 ## From source
 
@@ -54,8 +12,8 @@ command for each distro. Alkyon needs Rust 1.97+, GTK 4.18+ and gtk4-layer-shell
 your distro's Rust is older, get it from [rustup](https://rustup.rs).
 
 ```bash
-git clone https://github.com/altugcetin/digit.git
-cd alkyon
+git clone https://github.com/koutselakismanos/Alkyon.git
+cd Alkyon
 make                 # builds Alkyon and downloads its fonts, as your user
 sudo make install
 ```
@@ -156,12 +114,6 @@ layouts, for your next login to the corresponding Alkyon session. Your current
 compositor keeps its own settings.
 
 ## Uninstalling
-
-**AUR:** `sudo pacman -R alkyon-git`
-
-**Fedora:** `sudo dnf remove alkyon-git`
-
-**openSUSE:** `sudo zypper remove alkyon-git`
 
 **From source:** run `sudo make uninstall` in your checkout, with the same `PREFIX` if you
 gave one. It leaves alone anything that belongs to a package.

@@ -16,7 +16,7 @@ Summary:        A calm GTK4 desktop for Hyprland and niri
 
 # Alkyon is MIT. The rest: the crates built into it, niri's icon (GPL) and the fonts (OFL, Apache).
 License:        MIT AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND ISC AND Unicode-3.0 AND (Apache-2.0 OR MIT) AND (Unlicense OR MIT) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (BSD-2-Clause OR Apache-2.0 OR MIT) AND GPL-3.0-or-later AND OFL-1.1
-URL:            https://github.com/altugcetin/digit
+URL:            https://github.com/koutselakismanos/Alkyon
 Source0:        alkyon-%{base}.tar.gz
 # The crates in Cargo.lock, so the build needs no network.
 Source1:        alkyon-%{base}-vendor.tar.zst
