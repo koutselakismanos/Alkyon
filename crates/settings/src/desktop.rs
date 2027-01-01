@@ -873,13 +873,13 @@ fn previewed(card: &gtk::Box, icon: &str, title: &str, sub: &str, labels: &[&str
 }
 
 /// A scheme's look: three dots in its primary, secondary and tertiary colors on its surface.
-fn scheme_swatch(colors: [(f64, f64, f64); 4]) -> gtk::Widget {
+fn scheme_swatch(looks: [[(f64, f64, f64); 4]; 2]) -> gtk::Widget {
     let a = gtk::DrawingArea::new();
     a.set_content_width(58);
     a.set_content_height(24);
     a.set_draw_func(move |_, cr, w, h| {
         let (w, h) = (w as f64, h as f64);
-        let [surface, x, y, z] = colors;
+        let [surface, x, y, z] = looks[usize::from(kit::theme::light())];
         cr.set_source_rgb(surface.0, surface.1, surface.2);
         kit::paint::rounded(cr, 0.0, 0.0, w, h, h / 2.0);
         let _ = cr.fill();
@@ -899,7 +899,9 @@ fn scheme_choice(card: &gtk::Box, t: &toml::Table) {
     let current = theme.as_ref().map(|t| t.scheme.clone()).unwrap_or_else(|| prefs::get_str(t, "scheme", "content"));
     let source = theme.map(|t| t.source).unwrap_or_else(|| "#6750a4".into());
     let at = kit::theme::SCHEMES.iter().position(|s| *s == current).unwrap_or(0);
-    let colors: Vec<[(f64, f64, f64); 4]> = kit::theme::SCHEMES.iter().map(|s| kit::theme::preview(&source, s, kit::theme::light()).map(|c| c.map(|c| (c.r, c.g, c.b))).unwrap_or([(0.15, 0.15, 0.17), (0.6, 0.5, 0.9), (0.6, 0.6, 0.7), (0.8, 0.6, 0.6)])).collect();
+    let look = |s: &str, light: bool| kit::theme::preview(&source, s, light).map(|c| c.map(|c| (c.r, c.g, c.b))).unwrap_or([(0.15, 0.15, 0.17), (0.6, 0.5, 0.9), (0.6, 0.6, 0.7), (0.8, 0.6, 0.6)]);
+    // In dark and in light.
+    let colors: Vec<[[(f64, f64, f64); 4]; 2]> = kit::theme::SCHEMES.iter().map(|s| [look(s, false), look(s, true)]).collect();
     let accepted = Rc::new(Cell::new(at as u32));
     let undoing = Rc::new(Cell::new(false));
     let (accepted2, undoing2) = (accepted.clone(), undoing.clone());
