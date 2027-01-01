@@ -11,10 +11,11 @@ const TAIL: usize = 160;
 /// How much the wrong-language key looks back.
 const BACK: usize = 400;
 
-/// Takes `delete` bytes before the cursor away and writes `insert` there.
+/// Takes `delete` bytes before the cursor and `after` behind it away and writes `insert` there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Edit {
     pub delete: usize,
+    pub after: usize,
     pub insert: String,
 }
 
@@ -29,10 +30,87 @@ struct Made {
     layouts: Option<(usize, usize)>,
 }
 
+/// Words to pick from for the one at the cursor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Offer {
+    pub picks: Vec<String>,
+    /// The first one is what the space bar would put there.
+    pub sure: bool,
+    /// The layout to go on with after picking the first one, which is the same keys' word there.
+    pub layout: Option<usize>,
+    /// The word as it is, and the text on either side of it, from a bit before to a bit after.
+    word: String,
+    before: String,
+    after: String,
+    /// How much of the word is before the cursor.
+    at: usize,
+}
+
+/// What came of a number typed while there was something to pick.
+#[derive(Debug, PartialEq)]
+pub enum Picked {
+    Word(Edit, Option<usize>),
+    /// The word stays, now and later.
+    Keep(Edit, String),
+}
+
+impl Offer {
+    /// Whether `text` is what was there with one number typed at the cursor, and which.
+    pub fn number(&self, text: &str, cursor: usize) -> Option<usize> {
+        let (before, after) = text.split_at(cursor);
+        let (rest, number) = before.char_indices().next_back().map(|(i, c)| (&before[..i], c))?;
+        let same = cut(rest, &format!("{}{}", self.before, &self.word[..self.at])) && (after.starts_with(&format!("{}{}", &self.word[self.at..], self.after)));
+        same.then(|| number.to_digit(10)).flatten().map(|n| n as usize).filter(|n| (1..=self.picks.len() + 1).contains(n))
+    }
+
+    /// Takes the pick `n`, or the word itself for the number after the last one. `typed` is whether its number is in the text.
+    pub fn take(&self, n: usize, typed: bool) -> Option<Picked> {
+        let (delete, after) = (self.at + usize::from(typed), self.word.len() - self.at);
+        match n.checked_sub(1)? {
+            i if i == self.picks.len() => Some(Picked::Keep(Edit { delete: usize::from(typed), after: 0, insert: String::new() }, self.word.clone())),
+            i => Some(Picked::Word(Edit { delete, after, insert: self.picks.get(i)?.clone() }, self.layout.filter(|_| i == 0))),
+        }
+    }
+}
+
+/// What to offer for the word at the cursor, when it looks wrong.
+pub fn offer(text: &str, cursor: usize, speller: &Speller, all: &[Layout], current: usize) -> Option<Offer> {
+    let (before, after) = text.split_at(cursor);
+    let letter = |c: &char| c.is_alphabetic() || words::quote(*c);
+    // A Greek accent typed with English letters on is a ";" inside the word.
+    let from = before.char_indices().rev().take_while(|(_, c)| letter(c)).last().map_or(cursor, |(i, _)| i);
+    let to = cursor + after.chars().take_while(letter).map(char::len_utf8).sum::<usize>();
+    let (word, ahead) = (&text[from..to], &text[..from]);
+    let clear = |c: Option<char>| c.is_none_or(|c| c.is_whitespace() || "()\"“”«»‘,.!?;:·".contains(c));
+    if from == cursor || !clear(ahead.chars().next_back()) || !clear(text[to..].chars().next()) {
+        return None;
+    }
+    let mut picks = speller.offers(word, ahead);
+    let sure = picks.first().is_some_and(|p| speller.fix(word, ahead, false).as_ref() == Some(p));
+    let mut layout = None;
+    if !sure && word.chars().count() > 2 && !speller.knows(word, false) && !speller.left(word)
+        && let Some((a, b)) = pair(word, all, current) {
+        let other = layout::convert(word, &all[a], &all[b]);
+        if speller.knows(&other, true) {
+            let other = speller.fix(&other, "", false).unwrap_or(other);
+            picks.insert(0, other);
+            picks.truncate(3);
+            layout = Some(b);
+        }
+    }
+    if picks.is_empty() {
+        return None;
+    }
+    let after: String = text[to..].chars().take(20).collect();
+    Some(Offer { picks, sure, layout, word: word.into(), before: tail(ahead, TAIL).into(), after, at: cursor - from })
+}
+
 #[derive(Default)]
 pub struct Editor {
     last: Option<String>,
     made: Option<Made>,
+    /// The word a fix has just put there, until it's asked for.
+    pub fixed: Option<String>,
     /// A word whose fix was taken back.
     pub refused: Option<String>,
 }
@@ -48,7 +126,7 @@ fn tail(text: &str, most: usize) -> &str {
 /// The change from `old` to `new`, both before the cursor, leaving what they share alone.
 fn change(old: &str, new: &str) -> Edit {
     let same = old.char_indices().zip(new.chars()).take_while(|((_, a), b)| a == b).last().map_or(0, |((i, a), _)| i + a.len_utf8());
-    Edit { delete: old.len() - same, insert: new[same..].into() }
+    Edit { delete: old.len() - same, after: 0, insert: new[same..].into() }
 }
 
 /// What ends a word. Enter isn't here: it may have sent the message already.
@@ -112,6 +190,7 @@ impl Editor {
         let right = speller.fix(word, ahead, sentences)?;
         let (word, rest) = (word.to_string(), &before[stop..]);
         let new = format!("{ahead}{right}{rest}");
+        self.fixed = Some(right);
         Some(self.put(before, new, word, rest.len(), None))
     }
 
@@ -123,7 +202,7 @@ impl Editor {
             let new = layout::convert(text, &all[from], &all[to]);
             self.forget();
             // What is written takes the selection's place.
-            return Some((Edit { delete: 0, insert: new }, to));
+            return Some((Edit { delete: 0, after: 0, insert: new }, to));
         }
         if let Some(made) = self.made.take_if(|m| m.layouts.is_some() && cut(before, &m.with)) {
             let (from, to) = made.layouts?;
@@ -297,9 +376,38 @@ mod tests {
         let all: Vec<Layout> = ["us", "gr"].iter().filter_map(|l| Layout::load(&((*l).into(), String::new()))).collect();
         let (mut e, s) = (Editor::default(), speller());
         let first = e.flip("geia", None, &all, 0, &s);
-        assert_eq!(first, Some((Edit { delete: 4, insert: "γεια".into() }, 1)));
-        assert_eq!(e.flip("γεια", None, &all, 1, &s), Some((Edit { delete: 8, insert: "geia".into() }, 0)));
-        assert_eq!(e.flip("geia", None, &all, 0, &s), Some((Edit { delete: 4, insert: "γεια".into() }, 1)));
-        assert_eq!(e.flip("x geia", Some("geia"), &all, 0, &s), Some((Edit { delete: 0, insert: "γεια".into() }, 1)));
+        assert_eq!(first, Some((Edit { delete: 4, after: 0, insert: "γεια".into() }, 1)));
+        assert_eq!(e.flip("γεια", None, &all, 1, &s), Some((Edit { delete: 8, after: 0, insert: "geia".into() }, 0)));
+        assert_eq!(e.flip("geia", None, &all, 0, &s), Some((Edit { delete: 4, after: 0, insert: "γεια".into() }, 1)));
+        assert_eq!(e.flip("x geia", Some("geia"), &all, 0, &s), Some((Edit { delete: 0, after: 0, insert: "γεια".into() }, 1)));
+    }
+
+    fn pick(text: &str, n: usize) -> Option<(String, Option<usize>)> {
+        let all: Vec<Layout> = ["us", "gr"].iter().filter_map(|l| Layout::load(&((*l).into(), String::new()))).collect();
+        // "|" is the cursor.
+        let (at, text) = (text.find('|')?, text.replace('|', ""));
+        let offer = offer(&text, at, &speller(), &all, 0)?;
+        let typed = format!("{}{n}{}", &text[..at], &text[at..]);
+        assert_eq!(offer.number(&typed, at + 1), Some(n).filter(|n| (1..=offer.picks.len() + 1).contains(n)));
+        assert_eq!(offer.number(&format!("{}x{}", &text[..at], &text[at..]), at + 1), None);
+        let (edit, layout) = match offer.take(n, true)? { Picked::Word(e, l) => (e, l), Picked::Keep(e, _) => (e, None) };
+        Some((format!("{}{}{}", &typed[..at + 1 - edit.delete], edit.insert, &typed[at + 1 + edit.after..]), layout))
+    }
+
+    #[test]
+    fn a_number_picks_a_word_and_is_gone_again() {
+        let both = { let s = speller(); s.knows("hello", false) && s.knows("είναι", false) };
+        if !both {
+            return;
+        }
+        let says = |t: &str, n| pick(t, n).map(|p| p.0);
+        assert_eq!(says("open the windwo|", 1).as_deref(), Some("open the window"));
+        assert_eq!(says("open the win|dwo now", 1).as_deref(), Some("open the window now"));
+        let keep = offer("open the windwo", 15, &speller(), &[], 0).map_or(0, |o| o.picks.len() + 1);
+        assert_eq!(says("open the windwo|", keep).as_deref(), Some("open the windwo"));
+        assert_eq!(says("open the windwo|", 0), None);
+        assert_eq!(says("open the window|", 1), None);
+        assert_eq!(says("open /the/windwo|", 1), None);
+        assert_eq!(pick("kalhmera|", 1), Some(("καλημέρα".into(), Some(1))));
     }
 }

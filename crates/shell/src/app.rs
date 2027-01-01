@@ -428,6 +428,7 @@ impl App {
             launcher.refresh_palette();
         }
         crate::helper::restyle();
+        crate::typing::restyle(self);
         crate::gamebar::appearance_changed();
         crate::paint::refresh_palette(if kit::motion::reduced() { now } else { now + PALETTE_FADE_US });
         let notches: Vec<_> = self.notches.borrow().iter().cloned().collect();

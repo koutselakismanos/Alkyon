@@ -25,6 +25,15 @@ thread_local! {
     static TRIES: Cell<u32> = const { Cell::new(0) };
 }
 
+/// The colours and font for what shows at the cursor.
+pub fn restyle(app: &App) {
+    let (p, c) = (app.palette_at(i64::MAX / 2), |c: kit::palette::Rgb| json!([c.r, c.g, c.b]));
+    tell(&json!({ "look": {
+        "body": c(p.raised), "ink": c(p.ink_main), "meta": c(p.ink_meta), "accent": c(p.accent), "on_accent": c(p.on_accent),
+        "font": app.cfg.font, "round": app.round(), "still": kit::motion::reduced(),
+    } }));
+}
+
 /// Starts, tells or ends it as the settings say.
 pub fn apply(app: &Rc<App>) {
     APP.set(Rc::downgrade(app));
@@ -46,6 +55,7 @@ pub fn apply(app: &Rc<App>) {
         TOLD.set(now);
     }
     ALLOW.set(None);
+    restyle(app);
     front(app);
 }
 

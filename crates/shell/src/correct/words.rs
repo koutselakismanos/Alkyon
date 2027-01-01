@@ -205,6 +205,11 @@ impl Speller {
         }
     }
 
+    /// Whether the user wants `word` left alone.
+    pub fn left(&self, word: &str) -> bool {
+        self.own.contains(&word.to_lowercase())
+    }
+
     pub fn leave(&mut self, word: &str) {
         self.own.insert(word.to_lowercase());
     }
@@ -276,16 +281,26 @@ impl Speller {
         if n < 4 || first && !starts(before) || !self.at_home(before, t) {
             return None;
         }
+        let found = self.near(words, &plain_word, t);
+        let (best, score) = found.first()?.clone();
+        let (least, lead) = if n == 4 { (9.0, 3.0) } else { (6.0, 1.6) };
+        let clear = found.get(1).is_none_or(|second| score - second.1 >= lead);
+        (score >= least && clear).then(|| dress(&best))
+    }
+
+    /// The words one slip away from `plain_word`, the likeliest first.
+    fn near(&self, words: &Words, plain_word: &str, t: Tongue) -> Vec<(String, f32)> {
+        let n = plain_word.chars().count();
         let keys = if t == Tongue::Greek { &GREEK_KEYS } else { &KEYS };
         // Seen here and there as it is, it's a name, slang or another language's word. Only a longer
         // one with letters swapped or left out is taken for a mistake then.
-        let seen = words.often.contains_key(plain_word.as_str());
+        let seen = words.often.contains_key(plain_word);
         if seen && n < 7 {
-            return None;
+            return Vec::new();
         }
         let mut found: Vec<(String, f32)> = Vec::new();
-        for (near, cost) in edits(&plain_word, keys) {
-            let short = near.chars().count() > n || near.chars().count() == n && anagram(&near, &plain_word);
+        for (near, cost) in edits(plain_word, keys) {
+            let short = near.chars().count() > n || near.chars().count() == n && anagram(&near, plain_word);
             if seen && !short || near.strip_suffix('g').is_some_and(|w| w == plain_word) {
                 continue;
             }
@@ -297,10 +312,37 @@ impl Speller {
             }
         }
         found.sort_by(|a, b| b.1.total_cmp(&a.1));
-        let (best, score) = found.first()?.clone();
-        let (least, lead) = if n == 4 { (9.0, 3.0) } else { (6.0, 1.6) };
-        let clear = found.get(1).is_none_or(|second| score - second.1 >= lead);
-        (score >= least && clear).then(|| dress(&best))
+        found
+    }
+
+    /// What `word` may have been meant to be, up to three, for the user to pick from. Nothing for a
+    /// word that is right, a name or another language's.
+    pub fn offers(&self, word: &str, before: &str) -> Vec<String> {
+        let Some(t) = tongue(word) else { return Vec::new() };
+        let (words, low) = (self.of(t), word.to_lowercase());
+        let first = word.chars().next().is_some_and(char::is_uppercase);
+        let inner = word.chars().skip(1).any(char::is_uppercase);
+        if word.chars().count() < 2 || inner || words.right.is_none() || self.own.contains(&low) || self.knows(word, false) || self.knows(&capital(&low), false) || first && !starts(before) {
+            return Vec::new();
+        }
+        let mut all: Vec<String> = self.spell(word, &low, t, before).into_iter().collect();
+        let bare = plain(&low);
+        let mut ways: Vec<&(Box<str>, f32)> = words.often.get(bare.as_str()).into_iter().flatten().filter(|(w, n)| words.good(w, *n)).collect();
+        ways.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let ways: Vec<String> = ways.into_iter().map(|w| w.0.to_string()).collect();
+        // Where the letters are right, other words aren't what was meant.
+        let more = if !ways.is_empty() { ways } else if word.chars().count() > 2 && (all.len() == 1 || self.home(before, t)) { self.near(words, &bare, t).into_iter().filter(|w| w.1 >= 5.0).map(|w| w.0).collect() } else { Vec::new() };
+        for w in more {
+            let w = if first { capital(&w) } else { w };
+            if !all.contains(&w) { all.push(w); }
+        }
+        all.truncate(3);
+        all
+    }
+
+    /// As [`Self::at_home`], but the first words of a text get the benefit of the doubt.
+    fn home(&self, before: &str, t: Tongue) -> bool {
+        self.at_home(before, t) || !before.split(|c: char| !c.is_alphabetic() && !quote(c)).filter(|w| tongue(w) == Some(t)).any(|w| !self.knows(w, true) && !self.knows(&w.to_lowercase(), true))
     }
 
     /// Whether the words before are this language's, which Greek in Latin letters isn't, for one.
@@ -435,6 +477,23 @@ mod tests {
             for fine in ["είναι", "που", "και", "πως", "Μάνος", "Αλκυόνα", "το", "ποτέ", "πότε", "ποτε", "πρόσεχέ", "διαφορα"] {
                 assert_eq!(s.fix(fine, before, false), None, "{fine}");
             }
+        }
+    }
+
+    #[test]
+    fn words_to_pick_from_are_the_likely_ones() {
+        let s = Speller::load(std::iter::once("teh".to_string()));
+        if s.english.right.is_some() {
+            assert_eq!(s.offers("windwo", "open the ").first().map(String::as_str), Some("window"));
+            assert!(s.offers("tghe", "open ").contains(&"the".to_string()));
+            for none in ["window", "teh", "Manos", "iPhone", "x"] {
+                assert_eq!(s.offers(none, "open the "), Vec::<String>::new(), "{none}");
+            }
+            assert_eq!(s.offers("spiti", "thelo pame sto "), Vec::<String>::new());
+        }
+        if s.greek.right.is_some() {
+            let both = s.offers("ποτε", "τα λέμε ");
+            assert!(both.contains(&"πότε".to_string()) && both.contains(&"ποτέ".to_string()), "{both:?}");
         }
     }
 }
