@@ -2333,7 +2333,8 @@ fn show_menu(st: &Shared, i: usize, sound: Vec<Channel>) {
             Side::Left => (Edge::Left, (center - h / 2.0).clamp(8.0, (s.along_len() - h - 8.0).max(8.0))),
             Side::Right => (Edge::Right, (center - h / 2.0).clamp(8.0, (s.along_len() - h - 8.0).max(8.0))),
         };
-        let icon = item.entry.and_then(|_| draw::app_icon(&s.app.apps, &item.key, 28, s.paint.scale_factor()));
+        // The picture the dock itself shows, so the two never differ.
+        let icon = s.icon_of(item, 28.0, &s.app.palette_at(now));
         (rows, item.name.clone(), icon, item.key.clone(), s.window.monitor(), anchor, gap, main, h)
     };
     let window = gtk::Window::new();
