@@ -60,6 +60,8 @@ pub struct Config {
     pub intro: bool,
     pub intro_sound: bool,
     pub smooth_caret: bool,
+    /// Holding Super shows what the keys do (Hyprland).
+    pub hold_hints: bool,
     pub fullscreen_edges: bool,
     pub fullscreen_peeks: bool,
     pub battery_percent: bool,
@@ -238,6 +240,7 @@ impl Default for Config {
             intro: true,
             intro_sound: true,
             smooth_caret: true,
+            hold_hints: true,
             fullscreen_edges: false,
             fullscreen_peeks: true,
             battery_percent: false,

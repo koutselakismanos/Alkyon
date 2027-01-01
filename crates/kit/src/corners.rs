@@ -42,6 +42,7 @@ pub enum Panel {
 impl Panel {
     pub const ALL: [Self; 6] = [Self::None, Self::Workspaces, Self::Control, Self::Apps, Self::Windows, Self::Desktop];
 
+    /// What the panel is called, as people read it.
     pub const fn label(self) -> &'static str {
         match self {
             Self::None => "Nothing",
