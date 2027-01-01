@@ -42,6 +42,7 @@ BuildRequires:  desktop-file-utils
 BuildRequires:  pkgconfig(gtk4) >= 4.18
 BuildRequires:  pkgconfig(gtk4-layer-shell-0) >= 1.2
 BuildRequires:  pkgconfig(wayland-client)
+BuildRequires:  pkgconfig(xkbcommon)
 
 # One of the two at a time; `dnf swap digit-git digit` changes over.
 %if 0%{?snapshot:1}
@@ -63,6 +64,9 @@ Requires:       polkit
 Requires:       upower
 Requires:       playerctl
 Requires:       wtype
+Recommends:     hunspell-en-US
+Recommends:     hunspell-en-GB
+Recommends:     hunspell-el
 Requires:       curl
 Requires:       slurp
 Requires:       xdg-desktop-portal-gtk

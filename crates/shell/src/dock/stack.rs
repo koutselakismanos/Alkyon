@@ -331,6 +331,12 @@ pub fn open(st: &Shared, i: usize) {
         return;
     }
     super::close_menu();
+    // Looking at the recent files answers the mark a finished download left here.
+    {
+        let app = st.borrow().app.clone();
+        app.seen.borrow_mut().insert(crate::done::DOWNLOADS.to_lowercase(), glib::real_time() / 1_000_000);
+        super::badges(&app);
+    }
     let now = glib::monotonic_time();
     let (monitor, from, side) = {
         let s = st.borrow();

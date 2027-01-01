@@ -715,7 +715,14 @@ impl Notch {
                 _ => None,
             }
         };
-        if let Some(key) = action {
+        let code = match &*app.peek.borrow() {
+            Some(Peek::Code { code, .. }) => Some(code.clone()),
+            _ => None,
+        };
+        if let Some(code) = code {
+            app.dismiss(Ending::Clicked);
+            crate::phone::paste_code(&app, code);
+        } else if let Some(key) = action {
             app.dismiss(Ending::Action(key));
         } else if peeking {
             app.dismiss(Ending::Clicked);

@@ -166,7 +166,7 @@ sudo pacman -S --needed git base-devel rust gtk4 gtk4-layer-shell \
 
 ```bash
 sudo dnf copr enable lionheartp/Hyprland
-sudo dnf install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel \
+sudo dnf install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel libxkbcommon-devel \
   wtype slurp playerctl upower polkit gvfs xdg-desktop-portal-gtk \
   hyprland xdg-desktop-portal-hyprland
 ```
@@ -174,7 +174,7 @@ sudo dnf install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-de
 **openSUSE Tumbleweed**
 
 ```bash
-sudo zypper install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel \
+sudo zypper install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel libxkbcommon-devel \
   wtype slurp playerctl upower polkit gvfs xdg-desktop-portal-gtk \
   hyprland xdg-desktop-portal-hyprland xwayland
 ```

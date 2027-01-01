@@ -232,6 +232,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 }
 
 pub(crate) async fn wtype(args: &[&str], stdin: Option<&str>) -> bool {
+    let _pause = crate::typing::pause();
     let argv: Vec<&std::ffi::OsStr> = std::iter::once("wtype").chain(args.iter().copied()).map(std::ffi::OsStr::new).collect();
     let flags = if stdin.is_some() { gio::SubprocessFlags::STDIN_PIPE } else { gio::SubprocessFlags::NONE } | gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE;
     let launcher = gio::SubprocessLauncher::new(flags);

@@ -19,6 +19,8 @@ pub enum Peek {
     Osd { icon: &'static str, text: String, level: Option<f64> },
     Privacy { light: crate::privacy::Light, who: String },
     Call { who: String },
+    /// A login code from the iPhone, typed where the user is when clicked.
+    Code { code: String, from: String },
 }
 
 impl Peek {
@@ -38,13 +40,13 @@ impl Peek {
     }
 
     fn waits(&self) -> bool {
-        matches!(self, Peek::Notification { .. })
+        matches!(self, Peek::Notification { .. } | Peek::Code { .. })
     }
 
     /// Short notices about the computer itself, which come down over a fullscreen app: what a
     /// key just changed, a low battery, and the microphone or screen being taken.
     pub fn over_fullscreen(&self) -> bool {
-        matches!(self, Peek::Volume { .. } | Peek::Osd { .. } | Peek::Mode { .. } | Peek::Battery { .. } | Peek::Privacy { .. } | Peek::Call { .. })
+        matches!(self, Peek::Volume { .. } | Peek::Osd { .. } | Peek::Mode { .. } | Peek::Battery { .. } | Peek::Privacy { .. } | Peek::Call { .. } | Peek::Code { .. })
     }
 
     pub fn priority(&self) -> i32 {
@@ -58,6 +60,7 @@ impl Peek {
             Peek::Osd { .. } => 76,
             Peek::Privacy { .. } => 74,
             Peek::Call { .. } => 85,
+            Peek::Code { .. } => 82,
             Peek::Battery { .. } => 90,
             Peek::Device { .. } => 72,
             Peek::Output { .. } => 71,
@@ -76,6 +79,7 @@ impl Peek {
             Peek::Osd { .. } => 1400,
             Peek::Privacy { .. } => 2600,
             Peek::Call { .. } => 12000,
+            Peek::Code { .. } => 20_000,
             Peek::Battery { .. } => 4200,
             Peek::Device { .. } => 2600,
             Peek::Output { .. } => 2200,
@@ -93,6 +97,7 @@ impl Peek {
             Peek::Osd { .. } => 120.0,
             Peek::Privacy { .. } => 150.0,
             Peek::Call { .. } => 190.0,
+            Peek::Code { .. } => 190.0,
             Peek::Battery { device: Some(_), .. } => 150.0,
             Peek::Battery { .. } => 132.0,
             Peek::Device { .. } => 118.0,
@@ -428,6 +433,7 @@ impl App {
             launcher.refresh_palette();
         }
         crate::helper::restyle();
+        crate::typing::restyle(self);
         crate::gamebar::appearance_changed();
         crate::paint::refresh_palette(if kit::motion::reduced() { now } else { now + PALETTE_FADE_US });
         let notches: Vec<_> = self.notches.borrow().iter().cloned().collect();
@@ -756,6 +762,7 @@ impl App {
         if before.apps_hidden != next.apps_hidden || before.apps_shown != next.apps_shown {
             crate::appgrid::refresh_search();
         }
+        crate::typing::apply(self);
         kit::appearance::apply_gtk();
         kit::motion::refresh();
         let motion = kit::motion::reduced();
@@ -906,6 +913,7 @@ impl App {
         // A window that came or went leaves the workspaces themselves as they were.
         crate::overview::changed();
         if moved {
+            crate::typing::front(self);
             if let Some(id) = now_focused.filter(|i| !i.is_empty()) {
                 let stamp = glib::real_time() / 1_000_000;
                 let list = self.apps.list();
@@ -1080,7 +1088,7 @@ impl App {
             if app.shown_gen.get() != generation {
                 return;
             }
-            let reading = matches!(&*app.peek.borrow(), Some(Peek::Notification { .. })) && app.notches.borrow().iter().any(|n| n.hovered());
+            let reading = matches!(&*app.peek.borrow(), Some(Peek::Notification { .. } | Peek::Code { .. })) && app.notches.borrow().iter().any(|n| n.hovered());
             if reading {
                 app.hold(1200);
             } else {
@@ -1092,6 +1100,10 @@ impl App {
     pub fn dismiss(self: &Rc<Self>, how: Ending) {
         self.shown_gen.set(self.shown_gen.get() + 1);
         let ended = self.peek.borrow_mut().take();
+        // The offer at the cursor goes with the one here.
+        if matches!(ended, Some(Peek::Code { .. })) {
+            crate::typing::suggest(None);
+        }
         if let Some(Peek::Notification { id, .. }) = ended {
             let notify = self.notify.borrow().clone();
             if let Some(n) = notify {

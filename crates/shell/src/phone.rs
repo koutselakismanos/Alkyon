@@ -2,7 +2,7 @@
 //! the calls going on. The notch's Phone tab draws it; one subscribed connection keeps it current.
 
 use crate::app::{App, Ending, Peek};
-use gtk::glib;
+use gtk::{gdk, glib, prelude::*};
 use kit::tether;
 use serde_json::{Value, json};
 use std::cell::RefCell;
@@ -101,6 +101,8 @@ struct Then {
     ringing: Vec<String>,
     /// A status line to show.
     said: Option<String>,
+    /// A login code that just arrived, with who sent it.
+    code: Option<(String, String)>,
 }
 
 fn text(v: &Value) -> String {
@@ -118,6 +120,10 @@ fn note_from(v: &Value) -> Option<Note> {
     // Of an incoming call (category 1), the action would decline it.
     let dismissable = v["negative_action"] == true && v["category"] != 1;
     Some(Note { uid, app, title: text(&v["title"]), text: body.replace('\n', " "), dismissable, at: v["timestamp"].as_i64().unwrap_or(0) })
+}
+
+fn code_in(n: &Note) -> Option<String> {
+    kit::codes::login_code(&format!("{}\n{}", n.title, n.text))
 }
 
 fn call_from(v: &Value) -> Option<Call> {
@@ -167,6 +173,14 @@ impl Model {
             }
             "bt_notification" => {
                 let note = note_from(m)?;
+                // An update to one already here doesn't offer its code again.
+                if let Some(code) = code_in(&note)
+                    && !self.notes.iter().any(|n| n.uid == note.uid && code_in(n).as_deref() == Some(code.as_str()))
+                    && m["category"] != 1
+                {
+                    let from = [&note.title, &note.app].into_iter().find(|w| !w.is_empty()).map_or_else(|| "iPhone".to_string(), |w| w.chars().take(32).collect());
+                    then.code = Some((code, from));
+                }
                 self.notes.retain(|n| n.uid != note.uid);
                 self.notes.insert(0, note);
                 self.sort();
@@ -416,6 +430,13 @@ pub fn watch(app: &Rc<App>) {
             if let Some(said) = then.said {
                 set_note(&app, said);
             }
+            // Do Not Disturb keeps it in the Phone tab only, as it may be hiding a shared screen.
+            if let Some((code, from)) = then.code
+                && app.prefs.borrow().modes.allows_notification("", app.dnd.get(), false)
+            {
+                crate::typing::suggest(Some((&code, &from)));
+                app.request(Peek::Code { code, from });
+            }
             if level() != before {
                 crate::batterylog::note(&app);
                 if let Some(c) = app.control.borrow().as_ref() {
@@ -429,6 +450,24 @@ pub fn watch(app: &Rc<App>) {
 
 fn level() -> Option<(i32, bool)> {
     phone().and_then(|p| p.battery.map(|b| (b, p.reachable)))
+}
+
+/// Types `code` into whatever has the keyboard, which a click on the island leaves where it
+/// was. Typed rather than pasted, so it never reaches the clipboard or its history.
+pub fn paste_code(app: &Rc<App>, code: String) {
+    let app = app.clone();
+    glib::spawn_future_local(async move {
+        let _quiet = crate::typing::pause();
+        if crate::providers::wtype(&["-"], Some(&code)).await {
+            return;
+        }
+        let Some(display) = gdk::Display::default() else { return };
+        // Marked as a secret, which keeps it out of the history.
+        let parts = [gdk::ContentProvider::for_value(&code.to_value()), gdk::ContentProvider::for_bytes("x-kde-passwordManagerHint", &glib::Bytes::from_static(b"secret"))];
+        if display.clipboard().set_content(Some(&gdk::ContentProvider::new_union(&parts))).is_ok() {
+            app.request(Peek::Note { text: "Code copied".into() });
+        }
+    });
 }
 
 /// Asks the daemon again about what it doesn't announce.
@@ -468,6 +507,17 @@ mod tests {
         assert!(then.ask.contains(&"bt_connection"));
         take(&mut m, json!({"command": "bt_devices", "devices": [{"address": "aa:bb:cc:dd:ee:ff", "name": "Ada's iPhone"}]}));
         m
+    }
+
+    #[test]
+    fn a_new_message_with_a_code_offers_it_once() {
+        let mut m = paired();
+        let message = json!({"command": "bt_notification", "uid": 7, "app_name": "Messages", "title": "MyBank", "body": "Your code is 482913", "timestamp": 30});
+        assert_eq!(take(&mut m, message.clone()).code, Some(("482913".into(), "MyBank".into())));
+        assert_eq!(take(&mut m, message).code, None);
+        // The list asked for on connecting is old news.
+        let listed = take(&mut m, json!({"command": "bt_notifications", "notifications": [{"uid": 8, "title": "MyBank", "body": "Your code is 111222"}]}));
+        assert_eq!(listed.code, None);
     }
 
     #[test]
