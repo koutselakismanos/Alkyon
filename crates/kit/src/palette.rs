@@ -152,11 +152,21 @@ impl Palette {
     /// hovered tile) go from the card toward the ink. With the default card this is exactly ink
     /// over the body by `t`.
     pub fn tile(&self, t: f64) -> Rgb {
+        // On glass a tile is only a veil of ink: the card's own color would hide what shows through.
+        if self.body.a < 0.999 {
+            return self.ink_main.alpha(t * 1.3);
+        }
         if t <= TILE_REST {
             self.card.mix(self.body, (t / TILE_REST).max(0.0))
         } else {
             self.ink_main.mix(self.card, ((t - TILE_REST) / (1.0 - TILE_REST)).min(1.0))
         }
+    }
+
+    /// The same palette with a solid body, for what isn't glass.
+    pub fn opaque(mut self) -> Palette {
+        self.body = self.body.alpha(1.0);
+        self
     }
 
     /// The same palette over another body, its tiles drawn as ink over it.

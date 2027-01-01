@@ -177,3 +177,87 @@ impl Frost {
         p.pane.set_visible(true);
     }
 }
+
+thread_local! {
+    /// The panes that ask for blur behind whole panels.
+    static PANES: RefCell<Vec<gtk::glib::WeakRef<gtk::Box>>> = const { RefCell::new(Vec::new()) };
+    static GLASS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Puts `content` in a window that can be glass. Since 4.23.3 GTK tells the compositor what to blur
+/// behind each of its surfaces, and that is nothing unless a widget has a backdrop filter: the
+/// compositor's own rule for the surface then does nothing. So a pane under the drawing asks for
+/// all of it, and the rule (see `kit::glass`) leaves out what is clear. 20px is the least GTK
+/// passes on: a smaller blur stays inside the window. GTK also draws that blur of nothing itself,
+/// so a window much larger than its panel says where the panel is, with [`Reach::keep`].
+pub fn glass(window: &gtk::Window, content: &impl gtk::prelude::IsA<gtk::Widget>) -> Reach {
+    use gtk::prelude::*;
+    let overlay = gtk::Overlay::new();
+    let pane = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    pane.set_can_target(false);
+    pane.set_visible(GLASS.get());
+    pane.add_css_class("digit-pane");
+    let css = gtk::CssProvider::new();
+    css.load_from_string(".digit-pane { backdrop-filter: blur(20px); }");
+    #[allow(deprecated)]
+    pane.style_context().add_provider(&css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    overlay.set_child(Some(&pane));
+    overlay.add_overlay(content);
+    overlay.set_measure_overlay(content, true);
+    window.set_child(Some(&overlay));
+    PANES.with_borrow_mut(|p| {
+        p.retain(|w| w.upgrade().is_some());
+        p.push(pane.downgrade());
+    });
+    Reach(std::rc::Rc::new((pane.downgrade(), Cell::new([0; 4]), Cell::new(false))))
+}
+
+/// How much of its window a glass pane covers: all of it until [`Reach::keep`] says less.
+/// The pane, its margins (left, top, right, bottom), and whether they wait to be applied.
+#[derive(Clone)]
+pub struct Reach(std::rc::Rc<(gtk::glib::WeakRef<gtk::Box>, Cell<[i32; 4]>, Cell<bool>)>);
+
+impl Reach {
+    /// Holds the pane to `rect` (x, y, width, height) in a window of size `bounds`, in steps, so a
+    /// panel that grows doesn't move it every frame. Safe to call while drawing.
+    pub fn keep(&self, rect: (f64, f64, f64, f64), bounds: (f64, f64)) {
+        const STEP: f64 = 64.0;
+        let (x, y, w, h) = rect;
+        let inset = |room: f64| ((room / STEP).floor() * STEP).max(0.0) as i32;
+        let want = [inset(x), inset(y), inset(bounds.0 - x - w), inset(bounds.1 - y - h)];
+        if self.0.1.replace(want) == want || self.0.2.replace(true) {
+            return;
+        }
+        let me = self.clone();
+        gtk::glib::idle_add_local_once(move || {
+            use gtk::prelude::*;
+            me.0.2.set(false);
+            let (Some(pane), [l, t, r, b]) = (me.0.0.upgrade(), me.0.1.get()) else { return };
+            pane.set_margin_start(l);
+            pane.set_margin_top(t);
+            pane.set_margin_end(r);
+            pane.set_margin_bottom(b);
+        });
+    }
+}
+
+/// Whether panels are glass now.
+pub fn set_glass(on: bool) {
+    use gtk::prelude::*;
+    if GLASS.replace(on) == on {
+        return;
+    }
+    for pane in PANES.with_borrow(|p| p.iter().filter_map(|w| w.upgrade()).collect::<Vec<_>>()) {
+        pane.set_visible(on);
+    }
+}
+
+/// What a window made with [`glass`] shows, or the window's child as it is.
+pub fn content(window: &gtk::Window) -> Option<gtk::Widget> {
+    use gtk::prelude::*;
+    let child = window.child()?;
+    match child.downcast_ref::<gtk::Overlay>() {
+        Some(o) if o.child().is_some_and(|c| c.has_css_class("digit-pane")) => o.last_child(),
+        _ => Some(child),
+    }
+}

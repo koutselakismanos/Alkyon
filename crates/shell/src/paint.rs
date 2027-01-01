@@ -90,12 +90,12 @@ pub fn refresh_palette(until: i64) {
             continue;
         }
         if !matches!(layer_namespace(&window).as_deref(), Some(
-            "digit-control" | "digit-dock" | "digit-dock-menu" | "digit-layouts" |
+            "digit-control" | "digit-dictate" | "digit-dock" | "digit-dock-menu" | "digit-layouts" |
             "digit-desktop-icons" | "digit-menu" | "digit-session" | "digit-spaces" | "digit-switcher" | "digit-wallpapers"
         )) {
             continue;
         }
-        let Some(canvas) = window.child() else { continue };
+        let Some(canvas) = crate::blur::content(&window) else { continue };
         canvas.queue_draw();
         if until > glib::monotonic_time() {
             canvas.add_tick_callback(move |canvas, clock| {

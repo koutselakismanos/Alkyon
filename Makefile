@@ -56,6 +56,7 @@ uninstall:
 
 uninstall-system:
 	rm -f "$(SESSIONS)/digit-hyprland.desktop" "$(SESSIONS)/digit-niri.desktop" "$(DESTDIR)/usr/lib/digit/device-support"
+	rm -f "$(DESTDIR)/usr/local/lib/digit/hyprglass.so" "$(DESTDIR)/usr/local/lib/digit/hyprglass.version"
 	if [ -d "$(DESTDIR)/usr/lib/digit" ]; then rmdir --ignore-fail-on-non-empty "$(DESTDIR)/usr/lib/digit"; fi
 	@t="$(DESTDIR)/etc/pam.d/digit"; if [ -f "$$t" ] && [ ! -L "$$t" ] && cmp -s data/pam/digit "$$t"; then rm -f "$$t"; fi
 	@changed=no; for f in data/udev/*.rules; do \

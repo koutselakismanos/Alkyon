@@ -73,6 +73,7 @@ fn row_words(title: &str) -> &'static str {
         "Media players" => "now playing media keys music",
         "App menus" => "global menu top left",
         "Menu bar backdrop" => "shadow glass clear blur frosted",
+        "Panels" => "glass liquid frosted blur transparent translucent see-through tray dock launcher",
         "Visibility" => "autohide auto-hide hide always shown windows open",
         "Solid sides" => "menu bar black background left right corners notch",
         "What hides" => "autohide menu bar notch empty desktop windows",

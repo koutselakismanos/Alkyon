@@ -53,6 +53,8 @@ enum Feed {
     Changed(Value),
     Layouts(Value),
     Keyboard(String),
+    /// The compositor read its config, which can change what panels are made of.
+    Reloaded,
     // Direct event, independent of whether a window-list snapshot changed.
     /// `opened`: a window that just opened; `focused`: the window focus went to, when known.
     DesktopFocus { opened: Option<u64>, focused: Option<u64> },
@@ -487,6 +489,9 @@ fn hypr_events(tx: async_channel::Sender<Feed>) {
                 }
                 if event == "configreloaded" {
                     titles = hides_by_title();
+                    if tx.send_blocking(Feed::Reloaded).is_err() {
+                        return;
+                    }
                 }
                 match event {
                     "windowtitlev2" if !titles => {}
@@ -581,6 +586,7 @@ pub fn watch(app: &std::rc::Rc<crate::app::App>) {
                     });
                 }
                 Feed::Spaces(spaces) => app.set_spaces(spaces),
+                Feed::Reloaded => app.glass_moved(),
                 Feed::Windows(list) => {
                     crate::free::retain(list.iter().map(|w| w.id));
                     app.set_running(list);

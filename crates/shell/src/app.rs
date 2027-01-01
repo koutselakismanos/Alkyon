@@ -235,6 +235,7 @@ pub struct App {
     palette_since: Cell<i64>,
     motion_reduced: Cell<bool>,
     effects_reduced: Cell<bool>,
+    glass: Cell<kit::glass::Glass>,
     pub clock: RefCell<String>,
     pub date: RefCell<String>,
     pub media: RefCell<Media>,
@@ -284,11 +285,12 @@ pub struct App {
 
 impl App {
     pub fn new(cfg: Config, blur: Option<blur::Blur>) -> Rc<Self> {
-        let frosted = blur.as_ref().is_some_and(|b| b.able()) && !kit::effects::reduced();
+        let glass = kit::glass::now(&kit::prefs::read());
+        blur::set_glass(glass != kit::glass::Glass::Solid);
         let prefs = crate::config::Prefs::from(&cfg);
         crate::screens::set_chosen(&prefs.primary_monitor);
         kit::clock::follow(&prefs.clock);
-        let first = Self::palette_for(&cfg, &cfg.surface, &prefs.ui_accent, Roles::default(), frosted, prefs.wide(&cfg));
+        let first = Self::palette_for(&cfg, &cfg.surface, &prefs.ui_accent, Roles::default(), glass, prefs.wide(&cfg));
         let app = Rc::new(Self {
             blur,
             palette: Cell::new(first),
@@ -296,6 +298,7 @@ impl App {
             palette_since: Cell::new(0),
             motion_reduced: Cell::new(kit::motion::reduced()),
             effects_reduced: Cell::new(kit::effects::reduced()),
+            glass: Cell::new(glass),
             cfg,
             clock: RefCell::new(String::new()),
             date: RefCell::new(String::new()),
@@ -370,18 +373,19 @@ impl App {
     }
 
     /// The shell's palette. On a surface in the apps' colors, its tiles are the apps' cards.
-    fn palette_for(cfg: &Config, surface: &str, ui_accent: &str, roles: Roles, frosted: bool, wide: bool) -> Palette {
+    fn palette_for(cfg: &Config, surface: &str, ui_accent: &str, roles: Roles, glass: kit::glass::Glass, wide: bool) -> Palette {
         let roles = Self::accented(ui_accent, roles);
-        let mut palette = Palette::new(roles, Self::body_for(cfg, surface, roles, frosted, wide));
-        if wide || (cfg.dock == Dock::Screen && !frosted) {
+        let mut palette = Palette::new(roles, Self::body_for(cfg, surface, roles, glass, wide));
+        if wide || cfg.dock == Dock::Screen {
             palette.card = kit::style::card_color(Self::surface_name(surface), roles.primary, roles.light);
         }
         palette
     }
 
-    fn body_for(cfg: &Config, surface: &str, roles: Roles, frosted: bool, wide: bool) -> Rgb {
+    fn body_for(cfg: &Config, surface: &str, roles: Roles, glass: kit::glass::Glass, wide: bool) -> Rgb {
+        let panel = || glass.stain(Self::surface(surface, roles), roles.primary, roles.light);
         if wide {
-            return Self::surface(surface, roles);
+            return panel();
         }
         match cfg.dock {
             Dock::Bar => cfg
@@ -389,8 +393,7 @@ impl App {
                 .as_deref()
                 .and_then(Rgb::hex)
                 .unwrap_or_else(|| roles.surface_high.mix(roles.surface, 0.47)),
-            Dock::Screen if frosted => Self::surface(surface, roles).alpha(1.0 - cfg.glass.clamp(0.0, 0.6)),
-            Dock::Screen => Self::surface(surface, roles),
+            Dock::Screen => panel(),
         }
     }
 
@@ -400,15 +403,17 @@ impl App {
     }
 
     pub fn set_roles(&self, roles: Roles) {
-        let frosted = self.blur.as_ref().is_some_and(|b| b.able()) && !kit::effects::reduced();
+        let glass = kit::glass::now(&kit::prefs::read());
+        self.glass.set(glass);
+        blur::set_glass(glass != kit::glass::Glass::Solid);
         self.roles.set(roles);
         let (surface, ui_accent, wide) = {
             let p = self.prefs.borrow();
             (p.surface.clone(), p.ui_accent.clone(), p.wide(&self.cfg))
         };
-        let next = Self::palette_for(&self.cfg, &surface, &ui_accent, roles, frosted, wide);
+        let next = Self::palette_for(&self.cfg, &surface, &ui_accent, roles, glass, wide);
         let now = Self::now();
-        let shown = if self.notches.borrow().is_empty() { next } else { self.palette_at(now) };
+        let shown = if self.notches.borrow().is_empty() { next } else { self.glass_at(now) };
         self.palette_from.set(shown);
         self.palette_since.set(now);
         self.palette.set(next);
@@ -439,7 +444,35 @@ impl App {
         self.redraw();
     }
 
+    /// The shell's colors, on solid surfaces.
     pub fn palette_at(&self, now: i64) -> Palette {
+        self.glass_at(now).opaque()
+    }
+
+    pub fn glass(&self) -> kit::glass::Glass {
+        self.glass.get()
+    }
+
+    /// Looks again at what panels can be made of, after the compositor read its config.
+    pub fn glass_moved(self: &Rc<Self>) {
+        let check = |app: &Self| {
+            let prefs = kit::prefs::read();
+            let now = kit::glass::now(&prefs);
+            if now != app.glass.get() {
+                app.set_roles(app.roles.get());
+            }
+            now == kit::glass::chosen(&prefs)
+        };
+        if !check(self) {
+            // A compositor busy loading the plugin answers late, or not at all: look once more.
+            let app = Rc::downgrade(self);
+            glib::timeout_add_seconds_local_once(3, move || if let Some(app) = app.upgrade() { check(&app); });
+        }
+    }
+
+    /// The same colors for the panels that can be glass (the surfaces `kit::glass` lists): the body
+    /// lets through what is behind it while they are.
+    pub fn glass_at(&self, now: i64) -> Palette {
         if kit::motion::reduced() {
             return self.palette.get();
         }
@@ -751,7 +784,7 @@ impl App {
             }
         }
         let restyle = before.style != next.style || before.under != next.under || before.menubar != next.menubar || before.bar_hide != next.bar_hide || before.bar_solid != next.bar_solid || before.bar_spaces != next.bar_spaces || before.notch_spaces != next.notch_spaces;
-        if before.surface != next.surface || before.ui_accent != next.ui_accent || restyle || effects_changed {
+        if before.surface != next.surface || before.ui_accent != next.ui_accent || before.panel_glass != next.panel_glass || restyle || effects_changed {
             self.set_roles(self.roles.get());
         }
         // Roundness changes reshape the notch at once (restyle retargets its corner radius) and
@@ -1141,7 +1174,7 @@ mod tests {
     use super::*;
 
     fn palette(accent: &str, surface: &str, wide: bool) -> Palette {
-        App::palette_for(&toml::from_str("").unwrap(), surface, accent, Roles::default(), false, wide)
+        App::palette_for(&toml::from_str("").unwrap(), surface, accent, Roles::default(), kit::glass::Glass::Solid, wide)
     }
 
     #[test]

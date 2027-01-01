@@ -224,6 +224,8 @@ struct State {
     menu: bool,
     ticking: bool,
     region: Option<(i32, i32, i32, i32)>,
+    /// The part of the window that asks for glass.
+    pane: crate::blur::Reach,
     reserved: i32,
     triggers: Vec<gtk::Window>,
     panel_triggers: Vec<gtk::Window>,
@@ -906,7 +908,11 @@ fn build(app: &Rc<App>, geo: Geo, monitor: Option<&gdk::Monitor>, output: String
     keep.set_monitor(monitor);
     keep.add_css_class("digit");
     keep.set_default_size(1, 1);
-    keep.set_child(Some(&Paint::new(1, 1)));
+    // With nothing drawn GTK never attaches a buffer, and Hyprland then answers every
+    // commit with another configure, forever. A speck nobody can see ends that.
+    let speck = Paint::new(1, 1);
+    speck.on_draw(|s| s.append_color(&gdk::RGBA::new(0.0, 0.0, 0.0, 0.004), &gtk::graphene::Rect::new(0.0, 0.0, 1.0, 1.0)));
+    keep.set_child(Some(&speck));
     keep.connect_map(|w| {
         if let Some(surface) = w.surface() {
             surface.set_input_region(Some(&cairo::Region::create()));
@@ -937,11 +943,12 @@ fn build(app: &Rc<App>, geo: Geo, monitor: Option<&gdk::Monitor>, output: String
         p.set_vexpand(true);
         p
     };
-    window.set_child(Some(&paint));
+    let pane = crate::blur::glass(&window, &paint);
     let st = Rc::new(RefCell::new(State {
         app: app.clone(),
         window: window.clone(),
         keep,
+        pane,
         paint: paint.clone(),
         geo,
         mode: Mode::On,
@@ -1867,6 +1874,12 @@ fn region(st: &Shared) {
         let (x, y, w, h) = s.map(a, c, la, lc);
         (x.floor() as i32, y.floor() as i32, w.ceil() as i32, h.ceil() as i32)
     });
+    let bounds = (s.window.width() as f64, s.window.height() as f64);
+    if let Some((x, y, w, h)) = rect.filter(|_| bounds.0 > 1.0 && bounds.1 > 1.0) {
+        // Along the edge only as far as the dock; away from it all the way, for the names.
+        let (x, y, w, h) = (x as f64, y as f64, w as f64, h as f64);
+        s.pane.keep(if g.side == Side::Bottom { (x, 0.0, w, bounds.1) } else { (0.0, y, bounds.0, h) }, bounds);
+    }
     if s.region == Some(rect.unwrap_or((0, 0, 0, 0))) {
         return;
     }
@@ -2049,7 +2062,7 @@ impl State {
             s.append_color(&gdk::RGBA::new(0.0, 0.0, 0.0, 0.004), &graphene::Rect::new(0.0, 0.0, 1.0, 1.0));
             return;
         }
-        let pal = self.app.palette_at(now);
+        let pal = self.app.glass_at(now);
         let g = self.geo;
         let off = -((1.0 - shown) * (LIFT + g.body() + 36.0)).round();
         let layout = self.layout(now);
@@ -2285,7 +2298,7 @@ fn open_menu(st: &Shared, i: usize) {
     window.set_margin(start, margin_main as i32);
     window.set_default_size(MENU_W as i32, h as i32);
     let paint = Paint::new(MENU_W as i32, h as i32);
-    window.set_child(Some(&paint));
+    crate::blur::glass(&window, &paint);
     let mut fade = Tween::still(0.0);
     fade.go(1.0, glib::monotonic_time(), 160, motion::STANDARD);
     let scrim = crate::paint::scrim(monitor.as_ref(), close_menu);
@@ -2452,11 +2465,11 @@ impl Menu {
         let Ok(dock) = st.try_borrow() else { return };
         let now = self.paint.frame_clock().map(|c| c.frame_time()).unwrap_or_else(glib::monotonic_time);
         let fade = self.fade.value(now).clamp(0.0, 1.0);
-        let pal = dock.app.palette_at(now);
+        let pal = dock.app.glass_at(now);
         let cfg = &dock.app.cfg;
         let (w, h) = (MENU_W, 18.0 + 30.0 + self.rows.len() as f64 * ROW);
         s.push_opacity(fade);
-        draw::fill(s, &draw::round(0.0, 0.0, w, h, 18.0), pal.body.alpha(1.0));
+        draw::fill(s, &draw::round(0.0, 0.0, w, h, 18.0), pal.body);
         draw::rim(s, &draw::round(0.0, 0.0, w, h, 18.0), pal.body);
         draw::text(s, &self.paint, cfg, &self.title, 13.0, Face::Text(600), pal.ink_meta, 16.0, 9.0 + 15.0, w - 32.0, pango::Alignment::Left);
         for (i, (label, _, danger)) in self.rows.iter().enumerate() {

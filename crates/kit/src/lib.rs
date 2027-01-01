@@ -27,6 +27,7 @@ pub mod drag;
 pub mod effects;
 pub mod folder;
 pub mod gamescope;
+pub mod glass;
 pub mod fuzzy;
 pub mod guard;
 pub mod hyprconf;

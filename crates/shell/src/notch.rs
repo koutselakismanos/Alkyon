@@ -1755,7 +1755,7 @@ impl View {
         canvas.set_size_request(WIDTH as i32, h);
         canvas.set_can_target(false);
         *canvas.imp().view.borrow_mut() = self.canvas.imp().view.borrow().clone();
-        window.set_child(Some(&canvas));
+        blur::glass(&window, &canvas);
         window.connect_map(|w| {
             if let Some(surface) = w.surface() {
                 surface.set_input_region(Some(&cairo::Region::create()));
@@ -1867,7 +1867,7 @@ impl View {
     }
 
     fn frosted(&self) -> bool {
-        self.app.palette.get().body.a < 1.0
+        self.app.glass() != kit::glass::Glass::Solid
     }
 
     fn glassy(&self) -> bool {
@@ -1890,7 +1890,19 @@ impl View {
             let bounds = (self.window.width() as f64, self.window.height() as f64);
             let bar = if self.app.dock() == Dock::Screen && band && self.span > WIDTH as i32 { self.glass_panes(now) } else { Vec::new() };
             let bar = bar.first().map(|r| (r.0 as f64, r.1 as f64, r.2 as f64, r.3 as f64));
-            self.panes.place(bar, bounds);
+            // Glass panels: a box around all of them asks, and the compositor's rule leaves out what
+            // is clear. It grows in steps, ahead of the panel, so it doesn't move every frame.
+            let all = self.frosted().then(|| {
+                const STEP: f64 = 64.0;
+                let wide = self.w.value(now).max(self.w.target()) / 2.0 + 24.0;
+                let deep = self.header() + self.depth.value(now).max(self.depth.target()).max(0.0) + 24.0;
+                let mid = CX + self.off() as f64;
+                let cards = self.card_panes(now).into_iter().map(|(x, y, w, h)| (x as f64, y as f64, w as f64, h as f64));
+                let (l, r, b) = cards.chain(bar).fold((mid - wide, mid + wide, deep), |(l, r, b), c| (l.min(c.0), r.max(c.0 + c.2), b.max(c.1 + c.3)));
+                let (l, r) = ((l / STEP).floor() * STEP, (r / STEP).ceil() * STEP);
+                (l, 0.0, r - l, (b / STEP).ceil() * STEP)
+            });
+            self.panes.place(all.or(bar), bounds);
             return;
         };
         if self.app.dock() != Dock::Screen || (!self.frosted() && !band && self.frost.is_empty()) {
@@ -1947,7 +1959,7 @@ impl View {
 
     fn draw(&self, canvas: &Canvas, s: &gtk::Snapshot) {
         let now = canvas.frame_clock().map(|c| c.frame_time()).unwrap_or_else(glib::monotonic_time);
-        self.pal.set(self.app.palette_at(now));
+        self.pal.set(self.app.glass_at(now));
         if let Some(st) = &self.strip {
             if self.app.palette_moving(now) {
                 st.queue_draw();

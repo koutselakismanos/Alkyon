@@ -363,6 +363,7 @@ struct State {
     canvas: Canvas,
     field: gtk::Text,
     lift: crate::lift::Lift,
+    reach: crate::blur::Reach,
     rise: Tween,
     css: gtk::CssProvider,
     open: bool,
@@ -554,6 +555,7 @@ fn slab(s: &gtk::Snapshot, shape: &gsk::RoundedRect, fill: Rgb) {
     shadow(s, shape, fill);
     draw::edge(s, shape, None, fill);
     face(s, shape, fill);
+    draw::lip(s, shape, fill);
 }
 
 fn shadow(s: &gtk::Snapshot, shape: &gsk::RoundedRect, fill: Rgb) {
@@ -596,7 +598,7 @@ impl Launcher {
         caret_paint.set_can_target(false);
         overlay.add_overlay(&caret_paint);
         let lift = crate::lift::Lift::new(&overlay, (SURFACE_W / 2.0, PAD + BAR / 2.0));
-        window.set_child(Some(&lift));
+        let reach = crate::blur::glass(&window, &lift);
         let css = gtk::CssProvider::new();
         if let Some(display) = gdk::Display::default() {
             gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
@@ -607,6 +609,7 @@ impl Launcher {
             canvas: canvas.clone(),
             field,
             lift,
+            reach,
             rise: Tween::still(0.0),
             css,
             open: false,
@@ -1924,7 +1927,7 @@ impl State {
         if fade < 0.003 {
             return;
         }
-        let pal = self.app.palette_at(now);
+        let pal = self.app.glass_at(now);
         let app = self.app.clone();
         let cfg = &app.cfg;
         let canvas = self.canvas.clone();
@@ -1968,6 +1971,10 @@ impl State {
                 // gets re-rendered by the GL renderer and flickers, so only the face grows on hover.
                 shadow(s, &rounded(x, PAD, BUBBLE, BUBBLE, corner), pal.body);
                 draw::edge(s, &rounded(x, PAD, BUBBLE, BUBBLE, corner), None, pal.body);
+                if pal.body.a < 0.999 {
+                    face(s, &rounded(x - grow, PAD - grow, BUBBLE + 2.0 * grow, BUBBLE + 2.0 * grow, corner + grow), pal.body);
+                    draw::lip(s, &rounded(x - grow, PAD - grow, BUBBLE + 2.0 * grow, BUBBLE + 2.0 * grow, corner + grow), pal.body);
+                }
                 let (cx, cy) = (x + BUBBLE / 2.0, PAD + BUBBLE / 2.0);
                 feel::flood(s, &rounded(x - grow, PAD - grow, BUBBLE + 2.0 * grow, BUBBLE + 2.0 * grow, corner + grow), pal.tile(0.09 * glow), pal.accent, lit, cx, cy);
                 let ink = pal.on_accent.mix(pal.ink_main.mix(pal.ink_sec, glow), lit);
@@ -1978,6 +1985,8 @@ impl State {
             s.pop();
         }
         let height = self.layout.height;
+        // The bar, its tips, and the list with what hangs under it.
+        self.reach.keep((PAD, 0.0, WIDTH, if height > 1.0 { PANEL_TOP + height + GAP + CLEAR } else { PANEL_TOP + 40.0 }), (SURFACE_W, SURFACE_H));
         if height > 1.0 && !self.lines.is_empty() {
             let panel = rounded(PAD, PANEL_TOP, WIDTH, height, crate::metrics::scaled(PANEL_R, self.app.round(), height));
             slab(s, &panel, pal.body);
@@ -1993,6 +2002,9 @@ impl State {
                 let (x, y) = (cx - BUBBLE / 2.0, cy - BUBBLE / 2.0);
                 shadow(s, &rounded(x, y, BUBBLE, BUBBLE, corner), pal.body);
                 draw::edge(s, &rounded(x, y, BUBBLE, BUBBLE, corner), None, pal.body);
+                if pal.body.a < 0.999 {
+                    face(s, &rounded(x - grow, y - grow, BUBBLE + 2.0 * grow, BUBBLE + 2.0 * grow, corner + grow), pal.body);
+                }
                 face(s, &rounded(x - grow, y - grow, BUBBLE + 2.0 * grow, BUBBLE + 2.0 * grow, corner + grow), pal.tile(0.09 * glow));
                 feel::scaled(s, size, cx, cy, || draw::icon(s, &canvas, cfg, "delete_sweep", 24.0, false, pal.ink_main.mix(pal.ink_sec, glow), cx, cy));
             }

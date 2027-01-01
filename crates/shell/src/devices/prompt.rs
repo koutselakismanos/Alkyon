@@ -86,7 +86,7 @@ fn show(app: &Rc<App>, receiver: &Receiver) -> Option<gtk::Window> {
     backdrop.set_opacity(0.0);
     window.set_child(Some(&layer));
     let provider = gtk::CssProvider::new();
-    let pal = app.palette.get();
+    let pal = app.palette.get().opaque();
     let c = crate::draw::css;
     provider.load_from_string(&format!(r#"
         window.device-support {{ background: rgba(0,0,0,0.48); }}

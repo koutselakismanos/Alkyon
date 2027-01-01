@@ -408,7 +408,7 @@ fn show(app: &Rc<App>, output: Option<String>, take: u64) {
     window.set_monitor(Some(&monitor));
     window.add_css_class("digit");
     let paint = Paint::new(w, h);
-    window.set_child(Some(&paint));
+    crate::blur::glass(&window, &paint);
     let now = glib::monotonic_time();
     let mut fade = Tween::still(0.0);
     fade.go(1.0, now, 320, motion::SETTLE);
@@ -560,7 +560,7 @@ impl State {
         if fade < 0.003 || w < 1.0 {
             return;
         }
-        let (pal, cfg) = (self.app.palette_at(now), &self.app.cfg);
+        let (pal, cfg) = (self.app.glass_at(now), &self.app.cfg);
         let x = self.left(w);
         // Clicks beside the pill go to what is under it.
         if self.region.replace(w as i32) != w as i32 && let Some(surface) = self.window.surface() {
@@ -574,6 +574,7 @@ impl State {
         }
         draw::edge(s, &pill, None, pal.body);
         draw::fill(s, &pill, pal.body);
+        draw::lip(s, &pill, pal.body);
         let mid = EDGE + H / 2.0;
         let (cx, level) = (x + PAD + DISC / 2.0, self.level.value(now).clamp(0.0, 1.0));
         let disc = |r: f64| draw::round(cx - r, mid - r, 2.0 * r, 2.0 * r, r);

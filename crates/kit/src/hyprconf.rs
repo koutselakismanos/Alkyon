@@ -525,13 +525,15 @@ fn compositor_with(t: &toml::Table, motion: bool, reduced: bool) -> String {
         };
         decoration.push(format!("shadow = {{ enabled = {on}, range = {range}, render_power = 3, color = 0x66000000 }}"));
     }
-    if let Some(on) = flag("blur", false) {
+    let panels = if reduced { crate::glass::Glass::Solid } else { crate::glass::chosen(t) };
+    let windows = flag("blur", false) == Some(true);
+    if let Some(on) = flag("blur", false).map(|on| on || panels != crate::glass::Glass::Solid) {
         let (size, passes) = match text("blur_strength", "medium").as_deref() {
             Some("light") => (4, 2),
             Some("strong") => (12, 4),
             _ => (8, 3),
         };
-        decoration.push(format!("blur = {{ enabled = {on}, size = {size}, passes = {passes} }}"));
+        decoration.push(format!("blur = {{ enabled = {on}, size = {size}, passes = {passes}, vibrancy = 0.35, noise = 0.012, popups = false }}"));
     }
     let mut out = String::from("-- Settings > Compositor\n");
     let mut sections = vec![format!("    animations = {{ enabled = {} }},", !motion)];
@@ -564,6 +566,7 @@ fn compositor_with(t: &toml::Table, motion: bool, reduced: bool) -> String {
     if scanout == 2 {
         out.push_str(&format!("hl.window_rule({{ name = \"digit-games\", match = {{ class = {} }}, content = \"game\" }})\n", lua_str(GAMES)));
     }
+    out.push_str(&crate::glass::lua(panels, windows, crate::theme::light(), crate::glass::plugin().as_deref()));
     // Motion: how windows open and close, and which way workspaces slide.
     let enabled = !motion;
     let windows = text("window_anim", "popin");

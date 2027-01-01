@@ -286,8 +286,9 @@ impl State {
         let g = self.geo;
         let (start, len) = self.drawn_span(now);
         let (x, y, w, h) = self.map(start, LIFT + off, len, g.body());
-        draw::edge(s, &draw::round(x, y, w, h, g.radius()), None, pal.body.alpha(1.0));
-        self.fill(s, start, LIFT + off, len, g.body(), g.radius(), pal.body.alpha(1.0));
+        draw::edge(s, &draw::round(x, y, w, h, g.radius()), None, pal.body);
+        self.fill(s, start, LIFT + off, len, g.body(), g.radius(), pal.body);
+        draw::lip(s, &draw::round(x, y, w, h, g.radius()), pal.body);
         let lines = self.lines(now);
         for (line, at) in self.lively.lines.iter().zip(lines) {
             let Some(line) = line else { continue };
