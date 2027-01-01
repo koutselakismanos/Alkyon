@@ -17,8 +17,8 @@ mod layout;
 mod words;
 
 use bubble::{Bubble, Chip, Look};
+use editor::{Edit, Editor, Landed, Offer};
 use kit::wm::Wm;
-use editor::{Edit, Editor, Offer};
 use layout::Layout;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -276,7 +276,11 @@ impl Typist {
         Some(layout)
     }
 
-    fn write(&self, edit: &Edit) {
+    fn write(&mut self, edit: &Edit) {
+        if let Some((text, cursor, anchor)) = &self.field.text
+            && cursor == anchor {
+            self.editor.send(&text[..*cursor], edit);
+        }
         let Some(method) = &self.method else { return };
         if edit.delete > 0 || edit.after > 0 {
             method.delete_surrounding_text(edit.delete as u32, edit.after as u32);
@@ -374,27 +378,35 @@ impl Typist {
             self.code = None;
         }
         self.show_code();
-        let Some((text, cursor, anchor)) = &self.field.text else { return self.answer() };
+        let Some((text, cursor, anchor)) = self.field.text.clone() else { return self.answer() };
         if !self.fix || !self.allow || !self.field.active || self.field.secret || !self.field.plain || cursor != anchor {
             self.editor.forget();
             return self.answer();
         }
+        if let Some(b) = &mut self.bubble {
+            b.moved(&text[..cursor], &self.qh);
+        }
+        match self.editor.landed(&text[..cursor]) {
+            Landed::Yes => {}
+            Landed::Waiting => return self.answer(),
+            Landed::Wrong(edit) => return self.write(&edit),
+        }
         if let Some(offer) = offered
-            && let Some(picked) = offer.number(text, *cursor).and_then(|i| offer.take(i, true)) {
+            && let Some(picked) = offer.number(&text, cursor).and_then(|i| offer.take(i, true)) {
             return self.take(picked);
         }
         // Only once something was typed or the cursor moved, not for what a field starts with.
         if !same && !fresh {
             self.rest = Some(Instant::now() + REST);
         }
-        let edit = self.editor.typed(&text[..*cursor], &self.speller, self.sentences);
+        let edit = self.editor.typed(&text[..cursor], &self.speller, self.sentences);
         match edit {
             Some(edit) => {
                 self.write(&edit);
                 self.rest = None;
                 if let (Some(word), Some(b)) = (self.editor.fixed.take(), &mut self.bubble)
                     && !self.code_shown {
-                    b.mark(&word, &self.qh);
+                    b.mark(&word, &text[..cursor], &edit, &self.qh);
                 }
             }
             None => self.answer(),

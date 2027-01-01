@@ -100,9 +100,34 @@ pub fn offer(text: &str, cursor: usize, speller: &Speller, all: &[Layout], curre
     Some(Offer { picks, sure, layout, word: word.into(), before: tail(ahead, TAIL).into(), after, at: cursor - from })
 }
 
+/// A change on its way to the app. More may be typed before it gets there, and then it lands at
+/// the end of that instead.
+struct Sent {
+    base: String,
+    edit: Edit,
+    /// What was typed on top of `base` meanwhile.
+    more: String,
+    /// How many times the app was heard since.
+    heard: u32,
+}
+
+/// How a change went.
+#[derive(Debug, PartialEq)]
+pub enum Landed {
+    /// Nothing is on its way.
+    Yes,
+    /// Not there yet.
+    Waiting,
+    /// It hit what was typed meanwhile, which this puts right.
+    Wrong(Edit),
+}
+
 #[derive(Default)]
 pub struct Editor {
     last: Option<String>,
+    sent: Option<Sent>,
+    /// How much was typed while a change was on its way, which is no paste.
+    ahead: usize,
     made: Option<Made>,
     /// The word a fix has just put there, until it's asked for.
     pub fixed: Option<String>,
@@ -134,6 +159,54 @@ impl Editor {
     pub fn forget(&mut self) {
         self.last = None;
         self.made = None;
+        self.sent = None;
+        self.ahead = 0;
+    }
+
+    /// `edit` goes to the app, which said that `before` is before the cursor.
+    pub fn send(&mut self, before: &str, edit: &Edit) {
+        self.sent = Some(Sent { base: tail(before, TAIL).into(), edit: edit.clone(), more: String::new(), heard: 0 });
+    }
+
+    /// Looks for the last change in what the app now says is before the cursor.
+    pub fn landed(&mut self, before: &str) -> Landed {
+        let Some(mut sent) = self.sent.take() else { return Landed::Yes };
+        let now = tail(before, TAIL);
+        let put = |text: &str| text.get(..text.len().saturating_sub(sent.edit.delete)).map(|t| format!("{t}{}", sent.edit.insert));
+        let was = format!("{}{}", sent.base, sent.more);
+        let (Some(right), Some(got)) = (put(&sent.base), put(&was)) else { return Landed::Yes };
+        if cut(now, &got) {
+            if sent.more.is_empty() {
+                return Landed::Yes;
+            }
+            let want = format!("{right}{}", sent.more);
+            let edit = change(&got, &want);
+            self.made = None;
+            // Words that ended meanwhile are looked at once it's right.
+            if self.ahead == 0 {
+                self.last = Some(tail(&right, TAIL).into());
+            }
+            self.ahead += sent.more.chars().count();
+            self.sent = Some(Sent { base: got, edit: edit.clone(), more: String::new(), heard: 0 });
+            return Landed::Wrong(edit);
+        }
+        sent.heard += 1;
+        if cut(now, &was) {
+        } else if let Some(more) = added(&was, now, TYPED) {
+            sent.more.push_str(more);
+        } else if !sent.more.is_empty() && was.char_indices().next_back().is_some_and(|(i, _)| cut(now, &was[..i])) {
+            sent.more.pop();
+        } else {
+            self.forget();
+            return Landed::Yes;
+        }
+        // An app that doesn't do it at all.
+        if sent.heard > 20 {
+            self.forget();
+            return Landed::Yes;
+        }
+        self.sent = Some(sent);
+        Landed::Waiting
     }
 
     fn put(&mut self, old: &str, new: String, word: String, end: usize, layouts: Option<(usize, usize)>) -> Edit {
@@ -165,8 +238,9 @@ impl Editor {
             }
         }
         let last = last?;
-        let added = added(&last, &now)?;
-        if added.chars().count() > TYPED {
+        let most = TYPED + std::mem::take(&mut self.ahead);
+        let added = added(&last, &now, most)?;
+        if added.chars().count() > most {
             return None;
         }
         let (at, end) = added.char_indices().find(|(_, c)| ends(*c))?;
@@ -263,8 +337,8 @@ fn cut(a: &str, b: &str) -> bool {
 }
 
 /// What was typed between `last` and `now`, the same text's end before and after.
-fn added<'a>(last: &str, now: &'a str) -> Option<&'a str> {
-    now.char_indices().rev().take(TYPED + 1).map(|(i, _)| i).find(|i| {
+fn added<'a>(last: &str, now: &'a str, most: usize) -> Option<&'a str> {
+    now.char_indices().rev().take(most + 1).map(|(i, _)| i).find(|i| {
         let rest = &now[..*i];
         // A full window moves along with the text.
         rest == last || now.len() + 4 >= TAIL && !rest.is_empty() && last.ends_with(rest)
@@ -318,6 +392,46 @@ mod tests {
         assert_eq!(after("", "see www.teh.com and /teh i.e. a_teh "), "see www.teh.com and /teh i.e. a_teh ");
         let long = "word ".repeat(60);
         assert_eq!(after(&long, "teh "), format!("{long}the "));
+    }
+
+    /// Types into an app that hears of changes only `lag` keys later.
+    fn late(keys: &str, lag: usize) -> String {
+        let (mut e, s) = (Editor::default(), speller());
+        let (mut text, mut told, mut way) = (String::new(), std::collections::VecDeque::from([String::new()]), std::collections::VecDeque::new());
+        let keys = keys.chars().map(Some).chain(std::iter::repeat_n(None, 40));
+        for (at, key) in keys.enumerate() {
+            while way.front().is_some_and(|(due, _)| *due <= at) {
+                let Some((_, edit)): Option<(usize, Edit)> = way.pop_front() else { break };
+                text.truncate(text.len() - edit.delete);
+                text.push_str(&edit.insert);
+                told.push_back(text.clone());
+            }
+            if let Some(c) = key {
+                text.push(c);
+                told.push_back(text.clone());
+            }
+            while let Some(now) = told.pop_front() {
+                let edit = match e.landed(&now) {
+                    Landed::Waiting => None,
+                    Landed::Wrong(edit) => Some(edit),
+                    Landed::Yes => e.typed(&now, &s, true),
+                };
+                if let Some(edit) = edit {
+                    e.send(&now, &edit);
+                    way.push_back((at + lag, edit));
+                }
+            }
+        }
+        text
+    }
+
+    #[test]
+    fn typing_on_while_a_fix_is_on_its_way_harms_nothing() {
+        for lag in 0..7 {
+            assert_eq!(late("i will send it", lag), "I will send it", "{lag}");
+            assert_eq!(late("so teh other one", lag), "so the other one", "{lag}");
+        }
+        assert_eq!(late("i dont know", 3), "I don't know");
     }
 
     #[test]
