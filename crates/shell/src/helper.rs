@@ -123,11 +123,16 @@ enum View {
     Ready { text: String, asks: bool, project: Project },
     Job(u64),
     Task(u64),
+    /// Neither Claude Code nor Codex is on this computer.
+    Missing,
     Trouble(String),
 }
 
 struct Bird {
     window: gtk::Window,
+    /// The screen it was placed for, and what tells when that changes size.
+    monitor: gdk::Monitor,
+    resized: Option<glib::SignalHandlerId>,
     paint: Paint,
     size: (i32, i32),
     /// Its window's left and bottom distance from the screen's edges.
@@ -214,18 +219,14 @@ fn helper(app: &Rc<App>) -> Rc<Helper> {
     h
 }
 
-/// Shows or hides the bird as the settings say, where neither tool is installed never.
+/// Shows or hides the bird as the settings say. It's there without Claude Code or Codex too:
+/// that it stays away would tell nobody what is missing.
 pub fn apply(app: &Rc<App>) {
-    let want = kit::helper::shown(&crate::config::table());
-    let app = app.clone();
-    glib::spawn_future_local(async move {
-        let want = want && gio::spawn_blocking(find::any_tool).await.unwrap_or(false);
-        if want {
-            helper(&app).perch();
-        } else if let Some(h) = current() {
-            h.leave();
-        }
-    });
+    if kit::helper::shown(&crate::config::table()) {
+        helper(app).perch();
+    } else if let Some(h) = current() {
+        h.leave();
+    }
 }
 
 /// The colours changed.
@@ -272,7 +273,7 @@ pub fn command(app: &Rc<App>, words: &[String]) -> String {
         "status" => {
             let view = match &*h.view.borrow() {
                 View::Home => "home", View::Listening => "listening", View::Finding => "finding", View::Choose { .. } => "choose",
-                View::Ready { .. } => "ready", View::Job(_) => "project", View::Task(_) => "task", View::Trouble(_) => "trouble",
+                View::Ready { .. } => "ready", View::Job(_) => "project", View::Task(_) => "task", View::Missing => "missing", View::Trouble(_) => "trouble",
             };
             let jobs: Vec<_> = h.jobs.borrow().iter().map(|j| serde_json::json!({
                 "project": j.project.name, "tool": j.project.tool.name(), "question": j.asks, "needs_you": !j.permits.is_empty(), "text": j.text,
@@ -323,6 +324,8 @@ fn label(text: &str, class: &str) -> gtk::Label {
     let l = gtk::Label::new(Some(text));
     l.set_xalign(0.0);
     l.set_wrap(true);
+    // As wide as the bubble, which a long text would widen otherwise.
+    l.set_max_width_chars(34);
     l.set_wrap_mode(pango::WrapMode::WordChar);
     l.set_hexpand(true);
     l.add_css_class(class);
@@ -334,7 +337,7 @@ fn line(text: &str, class: &str) -> gtk::Label {
     l.set_xalign(0.0);
     l.set_ellipsize(pango::EllipsizeMode::End);
     // It gets the room there is and never asks for more, which would widen the bubble.
-    l.set_max_width_chars(44);
+    l.set_max_width_chars(34);
     l.add_css_class(class);
     l
 }
@@ -417,10 +420,9 @@ impl Helper {
     // --- The bird ---
 
     fn perch(self: &Rc<Self>) {
-        let output = self.bird.borrow().as_ref().map(|b| b.size);
         let Some(monitor) = crate::screens::for_output(None) else { return };
         let area = monitor.geometry();
-        if output == Some((area.width(), area.height())) {
+        if self.bird.borrow().as_ref().is_some_and(|b| b.monitor == monitor && b.size == (area.width(), area.height())) {
             return;
         }
         self.unperch();
@@ -451,7 +453,19 @@ impl Helper {
         window.set_margin(Edge::Left, at.0 as i32);
         window.set_margin(Edge::Bottom, at.1 as i32);
         self.handle(&paint);
-        *self.bird.borrow_mut() = Some(Bird { window: window.clone(), paint, size, at: Cell::new(at) });
+        // A screen can change size or scale at any time, a virtual machine's above all, and the
+        // place it has now may not be on the new one.
+        let weak = Rc::downgrade(self);
+        let resized = monitor.connect_geometry_notify(move |_| {
+            let weak = weak.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(h) = weak.upgrade() && h.bird.borrow().is_some() {
+                    h.perch();
+                    h.place();
+                }
+            });
+        });
+        *self.bird.borrow_mut() = Some(Bird { window: window.clone(), resized: Some(resized), monitor, paint, size, at: Cell::new(at) });
         window.present();
         self.flutter();
         self.look_round();
@@ -461,7 +475,8 @@ impl Helper {
         for timer in [&self.idle, &self.watch] {
             if let Some(id) = timer.borrow_mut().take() { id.remove(); }
         }
-        if let Some(bird) = self.bird.borrow_mut().take() {
+        if let Some(mut bird) = self.bird.borrow_mut().take() {
+            if let Some(id) = bird.resized.take() { bird.monitor.disconnect(id); }
             draw::forget(&bird.paint);
             bird.window.destroy();
         }
@@ -686,6 +701,10 @@ impl Helper {
     }
 
     fn home(self: &Rc<Self>) {
+        // Looked at each time, so it goes on by itself once one is installed.
+        if !find::any_tool() {
+            return self.show(View::Missing, true);
+        }
         // What wants the user most comes first.
         let needs = self.jobs.borrow().iter().rev().find(|j| !j.permits.is_empty()).map(|j| View::Job(j.id));
         let task = || self.tasks.borrow().iter().rev().find(|t| !t.seen).map(|t| View::Task(t.id));
@@ -1001,12 +1020,19 @@ impl Helper {
                     hint = format!("Say more to {}…", short(&j.project.name, 24));
                 }
             }
+            View::Missing => {
+                self.head(body, "I need Claude Code or Codex", None, false);
+                body.append(&label("I pass what you say on to your projects there, and neither is installed on this computer yet.", "hp-answer"));
+                body.append(&button("Set up Claude Code…", "accent", || sign_in(Tool::Claude)));
+                body.append(&label("It opens a terminal, installs it and lets you sign in. Codex works too, once its codex command is installed. Then click me again", "hp-meta"));
+            }
             View::Trouble(why) => {
                 self.head(body, "That didn't work", None, true);
                 body.append(&label(why, "hp-meta"));
             }
         }
         b.entry.set_placeholder_text(Some(&hint));
+        if let Some(foot) = b.entry.parent() { foot.set_visible(!matches!(view, View::Missing)); }
         let listening = matches!(view, View::Listening);
         if listening { b.mic.add_css_class("on") } else { b.mic.remove_css_class("on") }
         drop(bubble);
@@ -1060,7 +1086,7 @@ impl Helper {
             })));
         }
         if rows.first_child().is_none() {
-            body.append(&label("Projects you open with Claude Code or Codex show up here", "hp-meta"));
+            body.append(&label("No projects yet. Open a folder with Claude Code or Codex once, in a terminal, and it shows up here", "hp-meta"));
         } else {
             body.append(&scrolled(&rows));
         }
@@ -1195,6 +1221,9 @@ impl Helper {
         if crate::lock::active() || crate::lock::confirmed() {
             return;
         }
+        if !find::any_tool() {
+            return self.show(View::Missing, true);
+        }
         if !kit::speech::ready() {
             // Typing works without; the list has a button for the rest.
             self.show(View::Home, true);
@@ -1264,6 +1293,9 @@ impl Helper {
         // The project on screen is meant unless another is named.
         let picked = self.aim.borrow_mut().take().or(on);
         self.hold(None);
+        if !find::any_tool() {
+            return self.show(View::Missing, true);
+        }
         *self.view.borrow_mut() = View::Finding;
         let (h, ours, take) = (self.clone(), self.ours(), self.take.get());
         glib::spawn_future_local(async move {
@@ -1273,7 +1305,7 @@ impl Helper {
             }
             *h.projects.borrow_mut() = list.clone();
             if list.is_empty() {
-                return h.show(View::Trouble("There are no Claude Code or Codex projects on this computer yet".into()), false);
+                return h.show(View::Trouble("There are no projects on this computer yet. Open a folder with Claude Code or Codex once, in a terminal".into()), false);
             }
             let same = |p: &Project| list.iter().find(|q| q.tool == p.tool && q.dir == p.dir).cloned();
             let (named, picked) = (find::plainly(&text, &list).map(|i| list[i].clone()), picked.as_ref().and_then(same));

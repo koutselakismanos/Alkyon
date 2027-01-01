@@ -1,5 +1,7 @@
 pub mod app_themes;
 pub mod ask;
+pub mod model;
+pub mod thumbs;
 pub mod barhide;
 pub mod done;
 pub mod helper;

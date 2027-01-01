@@ -345,31 +345,24 @@ pub fn open(st: &Shared, i: usize) {
     };
     let weak = Rc::downgrade(st);
     glib::spawn_future_local(async move {
-        // gio::Icon can't cross threads: carry the thumbnail path, or the icon's serialized form.
-        let recent = gio::spawn_blocking(|| {
-            kit::recent::list(MOST)
-                .into_iter()
-                .map(|r| {
-                    let thumb = r.icon.downcast_ref::<gio::FileIcon>().and_then(|f| f.file().path()).or_else(|| picture(&r.path));
-                    let icon = if thumb.is_some() { None } else { gio::prelude::IconExt::to_string(&r.icon).map(|s| s.to_string()) };
-                    (r.path, r.name, icon, thumb)
-                })
-                .collect::<Vec<_>>()
-        })
-        .await
-        .unwrap_or_default();
+        let recent = gio::spawn_blocking(|| kit::recent::list(MOST).into_iter().map(|r| (r.path, r.name)).collect::<Vec<_>>()).await.unwrap_or_default();
         let Some(st) = weak.upgrade() else { return };
         show(&st, monitor, from, side, recent);
     });
 }
 
-/// A picture nobody has made a thumbnail of yet is its own, unless it's too big to read in passing.
-fn picture(path: &std::path::Path) -> Option<std::path::PathBuf> {
+/// The file's thumbnail, the one Files shows, made now if nobody has yet. For a worker.
+fn thumbnail(path: &std::path::Path) -> Option<std::path::PathBuf> {
     let (kind, _) = gio::content_type_guess(Some(path), None);
-    (matches!(kind.as_str(), "image/png" | "image/jpeg" | "image/webp" | "image/gif") && path.metadata().is_ok_and(|m| m.len() < 24 << 20)).then(|| path.to_path_buf())
+    if !kit::thumbs::wanted(&kind, path) {
+        return None;
+    }
+    let m = path.metadata().ok()?;
+    let mtime = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+    kit::thumbs::made(&gio::File::for_path(path).uri(), Some(path), &kind, mtime, m.len() as i64, true)
 }
 
-type Found = (std::path::PathBuf, String, Option<String>, Option<std::path::PathBuf>);
+type Found = (std::path::PathBuf, String);
 
 fn show(st: &Shared, monitor: Option<gdk::Monitor>, from: ((f64, f64), f64), side: Side, recent: Vec<Found>) {
     let Some(monitor) = monitor else { return };
@@ -383,17 +376,12 @@ fn show(st: &Shared, monitor: Option<gdk::Monitor>, from: ((f64, f64), f64), sid
     let measure = Paint::new(1, 1);
     let width = |text: &str| (draw::width(&measure, &app.cfg, text, 13.0, Face::Text(520)).ceil() + 24.0).min(260.0);
     let mut entries: Vec<Entry> = Vec::with_capacity(recent.len());
-    let mut thumbs = Vec::new();
-    for (k, (path, name, icon, thumb)) in recent.into_iter().enumerate() {
-        // Thumbnails are decoded off the main thread below; until then the file type's icon shows.
-        let fallback = icon.and_then(|i| gio::Icon::for_string(&i).ok()).or_else(|| {
-            let (kind, _) = gio::content_type_guess(Some(path.as_path()), None);
-            Some(gio::content_type_get_icon(&kind))
-        });
-        if let Some(t) = thumb {
-            thumbs.push((k, t));
-        }
-        entries.push(Entry { icon: paintable(&measure, fallback.as_ref(), TILE), uri: gio::File::for_path(&path).uri().to_string(), label: width(&name), name });
+    let mut files = Vec::with_capacity(recent.len());
+    for (path, name) in recent {
+        // Thumbnails are found or made off the main thread below; until then the file type's icon shows.
+        let fallback = gio::content_type_get_icon(&gio::content_type_guess(Some(path.as_path()), None).0);
+        entries.push(Entry { icon: paintable(&measure, Some(&fallback), TILE), uri: gio::File::for_path(&path).uri().to_string(), label: width(&name), name });
+        files.push(path);
     }
     let more = width("Open in Files");
     // The window covers just the fan and the icon it grows from, so each frame repaints only that.
@@ -537,16 +525,27 @@ fn show(st: &Shared, monitor: Option<gdk::Monitor>, from: ((f64, f64), f64), sid
     super::settle(st);
     window.present();
     let px = (TILE * window.scale_factor().max(1) as f64).ceil() as i32;
-    for (k, thumb) in thumbs {
-        let weak = Rc::downgrade(&stack);
+    // A few at a time: making one can take a program of its own.
+    let files = Rc::new(RefCell::new(files.into_iter().enumerate()));
+    let off = kit::prefs::text(&kit::prefs::read(), "files_thumbnails", "local") == "off";
+    for _ in 0..if off { 0 } else { 3 } {
+        let (weak, files) = (Rc::downgrade(&stack), files.clone());
         glib::spawn_future_local(async move {
-            let Some(texture) = crate::sni::file_icon(thumb.to_string_lossy().into_owned(), px).await else { return };
-            let Some(m) = weak.upgrade() else { return };
-            let mut m = m.borrow_mut();
-            if let Some(e) = m.entries.get_mut(k) {
-                e.icon = Some(texture.upcast());
+            loop {
+                let Some((k, path)) = files.borrow_mut().next() else { return };
+                let thumb = gio::spawn_blocking(move || thumbnail(&path)).await.ok().flatten();
+                let texture = match thumb {
+                    Some(t) => crate::sni::file_icon(t.to_string_lossy().into_owned(), px).await,
+                    None => None,
+                };
+                let Some(m) = weak.upgrade() else { return };
+                let Some(texture) = texture else { continue };
+                let mut m = m.borrow_mut();
+                if let Some(e) = m.entries.get_mut(k) {
+                    e.icon = Some(texture.upcast());
+                }
+                m.paint.queue_draw();
             }
-            m.paint.queue_draw();
         });
     }
     let weak = Rc::downgrade(&stack);

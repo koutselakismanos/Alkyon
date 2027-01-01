@@ -877,9 +877,9 @@ fn actions(window: &gtk::ApplicationWindow) {
             delete_in_field();
         } else if let Some(p) = active() {
             if ops::pane_of_trash(&p) {
-                ops::delete(p.selected_files());
+                ops::delete(p.selected_entries());
             } else {
-                ops::trash(p.selected_files());
+                ops::trash(p.selected_entries());
             }
         }
     });
@@ -888,7 +888,7 @@ fn actions(window: &gtk::ApplicationWindow) {
         if !in_view() {
             to_field("clipboard.cut");
         } else if let Some(p) = active() {
-            ops::delete(p.selected_files());
+            ops::delete(p.selected_entries());
         }
     });
     action(window, "restore", || {

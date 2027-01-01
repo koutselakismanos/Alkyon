@@ -137,6 +137,13 @@ pub fn target_of(info: &gio::FileInfo) -> Option<gio::File> {
     }
 }
 
+/// The file itself, where Recent only lists a link to it: nobody else can open those, and they're
+/// called by a number.
+pub fn real(info: &gio::FileInfo) -> Option<gio::File> {
+    let file = file_of(info)?;
+    if file.has_uri_scheme("recent") { target_of(info) } else { Some(file) }
+}
+
 pub fn is_dir(info: &gio::FileInfo) -> bool {
     matches!(info.file_type(), gio::FileType::Directory | gio::FileType::Mountable)
 }
@@ -943,7 +950,12 @@ impl Pane {
             }
             // Freeze artwork and text at desktop size before dimming the source.
             preview.set(Some(p.drag_preview(&v, pos, (x, y))?));
-            Some(gdk::ContentProvider::for_value(&gdk::FileList::from_array(&files).to_value()))
+            let list = gdk::ContentProvider::for_value(&gdk::FileList::from_array(&files).to_value());
+            // Recent only lists files that live elsewhere, so they're copied from there.
+            if p.location().has_uri_scheme("recent") {
+                return Some(gdk::ContentProvider::new_union(&[list, gdk::ContentProvider::for_bytes(kit::drag::KEEP, &glib::Bytes::from_static(b"1"))]));
+            }
+            Some(list)
         });
         let me = self.weak();
         drag.connect_drag_begin(move |_, system| {
@@ -1722,6 +1734,11 @@ impl Pane {
     }
 
     pub fn selected_files(&self) -> Vec<gio::File> {
+        self.selected().iter().filter_map(real).collect()
+    }
+
+    /// The selection as it's listed here, for taking it off: in Recent that's the list's own.
+    pub fn selected_entries(&self) -> Vec<gio::File> {
         self.selected().iter().filter_map(file_of).collect()
     }
 
