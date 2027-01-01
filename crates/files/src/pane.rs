@@ -1617,7 +1617,7 @@ impl Pane {
     }
 
     /// Whether opening `info` extracts it rather than starting an app.
-    fn extracts(&self, info: &gio::FileInfo) -> bool {
+    pub fn extracts(&self, info: &gio::FileInfo) -> bool {
         target_of(info).is_some_and(|f| crate::archives::extracts(&f.basename().unwrap_or_default().to_string_lossy(), is_dir(info), f.is_native() && !ops::pane_of_trash(self)))
     }
 

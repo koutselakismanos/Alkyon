@@ -1135,7 +1135,9 @@ pub fn menu(p: &Rc<Pane>, at: Option<(f64, f64)>, items: bool) {
             if picked.len() == 1 && ops::installable(&picked[0]) {
                 m.push(act("install_desktop", "Install", "win.install"));
             }
-            m.push(act("open_in_new", "Open", "win.open"));
+            // Opening an archive extracts it, so the menu says that.
+            let extracts = picked.iter().all(|i| p.extracts(i));
+            m.push(if extracts { act("unarchive", "Extract", "win.open") } else { act("open_in_new", "Open", "win.open") });
             if picked.iter().any(|i| !pane::is_dir(i)) {
                 m.push(act("apps", "Open With…", "win.open-with"));
             }
@@ -1176,7 +1178,7 @@ pub fn menu(p: &Rc<Pane>, at: Option<(f64, f64)>, items: bool) {
             if picked.iter().all(|i| tools::family(i) == tools::Family::Image) {
                 m.push(act("auto_fix_high", "Remove Background", "win.cutout"));
             }
-            if picked.iter().any(ops::archive) {
+            if !extracts && picked.iter().any(ops::archive) {
                 m.push(act("unarchive", "Extract", "win.extract"));
             }
             if picked.len() == 1 && pane::is_dir(&picked[0]) {
