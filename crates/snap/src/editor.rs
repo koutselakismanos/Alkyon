@@ -1191,7 +1191,7 @@ impl Ed {
                 out::ocr(&tex, &self.app);
             }
             _ => {
-                if !out::deliver(&tex, &self.app, &self.prefs, false) { return; }
+                if !out::deliver(&tex, &self.app, &self.prefs, false, None) { return; }
                 self.dirty.set(false);
                 self.window.close();
             }

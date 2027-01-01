@@ -11,6 +11,7 @@ pub struct Prefs {
     pub cursor: bool,
     pub loupe: bool,
     pub notify: bool,
+    pub float: bool,
     pub palette: Vec<String>,
 }
 
@@ -32,6 +33,7 @@ pub fn prefs() -> Prefs {
         cursor: kit::prefs::flag(&t, "snap_cursor", false),
         loupe: kit::prefs::flag(&t, "snap_loupe", false),
         notify: kit::prefs::flag(&t, "snap_notify", true),
+        float: kit::prefs::flag(&t, "snap_float", true),
         palette,
     }
 }
@@ -148,7 +150,8 @@ pub fn copy(tex: &gdk::Texture, app: &gtk::Application) -> bool {
 }
 
 /// A failed secondary save matters even when copying succeeded. Editors stay open on failure.
-pub fn deliver(tex: &gdk::Texture, app: &gtk::Application, p: &Prefs, save_only: bool) -> bool {
+/// `corner` is the screen a fresh screenshot was taken on: its preview waits there.
+pub fn deliver(tex: &gdk::Texture, app: &gtk::Application, p: &Prefs, save_only: bool, corner: Option<&str>) -> bool {
     let copied = !save_only && copy(tex, app);
     let path = if save_only || p.save_on_copy {
         match save(tex, p) {
@@ -163,6 +166,13 @@ pub fn deliver(tex: &gdk::Texture, app: &gtk::Application, p: &Prefs, save_only:
     if !save_only && !copied {
         notify("Couldn't copy the screenshot", &if path.is_some() { format!("Saved as {name}") } else { "Clipboard unavailable".into() }, path.as_deref());
         return false;
+    }
+    if let Some(output) = corner.filter(|_| p.float)
+        && let Some(file) = path.clone().or_else(|| crate::float::keep(tex))
+    {
+        // The preview says it was taken, so no notification as well.
+        crate::float::show(app, tex, file, path.is_some(), output);
+        return true;
     }
     if p.notify {
         let detail = if copied && path.is_some() { format!("Also saved as {name}") } else { name };

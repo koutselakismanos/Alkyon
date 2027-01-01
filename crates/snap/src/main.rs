@@ -1,6 +1,7 @@
 mod capture;
 mod draw;
 mod editor;
+mod float;
 mod moving;
 mod out;
 mod select;
@@ -54,6 +55,11 @@ button.framebtn {{ background: transparent; border: none; box-shadow: none; bord
 button.framebtn:hover {{ background: alpha({main}, 0.08); }}
 menubutton.pillmenu > button {{ background: alpha({main}, 0.10); color: {main}; border-radius: 999px; padding: 6px 14px; border: none; box-shadow: none; }}
 .toast {{ background: @d_raised; color: {main}; border-radius: 999px; padding: 9px 18px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }}
+.floatcard {{ background: alpha(@d_pop, 0.96); border-radius: var(--r-card); padding: 6px; margin: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); opacity: 0; transform: translateX(24px); }}
+.floatcard.in {{ opacity: 1; transform: none; }}
+.floatshot {{ border-radius: var(--r-row); }}
+button.floatclose {{ background: alpha(@d_pop, 0.9); color: {main}; border: none; box-shadow: none; border-radius: 999px; min-width: 26px; min-height: 26px; padding: 0; margin: 10px; }}
+button.floatclose .sym {{ font-size: 16px; }}
 .countdown {{ background: alpha(@d_pop, 0.9); color: {main}; border-radius: 999px; padding: 14px 30px; font-size: 42px; font-weight: 700; font-family: "Rubik", sans-serif; }}
 button.pill.accent {{ background: {accent}; color: {on_accent}; }}
 "#,
@@ -160,7 +166,7 @@ fn finish(app: &gtk::Application, shot: capture::Shot, r: windows::Rect) {
         "edit" => editor::open(app, surface, shot.name, r),
         _ => {
             let Some(tex) = out::texture(&surface) else { return };
-            out::deliver(&tex, app, &prefs, prefs.after == "save");
+            out::deliver(&tex, app, &prefs, prefs.after == "save", Some(&shot.name));
         }
     }
 }
@@ -208,7 +214,14 @@ fn main() -> glib::ExitCode {
             i += 1;
         }
         let a = app.clone();
-        countdown(app, delay, move || shoot(&a, mode));
+        // A preview still in the corner must be gone before the screen is read again.
+        let hold = app.hold();
+        let leaving = if float::close() { 200 } else { 0 };
+        let app = app.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(leaving), move || {
+            let _hold = hold;
+            countdown(&app, delay, move || shoot(&a, mode));
+        });
         glib::ExitCode::SUCCESS
     });
     app.run()
