@@ -70,6 +70,16 @@ fn show(message: &str, fraction: Option<f64>, class: Option<&str>, hide_after: O
     });
 }
 
+/// Puts the activity bar away with nothing to say.
+pub fn quiet() {
+    ACTIVITY.with(|a| {
+        if let Some(a) = a.borrow().as_ref() {
+            a.generation.set(a.generation.get() + 1);
+            a.revealer.set_reveal_child(false);
+        }
+    });
+}
+
 pub fn busy(message: &str, fraction: Option<f64>) {
     show(message, fraction, None, None);
 }

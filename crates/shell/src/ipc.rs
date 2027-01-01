@@ -95,7 +95,7 @@ async fn focused_output() -> Option<String> {
     gio::spawn_blocking(kit::wm::focused_output).await.ok().flatten()
 }
 
-const HELP: &str = "mode [list|status|set NAME [--duration 2h]|toggle [NAME]|off|wallpaper NAME] | open | close | toggle | tray | phone | notch edit | note <words> | dnd [on|off|toggle|status] | night [on|off|toggle|status] | light [on|off|toggle|status] | awake [on|off|toggle|status] | power [status|next|saver|balanced|performance] | volume [up|down|mute|<0-150>] | mic | brightness up|down | screenshot | pick | dictate [start|stop|toggle|cancel|status] | helper [show|hide|talk|say <words>|status] | lock [preview] | session | control [sound|modes] | spaces | clipboard | settings | launcher [text] | menu <logo|app|window|date|N|traymenu N> | dock show|hide|toggle | done <status> <seconds> <pid> <command> | trash-fly <pid> <x> <y> <size> [icon...] | recent-add <path> | recent-fly <x> <y> <size> <path> | layout <name> | wallpaper <image> | wallpaper-on <output> <image> | demo <peek> | gamebar [toggle|open|close|status] | record [panel|start|stop|toggle|pause|replay [on|off|toggle]|replay-save [seconds]|stream [on|off|toggle]|settings|status] | status | key <action>";
+const HELP: &str = "mode [list|status|set NAME [--duration 2h]|toggle [NAME]|off|wallpaper NAME] | open | close | toggle | tray | phone | notch edit | note <words> | dnd [on|off|toggle|status] | night [on|off|toggle|status] | light [on|off|toggle|status] | awake [on|off|toggle|status] | power [status|next|saver|balanced|performance] | volume [up|down|mute|<0-150>] | mic | brightness up|down | screenshot | pick | dictate [start|stop|toggle|cancel|status] | helper [show|hide|talk|say <words>|status] | lock [preview] | session | control [sound|modes] | spaces | clipboard | settings | launcher [text] | menu <logo|app|window|date|N|traymenu N> | dock show|hide|toggle | done <status> <seconds> <pid> <command> | trash-fly <pid> <x> <y> <size> [icon...] | recent-add <path> | recent-fly <x> <y> <size> <path> | layout <name> | wallpaper <image> | wallpaper-on <output> <image> | demo <peek> | gamebar [toggle|open|close|status] | record [panel|start|stop|toggle|pause|replay [on|off|toggle]|replay-save [seconds]|stream [on|off|toggle]|settings|status] | status | restart | key <action>";
 
 async fn handle(app: &Rc<App>, words: &[String]) -> String {
     let verb = words.first().map(String::as_str).unwrap_or("");
@@ -541,6 +541,11 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
             "ok".into()
         }
         "control" | "spaces" | "session" | "clipboard" | "settings" => Box::pin(handle(app, &["key".to_string(), verb.to_string()])).await,
+        "restart" => {
+            // After the reply has gone out, as the shell takes the socket with it.
+            glib::timeout_add_local_once(std::time::Duration::from_millis(180), crate::restart);
+            "ok".into()
+        }
         "renderer" => crate::gpu::describe().to_string(),
         "status" => {
             let (level, muted) = app.volume.get().unwrap_or((0.0, false));
