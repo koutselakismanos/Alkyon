@@ -1,18 +1,13 @@
-//! Long work that ends: commands in a terminal (their shell reports them) and downloads. Also
+//! Long work that ends: commands in a terminal (their shell reports them). Also
 //! the chime for every notification that says something finished.
 
 use crate::app::App;
-use gtk::{gio, glib, prelude::*};
-use std::cell::RefCell;
-use std::collections::HashMap;
+use gtk::{gio, glib};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 const CHIME: &[u8] = include_bytes!("../../../data/sounds/done.wav");
 /// A command is long from here on.
 const COMMAND: u64 = 30;
-/// The name downloads report under; the dock marks Recent Files with it.
-pub const DOWNLOADS: &str = "Downloads";
 
 pub fn chime() {
     if !kit::sounds::on(&kit::prefs::read()) {
@@ -88,66 +83,6 @@ pub async fn command(app: &Rc<App>, words: &[String]) -> String {
     "ok".into()
 }
 
-/// A browser's name for a file it is still writing.
-fn partial(name: &str) -> bool {
-    [".part", ".crdownload", ".partial", ".download"].iter().any(|end| name.ends_with(end))
-}
-
-/// Partial files and when each was first seen.
-#[derive(Default)]
-struct Downloads(HashMap<String, Instant>);
-
-impl Downloads {
-    fn seen(&mut self, name: &str, now: Instant) {
-        if partial(name) {
-            self.0.entry(name.to_string()).or_insert(now);
-        }
-    }
-
-    /// A rename: the finished file's name, when it was a download that took a while.
-    fn renamed(&mut self, from: &str, to: &str, now: Instant) -> Option<String> {
-        let since = self.0.remove(from)?;
-        if partial(to) {
-            self.0.insert(to.to_string(), since);
-            return None;
-        }
-        (now.duration_since(since) >= kit::done::LONG).then(|| to.to_string())
-    }
-
-    fn gone(&mut self, name: &str) {
-        self.0.remove(name);
-    }
-}
-
-thread_local! {
-    static WATCH: RefCell<Option<gio::FileMonitor>> = const { RefCell::new(None) };
-}
-
-/// Watches the downloads folder, never the home folder standing in for a missing one.
-pub fn start() {
-    let Some(dir) = glib::user_special_dir(glib::UserDirectory::Downloads).filter(|d| *d != glib::home_dir() && d.is_dir()) else { return };
-    let Ok(monitor) = gio::File::for_path(dir).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else { return };
-    let state = RefCell::new(Downloads::default());
-    monitor.connect_changed(move |_, file, other, event| {
-        use gio::FileMonitorEvent as E;
-        let name = |f: &gio::File| f.basename().map(|b| b.to_string_lossy().into_owned()).unwrap_or_default();
-        let now = Instant::now();
-        let mut state = state.borrow_mut();
-        match event {
-            E::Created | E::Changed | E::MovedIn => state.seen(&name(file), now),
-            E::Renamed => {
-                if let Some(done) = other.and_then(|to| state.renamed(&name(file), &name(to), now)) {
-                    kit::done::notify(DOWNLOADS, "", "Download finished", &done);
-                }
-            }
-            E::Deleted | E::MovedOut => state.gone(&name(file)),
-            _ => {}
-        }
-    });
-    monitor.set_rate_limit(Duration::from_millis(800).as_millis() as i32);
-    WATCH.with(|w| *w.borrow_mut() = Some(monitor));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,24 +97,6 @@ mod tests {
         assert!(!worth_saying("ssh nas"));
         assert!(!worth_saying("python3"));
         assert!(!worth_saying(""));
-    }
-
-    #[test]
-    fn a_long_download_is_announced_once_it_has_its_own_name() {
-        let (mut d, start) = (Downloads::default(), Instant::now());
-        let later = start + Duration::from_secs(40);
-        d.seen("a.part", start);
-        d.seen("a.part", later);
-        assert_eq!(d.renamed("a.part", "a.iso", later), Some("a.iso".into()));
-        assert_eq!(d.renamed("a.part", "a.iso", later), None);
-        d.seen("x.crdownload", start);
-        assert_eq!(d.renamed("x.crdownload", "y.crdownload", later), None);
-        assert_eq!(d.renamed("y.crdownload", "y.zip", later), Some("y.zip".into()));
-        d.seen("quick.part", start);
-        assert_eq!(d.renamed("quick.part", "quick.txt", start + Duration::from_secs(2)), None);
-        d.seen("no.part", start);
-        d.gone("no.part");
-        assert_eq!(d.renamed("no.part", "no", later), None);
     }
 
     #[test]

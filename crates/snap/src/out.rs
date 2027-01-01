@@ -86,7 +86,14 @@ pub fn save(tex: &gdk::Texture, p: &Prefs) -> Result<PathBuf, String> {
     let (bytes, ext) = encode(tex, &p.format);
     let path = filename(p, ext);
     atomic_write(&path, &bytes).map_err(|e| e.to_string())?;
+    remember(&path);
     Ok(path)
+}
+
+/// Lists it under recent files. The shell does it: it outlives us.
+fn remember(path: &Path) {
+    let words = ["recent-add".to_string(), path.to_string_lossy().into_owned()];
+    std::thread::spawn(move || kit::tell::shell(&words));
 }
 
 fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -129,7 +136,10 @@ pub fn save_as(tex: gdk::Texture, parent: Option<&gtk::Window>, done: impl FnOnc
         let Some(path) = file.path() else { return done(Err("Choose a local folder".into())) };
         let fmt = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg")) { "jpg" } else { "png" };
         let (bytes, _) = encode(&tex, fmt);
-        done(atomic_write(&path, &bytes).map(|_| Some(path)).map_err(|e| e.to_string()));
+        done(atomic_write(&path, &bytes).map(|_| {
+            remember(&path);
+            Some(path)
+        }).map_err(|e| e.to_string()));
     });
 }
 

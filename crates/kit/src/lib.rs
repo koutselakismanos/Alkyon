@@ -69,6 +69,7 @@ pub mod speech;
 pub mod style;
 pub mod svgicon;
 pub mod switch;
+pub mod tell;
 pub mod tag;
 pub mod ui;
 pub mod niri;
