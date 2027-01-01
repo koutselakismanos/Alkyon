@@ -110,6 +110,14 @@ A crashed locker can leave the session locked. Recovery depends on the
 compositor. See [Frozen lock screen](troubleshooting.md#frozen-lock-screen)
 for console access and recovery options.
 
+## Speak to type
+
+- Speech is recognised on this computer, in a separate process (`digit hear`).
+- The sound is kept only in memory. It is never written to disk or sent anywhere.
+- The engine and the model are downloaded once, over HTTPS, from sherpa-onnx's releases on
+  GitHub, and checked against fixed SHA-256 checksums before they are installed.
+- The text is typed without Enter or other control characters.
+
 ## Polkit agent
 
 Digit registers its own polkit authentication agent for the login session (`crates/shell/src/polkit.rs`).
@@ -131,6 +139,7 @@ when. Whoever is asked also sees your IP address, as with any web request.
 | Your city's name, then its coordinates | `open-meteo.com` | A city is set for the weather | Leaving the city empty |
 | A request for the calendar, with the user name and password if you gave them | The addresses you subscribed to | Calendars are added, when you open the notch or the calendar, at most every 15 minutes (sooner after a failure) | Removing them in **Settings > Calendars** |
 | A request for the cover | The address the player gives for it | A player shows art from the web | Hiding that player |
+| A request for the speech engine and model | GitHub | You press **Download** under **Settings > Keyboard > Speak to type** | Not pressing it |
 | A request for the picture | The address it was dragged from | You drop a picture from a browser on the tray | |
 | Searches and requests for apps and updates | Your distribution's repositories, Flathub, the AUR, and GitHub or the address in an AppImage for its updates | You use Store or look for updates in Settings | |
 | This computer's name, and the files you chose | Devices on your network, over LocalSend or Tether | You open the share panel, and send | |

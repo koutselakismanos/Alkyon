@@ -31,6 +31,7 @@ mod desk;
 mod deskcards;
 mod deskicons;
 mod devices;
+mod dictate;
 mod dock;
 mod draw;
 mod emoji;
@@ -40,6 +41,7 @@ mod free;
 mod gamebar;
 mod glide;
 mod glow;
+mod hear;
 mod hints;
 mod gpu;
 mod gsr;
@@ -137,6 +139,7 @@ fn main() {
         Some("theme") => theme_cli(&args[1..]),
         Some("wallpaper") => wallpaper_cli(&args[1..]),
         Some("key") => key_cli(&args[1..]),
+        Some("hear") => hear::run(),
         Some("auth") => auth::helper(args.get(1).is_some_and(|a| a == auth::KEYRING)),
         Some("supervise") if args.len() == 1 => {
             // Compatibility with existing session files. Replace this GTK process.

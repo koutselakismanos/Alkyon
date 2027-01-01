@@ -37,7 +37,7 @@ if rpm -q digit digit-git >/dev/null 2>&1; then
 fi
 echo "1/4  Tools"
 sudo dnf -y install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel pam-devel \
-    wtype slurp playerctl upower polkit gvfs xdg-desktop-portal-gtk
+    wtype slurp playerctl upower polkit gvfs xdg-desktop-portal-gtk tar bzip2
 echo "2/4  Source"
 if [ "${1:-}" = --original ]; then repo=https://github.com/altugcetin/digit; branch=main; fi
 if [ "${1:-}" != --original ] && [ -f "$here/crates/shell/Cargo.toml" ]; then

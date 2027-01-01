@@ -4,7 +4,7 @@ Our version of [Digit](https://github.com/altugcetin/digit) by altugcetin, under
 The commands, settings folder and app ids are still called `digit`, so Digit's updates fit and settings carry over.
 
 **What is different:** four hot corners, recent files that can be dragged out of the dock, a full-screen Workspaces
-view with window pictures, a key on every window while Super is held, macOS-style default shortcuts, app switching,
+view with window pictures, speaking instead of typing in any app, a key on every window while Super is held, macOS-style default shortcuts, app switching,
 a kingfisher at login,
 and [Tether](https://github.com/zackb/tether) for the iPhone in place of KDE Connect.
 

@@ -413,6 +413,11 @@ struct State {
 #[derive(Clone)]
 pub struct Launcher(Rc<RefCell<State>>);
 
+/// Whether Spotlight is open, and so what is typed goes to it.
+pub fn is_open(app: &App) -> bool {
+    app.launcher.borrow().as_ref().is_some_and(|l| l.0.try_borrow().is_ok_and(|s| s.open))
+}
+
 fn get(app: &Rc<App>) -> Launcher {
     let existing = app.launcher.borrow().clone();
     existing.unwrap_or_else(|| {
