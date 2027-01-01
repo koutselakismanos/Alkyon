@@ -17,6 +17,7 @@ curl -fsSLO https://raw.githubusercontent.com/koutselakismanos/Alkyon/main/insta
 `bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
 
 **3D and CAD files:** press Space on a STEP, IGES, STL, 3MF, OBJ, GLB or DXF file, then drag to turn it.
+With KiCad installed (`sudo dnf install kicad`), its boards and schematics open the same way.
 
 **Quick ask:** type a short question in the launcher (Super+Space), or `ask` and anything, and press Enter. A small model
 on the computer answers, or Claude through your own Claude Code: choose in Settings > Spotlight. The first question

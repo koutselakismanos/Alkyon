@@ -93,6 +93,8 @@ Recommends:     f3d-python3
 Recommends:     python3-ezdxf
 Recommends:     python3-cairo
 Recommends:     python3-pillow
+Recommends:     python3-gobject
+Recommends:     python3-numpy
 Recommends:     7zip
 Recommends:     zip
 Recommends:     unzip
