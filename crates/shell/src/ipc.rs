@@ -6,10 +6,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 pub fn socket() -> PathBuf {
-    glib::user_runtime_dir().join("digit.sock")
+    glib::user_runtime_dir().join("alkyon.sock")
 }
 
-/// How long `digit msg` waits for the shell's answer before giving up on a shell that hangs.
+/// How long `alkyon msg` waits for the shell's answer before giving up on a shell that hangs.
 const REPLY_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub fn send(words: &[String]) -> Result<String, String> {
@@ -17,13 +17,13 @@ pub fn send(words: &[String]) -> Result<String, String> {
 }
 
 pub fn send_timeout(words: &[String], timeout: std::time::Duration) -> Result<String, String> {
-    let mut stream = UnixStream::connect(socket()).map_err(|_| "digit is not running".to_string())?;
+    let mut stream = UnixStream::connect(socket()).map_err(|_| "alkyon is not running".to_string())?;
     stream.set_write_timeout(Some(timeout)).map_err(|e| e.to_string())?;
     stream.set_read_timeout(Some(timeout)).map_err(|e| e.to_string())?;
     writeln!(stream, "{}", serde_json::to_string(words).unwrap_or_default()).map_err(|e| e.to_string())?;
     let mut reply = String::new();
     BufReader::new(stream).read_line(&mut reply).map_err(|e| match e.kind() {
-        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut => "digit is not answering".to_string(),
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut => "alkyon is not answering".to_string(),
         _ => e.to_string(),
     })?;
     Ok(reply.trim().to_string())
@@ -39,7 +39,7 @@ pub fn serve(app: &Rc<App>) {
     let listener = gio::SocketListener::new();
     let address = gio::UnixSocketAddress::new(&path);
     if let Err(e) = listener.add_address(&address, gio::SocketType::Stream, gio::SocketProtocol::Default, None::<&glib::Object>) {
-        eprintln!("digit: {}: {e}", path.display());
+        eprintln!("alkyon: {}: {e}", path.display());
         return;
     }
     let weak = Rc::downgrade(app);
@@ -59,8 +59,8 @@ pub fn serve(app: &Rc<App>) {
     });
 }
 
-/// What digit keeps windows off the top and bottom of each screen, which niri doesn't tell:
-/// digit-snap places the windows from it.
+/// What alkyon keeps windows off the top and bottom of each screen, which niri doesn't tell:
+/// alkyon-snap places the windows from it.
 fn reserved(app: &App) -> serde_json::Map<String, serde_json::Value> {
     let notches = app.notches.borrow();
     kit::screens::all().iter().map(|m| {
@@ -497,9 +497,9 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
             let _ = gio::spawn_blocking(crate::compositor::screenshot).await;
             "ok".into()
         }
-        "pick" => match crate::child::spawn(&["digit-snap".as_ref(), "pick".as_ref()], gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE) {
+        "pick" => match crate::child::spawn(&["alkyon-snap".as_ref(), "pick".as_ref()], gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE) {
             Ok(_) => "ok".into(),
-            Err(_) => "digit-snap is missing".into(),
+            Err(_) => "alkyon-snap is missing".into(),
         },
         "control" if words.get(1).map(String::as_str) == Some("sound") => {
             crate::control::show_sound(app);
@@ -565,10 +565,10 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
     }
 }
 
-/// The icon a trashed item flies as. Files sends `digit-folder:<glyph>` for folders so they fly as
+/// The icon a trashed item flies as. Files sends `alkyon-folder:<glyph>` for folders so they fly as
 /// the accent folder it draws, not the icon theme's.
 fn flight_icon(name: &str, size: f64) -> Option<gio::Icon> {
-    match name.strip_prefix("digit-folder:") {
+    match name.strip_prefix("alkyon-folder:") {
         Some(glyph) => crate::dock::folder_icon(glyph, size),
         None => gio::Icon::for_string(name).ok(),
     }

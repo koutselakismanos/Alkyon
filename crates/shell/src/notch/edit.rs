@@ -631,7 +631,7 @@ impl View {
 }
 
 impl Notch {
-    /// Opens the notch in its edit mode (`digit msg notch edit`).
+    /// Opens the notch in its edit mode (`alkyon msg notch edit`).
     pub fn show_edit(&self) {
         self.set_open(true);
         self.set_edit(true);

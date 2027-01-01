@@ -17,7 +17,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Bars {
-        const NAME: &'static str = "DigitBars";
+        const NAME: &'static str = "AlkyonBars";
         type Type = super::Bars;
         type ParentType = gtk::Widget;
     }

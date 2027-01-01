@@ -791,10 +791,10 @@ pub fn version() -> Option<String> {
     }
 }
 
-/// The Hyprland tag of windows left out of screen sharing: `digit-rules.lua` hides them by it.
-pub const HIDDEN: &str = "digit-hidden";
+/// The Hyprland tag of windows left out of screen sharing: `alkyon-rules.lua` hides them by it.
+pub const HIDDEN: &str = "alkyon-hidden";
 /// The tag of a window shown again by hand, which the rules in Settings then leave alone.
-pub const SHOWN: &str = "digit-shown";
+pub const SHOWN: &str = "alkyon-shown";
 
 /// A tag a window rule gave ends in a star.
 fn hypr_private(c: &Value) -> bool {
@@ -811,7 +811,7 @@ pub fn set_private(id: u64, on: bool) -> bool {
     if !can_hide() { return false; }
     let is = |want: &str| hypr(&format!("getprop address:0x{id:x} no_screen_share")).is_some_and(|r| r.trim() == want);
     if on {
-        // A rule may hide it already. The tag alone hides nothing where digit's rules aren't loaded.
+        // A rule may hide it already. The tag alone hides nothing where alkyon's rules aren't loaded.
         let done = hypr_tag(id, '-', SHOWN) && (is("true") || hypr_tag(id, '+', HIDDEN) && is("true"));
         if !done {
             hypr_tag(id, '-', HIDDEN);

@@ -6,7 +6,7 @@ set -euo pipefail
 out=$1
 repo=https://github.com/vinceliuice/Colloid-icon-theme
 commit=ceac6608ecd0e40025cbc2ebbd32bf0e0f4ebc6a
-stamp="$commit $(cat "$0" data/icons/alkyon.theme data/icons/digit-*.svg data/icons/hicolor/scalable/apps/dev.digit.Store.svg | sha256sum | cut -d' ' -f1)"
+stamp="$commit $(cat "$0" data/icons/alkyon.theme data/icons/alkyon-*.svg data/icons/hicolor/scalable/apps/dev.alkyon.Store.svg | sha256sum | cut -d' ' -f1)"
 [[ $(cat "$out/.made" 2>/dev/null || true) != "$stamp" ]] || exit 0
 
 mkdir -p "${out%/*}"
@@ -28,10 +28,10 @@ done
 find "$new" -type l -lname '*/*' -delete
 own() { cp --remove-destination "$1" "$new/$2"; }
 own data/icons/alkyon.theme index.theme
-own data/icons/digit-trash.svg places/user-trash.svg
-own data/icons/digit-trash-full.svg places/user-trash-full.svg
+own data/icons/alkyon-trash.svg places/user-trash.svg
+own data/icons/alkyon-trash-full.svg places/user-trash-full.svg
 # Colloid's software shops carry the App Store's letter.
-own data/icons/hicolor/scalable/apps/dev.digit.Store.svg apps/gnome-software.svg
+own data/icons/hicolor/scalable/apps/dev.alkyon.Store.svg apps/gnome-software.svg
 find "$new" -xtype l -delete
 # GTK blurs the pages' shadows far wider than they were drawn for and cuts them off in a box. A thin
 # edge in the shadow's place looks the same everywhere and shows a white page on a light window.

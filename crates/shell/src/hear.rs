@@ -1,4 +1,4 @@
-//! `digit hear`: listens to the microphone and writes down what is said, in a process of its own,
+//! `alkyon hear`: listens to the microphone and writes down what is said, in a process of its own,
 //! so the speech model's memory goes with it and a fault in it can't take the shell down. The
 //! sound stays in memory and is dropped with each take.
 //!

@@ -10,12 +10,12 @@ use std::any::Any;
 struct Tag(Box<dyn Any>);
 
 fn key(name: &str) -> String {
-    format!("digit-tag:{name}")
+    format!("alkyon-tag:{name}")
 }
 
 /// Stores `value` on `object` under `name`, dropping what was there.
 pub fn set<T: 'static>(object: &impl IsA<glib::Object>, name: &str, value: T) {
-    // SAFETY: keys under "digit-tag:" are only ever stored and read as `Tag`.
+    // SAFETY: keys under "alkyon-tag:" are only ever stored and read as `Tag`.
     unsafe { object.as_ref().set_data(&key(name), Tag(Box::new(value))) }
 }
 

@@ -207,7 +207,7 @@ pub(super) fn import_drop(d: &Rc<RefCell<Desktop>>, uris: Vec<String>, pointer: 
                     Err(_) => Some("Import worker failed".into()),
                 };
                 if let Some(error) = error {
-                    eprintln!("digit: desktop drop: {error}");
+                    eprintln!("alkyon: desktop drop: {error}");
                     let Desktop {
                         saved,
                         positions,
@@ -278,7 +278,7 @@ pub(super) fn move_into(d: &Rc<RefCell<Desktop>>, uris: Vec<String>, icons: Vec<
         .await
         .unwrap_or_else(|_| (Vec::new(), vec!["Move worker failed".into()], kept));
         for e in &errors {
-            eprintln!("digit: desktop move into a folder: {e}");
+            eprintln!("alkyon: desktop move into a folder: {e}");
         }
         if !errors.is_empty() && let Some(app) = app.upgrade() {
             app.request(crate::app::Peek::Note { text: format!("Couldn't {} everything into {name}", if copy { "copy" } else { "move" }) });

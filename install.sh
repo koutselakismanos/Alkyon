@@ -43,7 +43,7 @@ if [ "${1:-}" = --glass ]; then
     version=$(Hyprland --version 2>/dev/null | sed -n '1s/[^0-9]*\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' || true)
     [ -n "$version" ] || { echo "Hyprland isn't installed, so there is nothing to build Liquid glass for." >&2; exit 1; }
     sudo dnf -y install git make gcc-c++ hyprland-devel pixman-devel libdrm-devel wayland-devel
-    src=${XDG_CACHE_HOME:-$HOME/.cache}/zen-digit-glass
+    src=${XDG_CACHE_HOME:-$HOME/.cache}/zen-alkyon-glass
     mkdir -p "$src"
     cd "$src"
     git init -q
@@ -51,7 +51,7 @@ if [ "${1:-}" = --glass ]; then
     # A plugin only fits the Hyprland it was made for: HyprGlass lists which of its versions goes with which.
     commit=$(git show FETCH_HEAD:hyprpm.toml | sed -n "s/.*\"\([0-9a-f]\{40\}\)\"\], # hyprland ${version//./\\.} -> .*/\1/p" | tail -n 1)
     [ -n "$commit" ] || { echo "HyprGlass has no version for Hyprland $version yet. Panels stay Frosted until it does." >&2; exit 1; }
-    lib=/usr/local/lib/digit
+    lib=/usr/local/lib/alkyon
     made="$commit for $(Hyprland --version 2>/dev/null | sha256sum | cut -c1-16)"
     if [ -f $lib/hyprglass.so ] && [ "$(cat $lib/hyprglass.version 2>/dev/null)" = "$made" ]; then
         echo "HyprGlass is already built for this Hyprland."
@@ -69,7 +69,7 @@ if [ "${1:-}" = --glass ]; then
 fi
 
 if rpm -q digit digit-git >/dev/null 2>&1; then
-    echo "Digit is installed as a package. Remove it first: sudo dnf remove digit digit-git" >&2; exit 1
+    echo "Alkyon is installed as a package. Remove it first: sudo dnf remove digit digit-git" >&2; exit 1
 fi
 echo "1/4  Tools"
 sudo dnf -y install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel pam-devel \
@@ -82,7 +82,7 @@ if [ "${1:-}" != --original ] && [ -f "$here/crates/shell/Cargo.toml" ]; then
     cd "$here"
 else
     # What was compiled before stays in target/, so an update builds faster.
-    src=${XDG_CACHE_HOME:-$HOME/.cache}/zen-digit
+    src=${XDG_CACHE_HOME:-$HOME/.cache}/zen-alkyon
     mkdir -p "$src"
     cd "$src"
     git init -q
@@ -96,7 +96,7 @@ echo "4/4  Installing"
 sudo make install
 # Other apps use the same icons, unless another set was chosen.
 if [ "${1:-}" != --original ] && [ "$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null)" = "'Adwaita'" ] \
-    && ! grep -qs '^icon_theme' "${XDG_CONFIG_HOME:-$HOME/.config}/digit/config.toml"; then
+    && ! grep -qs '^icon_theme' "${XDG_CONFIG_HOME:-$HOME/.config}/alkyon/config.toml"; then
     gsettings set org.gnome.desktop.interface icon-theme Alkyon || true
 fi
 if [ "${1:-}" != --original ]; then

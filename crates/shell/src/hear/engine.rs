@@ -1,4 +1,4 @@
-//! sherpa-onnx, loaded when needed rather than linked: most of what Digit does works without it.
+//! sherpa-onnx, loaded when needed rather than linked: most of what Alkyon does works without it.
 //! The structs are those of its C header (c-api.h) at the version `kit::speech` downloads.
 
 use super::RATE;
@@ -11,7 +11,7 @@ const VERSION: &CStr = c"2.0.4";
 
 type Text = *const c_char;
 
-/// A model kind Digit doesn't use, by how many pointers and numbers it takes.
+/// A model kind Alkyon doesn't use, by how many pointers and numbers it takes.
 #[repr(C)]
 struct Other<const P: usize, const N: usize> {
     texts: [Text; P],
@@ -110,7 +110,7 @@ fn path(p: &Path) -> Result<CString, String> {
 impl Engine {
     pub fn load(engine: &Path, model: &Path) -> Result<Self, String> {
         let broken = |what: &str| {
-            eprintln!("digit hear: {what}");
+            eprintln!("alkyon hear: {what}");
             "The speech model couldn't be loaded. Remove it in Settings and download it again".to_string()
         };
         let lib = path(&engine.join("libsherpa-onnx-c-api.so"))?;
@@ -208,10 +208,10 @@ mod tests {
         assert_eq!((offset_of!(Config, lm), offset_of!(Config, method)), (528, 544));
     }
 
-    /// Reads a 16 kHz recording with the downloaded model: DIGIT_HEAR_WAV=file.wav.
+    /// Reads a 16 kHz recording with the downloaded model: ALKYON_HEAR_WAV=file.wav.
     #[test]
     fn reads_a_recording() {
-        let Some(file) = std::env::var_os("DIGIT_HEAR_WAV").filter(|_| kit::speech::ready()) else { return };
+        let Some(file) = std::env::var_os("ALKYON_HEAR_WAV").filter(|_| kit::speech::ready()) else { return };
         let sound: Vec<f32> = std::fs::read(file).unwrap()[44..].as_chunks::<2>().0.iter().map(|b| f32::from(i16::from_le_bytes(*b)) / 32768.0).collect();
         let text = Engine::load(&kit::speech::engine(), &kit::speech::model()).unwrap().read(&sound);
         println!("{text}");

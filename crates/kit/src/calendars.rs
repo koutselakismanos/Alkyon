@@ -172,7 +172,7 @@ pub fn name(text: &str) -> Option<String> {
 
 /// The file with the passwords and names.
 pub fn path() -> PathBuf {
-    gtk::glib::user_data_dir().join("digit/calendars.toml")
+    gtk::glib::user_data_dir().join("alkyon/calendars.toml")
 }
 
 fn kept() -> Result<BTreeMap<String, Kept>, String> {
@@ -265,9 +265,9 @@ mod tests {
     #[test]
     fn passwords_stay_out_of_the_settings_and_leave_with_their_calendar() {
         const CASE: &str = "calendars::tests::passwords_stay_out_of_the_settings_and_leave_with_their_calendar";
-        if std::env::var_os("DIGIT_CALENDARS_TEST").is_none() {
-            let dir = std::env::temp_dir().join(format!("digit-calendars-test-{}", std::process::id()));
-            let out = Command::new(std::env::current_exe().unwrap()).args(["--exact", CASE, "--nocapture"]).env("DIGIT_CALENDARS_TEST", "1").env("XDG_CONFIG_HOME", dir.join("c")).env("XDG_DATA_HOME", dir.join("d")).output().unwrap();
+        if std::env::var_os("ALKYON_CALENDARS_TEST").is_none() {
+            let dir = std::env::temp_dir().join(format!("alkyon-calendars-test-{}", std::process::id()));
+            let out = Command::new(std::env::current_exe().unwrap()).args(["--exact", CASE, "--nocapture"]).env("ALKYON_CALENDARS_TEST", "1").env("XDG_CONFIG_HOME", dir.join("c")).env("XDG_DATA_HOME", dir.join("d")).output().unwrap();
             let _ = std::fs::remove_dir_all(&dir);
             assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
             return;

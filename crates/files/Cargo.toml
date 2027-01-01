@@ -1,11 +1,11 @@
 [package]
-name = "digit-files"
+name = "alkyon-files"
 version = "0.1.0"
 edition = "2024"
 license.workspace = true
 
 [[bin]]
-name = "digit-files"
+name = "alkyon-files"
 path = "src/main.rs"
 
 [dependencies]

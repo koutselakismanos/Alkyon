@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-pub const COMMIT: Option<&str> = option_env!("DIGIT_COMMIT");
+pub const COMMIT: Option<&str> = option_env!("ALKYON_COMMIT");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub fn version() -> String {
@@ -81,7 +81,7 @@ pub struct ShellCrash {
 
 impl ShellCrash {
     fn path() -> std::path::PathBuf {
-        glib::user_cache_dir().join("digit/last-shell-crash.json")
+        glib::user_cache_dir().join("alkyon/last-shell-crash.json")
     }
 
     fn load() -> Option<Self> {
@@ -120,11 +120,11 @@ pub fn collect() -> Report {
     let tools = |names: &[&'static str]| -> Checks {
         names.iter().map(|&name| (name, if glib::find_program_in_path(name).is_some() { "found" } else { "missing" })).collect()
     };
-    let connected = std::os::unix::net::UnixStream::connect(glib::user_runtime_dir().join("digit.sock")).is_ok();
+    let connected = std::os::unix::net::UnixStream::connect(glib::user_runtime_dir().join("alkyon.sock")).is_ok();
     Report {
         version: VERSION,
         commit: COMMIT,
-        build_source: match option_env!("DIGIT_BUILD_SOURCE") {
+        build_source: match option_env!("ALKYON_BUILD_SOURCE") {
             Some("Arch") => "Arch package",
             Some("RPM") => "RPM",
             _ => "source",
@@ -142,7 +142,7 @@ pub fn collect() -> Report {
         last_shell_crash: ShellCrash::load(),
         configuration: crate::prefs::diagnostics().into_iter().collect(),
         services: checks,
-        tools: tools(&["digitctl", "digit-settings", "digit-files", "digit-snap", "digit-store", "curl", "slurp", "wtype", "playerctl"]),
+        tools: tools(&["alkyonctl", "alkyon-settings", "alkyon-files", "alkyon-snap", "alkyon-store", "curl", "slurp", "wtype", "playerctl"]),
         optional: tools(&["7z", "bwrap", "cava", "flatpak", "gpu-screen-recorder", "openrgb", "pw-dump", "tesseract", "tetherd", "unsquashfs", "unzip", "wl-copy", "xwayland-satellite", "zip"]),
     }
 }

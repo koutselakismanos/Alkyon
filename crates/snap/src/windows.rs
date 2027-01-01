@@ -7,7 +7,7 @@ use std::time::Duration;
 pub type Rect = (f64, f64, f64, f64);
 
 fn gaps() -> f64 {
-    let path = kit::niriconf::dir().join("digit-compositor.kdl");
+    let path = kit::niriconf::dir().join("alkyon-compositor.kdl");
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let mut depth = 0i32;
     let mut in_layout = false;
@@ -117,10 +117,10 @@ pub fn rects(shots: &[Shot]) -> Vec<Vec<Rect>> {
     out
 }
 
-/// The space digit keeps free at the top and bottom of each screen; null when it isn't running.
+/// The space alkyon keeps free at the top and bottom of each screen; null when it isn't running.
 fn reserved() -> Value {
     let ask = || -> std::io::Result<Value> {
-        let mut stream = UnixStream::connect(gtk::glib::user_runtime_dir().join("digit.sock"))?;
+        let mut stream = UnixStream::connect(gtk::glib::user_runtime_dir().join("alkyon.sock"))?;
         stream.set_write_timeout(Some(Duration::from_millis(300)))?;
         stream.set_read_timeout(Some(Duration::from_millis(300)))?;
         stream.write_all(b"[\"status\"]\n")?;
@@ -132,7 +132,7 @@ fn reserved() -> Value {
 }
 
 /// Where niri's columns start on a screen `h` high at scale `k`, if `tall` is what the space
-/// digit reserves leaves them. Anything else, like another bar or struts, gives None.
+/// alkyon reserves leaves them. Anything else, like another bar or struts, gives None.
 fn columns_top(h: f64, k: f64, gap: f64, tall: f64, (top, bottom): (f64, f64)) -> Option<f64> {
     // niri starts the work area on a whole pixel.
     let top = (top * k).ceil() / k;
@@ -142,7 +142,7 @@ fn columns_top(h: f64, k: f64, gap: f64, tall: f64, (top, bottom): (f64, f64)) -
 }
 
 #[test]
-fn columns_start_below_what_digit_reserves() {
+fn columns_start_below_what_alkyon_reserves() {
     assert!((columns_top(1280.0, 1.25, 8.0, 1225.6, (38.0, 0.0)).unwrap() - 46.4).abs() < 0.01);
     assert_eq!(columns_top(1080.0, 1.0, 8.0, 962.0, (38.0, 64.0)), Some(46.0));
     assert_eq!(columns_top(1080.0, 1.0, 8.0, 978.0, (38.0, 64.0)), Some(38.0));

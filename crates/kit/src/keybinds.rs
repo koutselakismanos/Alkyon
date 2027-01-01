@@ -1,5 +1,5 @@
-//! digit's keyboard shortcuts, kept in digit's own format so they don't depend on a compositor.
-//! The defaults live here and change with updates; ~/.config/digit/keybinds.toml holds only what
+//! alkyon's keyboard shortcuts, kept in alkyon's own format so they don't depend on a compositor.
+//! The defaults live here and change with updates; ~/.config/alkyon/keybinds.toml holds only what
 //! the user changed, by shortcut id:
 //!
 //! ```toml
@@ -26,9 +26,9 @@ use std::path::PathBuf;
 /// What a shortcut does.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
-    /// `digitctl` with these arguments.
+    /// `alkyonctl` with these arguments.
     Ctl(String),
-    /// One of digit's programs with arguments, such as "digit-snap screen".
+    /// One of alkyon's programs with arguments, such as "alkyon-snap screen".
     Run(String),
     /// Any command line.
     Shell(String),
@@ -175,7 +175,7 @@ fn bind(id: &str, group: &'static str, label: &str, keys: &str, act: Act, opts: 
     Bind { id: id.into(), group, label: label.into(), keys: keys.into(), act, opts, window }
 }
 
-/// The shortcuts digit ships with.
+/// The shortcuts alkyon ships with.
 pub fn defaults() -> Vec<Bind> {
     let ctl = |a: &str| Act::Ctl(a.into());
     let run = |a: &str| Act::Run(a.into());
@@ -203,8 +203,8 @@ pub fn defaults() -> Vec<Bind> {
         bind("wallpaper", "Shell", "Wallpapers", "SUPER + SHIFT + W", ctl("key wallpaper"), n, false),
         bind("settings", "Shell", "Settings", "ALT + COMMA", ctl("key settings"), n, false),
         // Only while nothing else is on Super+K (see `IF_FREE`).
-        bind("shortcuts", "Shell", "Shortcut cheat sheet", "SUPER + K", run("digit-settings shortcuts"), n, false),
-        bind("files", "Shell", "Files", "SUPER + E", run("digit-files"), n, false),
+        bind("shortcuts", "Shell", "Shortcut cheat sheet", "SUPER + K", run("alkyon-settings shortcuts"), n, false),
+        bind("files", "Shell", "Files", "SUPER + E", run("alkyon-files"), n, false),
         // niri: the layout picker; Hyprland: the next tiling layout everywhere.
         bind("layouts", "Shell", "Change the window layout", "SUPER + Z", ctl("key layouts"), n, false),
         bind("workspace-layout", "Shell", "Change this workspace's layout", "SUPER + SHIFT + Z", ctl("key workspace-layout"), n, false),
@@ -215,10 +215,10 @@ pub fn defaults() -> Vec<Bind> {
         bind("hide-share", "Shell", "Hide the window from screen sharing", "", ctl("key hide-share"), n, false),
         bind("lock", "Session", "Lock the screen", "SUPER + ESCAPE", ctl("key lock"), n, false),
         bind("session", "Session", "Lock, sleep, restart or shut down", "SUPER + SHIFT + E", ctl("key session"), n, false),
-        bind("snap", "Screenshots", "Screenshot of an area", "PRINT, SUPER + SHIFT + S", run("digit-snap"), n, false),
-        bind("snap-screen", "Screenshots", "Screenshot of the screen", "CTRL + PRINT", run("digit-snap screen"), n, false),
-        bind("snap-window", "Screenshots", "Screenshot of a window", "ALT + PRINT", run("digit-snap window"), n, false),
-        bind("snap-delay", "Screenshots", "Screenshot after 3 seconds", "SHIFT + PRINT", run("digit-snap --delay 3"), n, false),
+        bind("snap", "Screenshots", "Screenshot of an area", "PRINT, SUPER + SHIFT + S", run("alkyon-snap"), n, false),
+        bind("snap-screen", "Screenshots", "Screenshot of the screen", "CTRL + PRINT", run("alkyon-snap screen"), n, false),
+        bind("snap-window", "Screenshots", "Screenshot of a window", "ALT + PRINT", run("alkyon-snap window"), n, false),
+        bind("snap-delay", "Screenshots", "Screenshot after 3 seconds", "SHIFT + PRINT", run("alkyon-snap --delay 3"), n, false),
         bind("record", "Recording", "Start or stop recording", "SUPER + ALT + R", ctl("record toggle"), n, false),
         bind("record-pause", "Recording", "Pause or resume recording", "", ctl("record pause"), n, false),
         bind("replay", "Recording", "Instant replay on or off", "", ctl("record replay toggle"), n, false),
@@ -293,7 +293,7 @@ pub fn defaults() -> Vec<Bind> {
 }
 
 pub fn path() -> PathBuf {
-    gtk::glib::user_config_dir().join("digit/keybinds.toml")
+    gtk::glib::user_config_dir().join("alkyon/keybinds.toml")
 }
 
 fn overrides() -> toml::Table {
@@ -325,7 +325,7 @@ pub fn expand(binds: &[Bind]) -> Vec<Bind> {
 const WINDOW_KEYS: [&str; 8] = ["A", "S", "G", "H", "L", "W", "R", "U"];
 
 /// Shortcuts that came after people had put their own on the same keys: their default keys
-/// count only while no other shortcut, digit's or the user's own, is on them.
+/// count only while no other shortcut, alkyon's or the user's own, is on them.
 const IF_FREE: [&str; 11] = ["shortcuts", "dictate", "helper", "window-1", "window-2", "window-3", "window-4", "window-5", "window-6", "window-7", "window-8"];
 
 /// Drops the default keys of an [`IF_FREE`] shortcut the user hasn't set that another shortcut
@@ -404,7 +404,7 @@ pub fn spaces() -> Spaces {
     Spaces::read(&overrides())
 }
 
-/// Saves the workspace shortcuts; digit's defaults leave nothing behind.
+/// Saves the workspace shortcuts; alkyon's defaults leave nothing behind.
 pub fn set_spaces(s: &Spaces) -> Result<(), String> {
     let mut t = for_writing(&path())?;
     if *s == Spaces::default() {
@@ -538,7 +538,7 @@ fn save(t: &toml::Table) -> Result<(), String> {
     if let Some(d) = file.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    let body = format!("# digit's shortcuts that differ from its defaults. Settings > Keyboard writes this file.\n{}", toml::to_string_pretty(t).map_err(|e| e.to_string())?);
+    let body = format!("# alkyon's shortcuts that differ from its defaults. Settings > Keyboard writes this file.\n{}", toml::to_string_pretty(t).map_err(|e| e.to_string())?);
     use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -603,7 +603,7 @@ pub fn all() -> Vec<Bind> {
 }
 
 /// The keys a shortcut is on now, written for people: "Super+Shift+E". None when it is
-/// turned off. Shown wherever digit mentions a shortcut, so it follows what the user set.
+/// turned off. Shown wherever alkyon mentions a shortcut, so it follows what the user set.
 pub fn shown(id: &str) -> Option<String> {
     // Panels ask while drawing; read keybinds.toml at most every two seconds.
     static CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<Bind>)>> = std::sync::Mutex::new(None);
@@ -772,7 +772,7 @@ mod tests {
 
     #[test]
     fn edits_preserve_invalid_shortcut_files() {
-        const CHILD: &str = "DIGIT_KEYBINDS_WRITE_TEST";
+        const CHILD: &str = "ALKYON_KEYBINDS_WRITE_TEST";
         if std::env::var_os(CHILD).is_some() {
             let file = path();
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -792,7 +792,7 @@ mod tests {
             assert!(set_custom(&[]).is_err());
             return;
         }
-        let root = std::env::temp_dir().join(format!("digit-keybinds-xdg-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-keybinds-xdg-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let result = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "keybinds::tests::edits_preserve_invalid_shortcut_files"])
@@ -925,7 +925,7 @@ mod tests {
 
     #[test]
     fn edits_write_lists_and_drop_what_they_replace() {
-        const CHILD: &str = "DIGIT_KEYBINDS_LIST_TEST";
+        const CHILD: &str = "ALKYON_KEYBINDS_LIST_TEST";
         if std::env::var_os(CHILD).is_some() {
             std::fs::create_dir_all(path().parent().unwrap()).unwrap();
             std::fs::write(path(), "[keys]\nsnap-area = 'SUPER + A'\nworkspace-2 = 'F2'\n").unwrap();
@@ -953,7 +953,7 @@ mod tests {
             assert!(!overrides().contains_key("workspaces"));
             return;
         }
-        let root = std::env::temp_dir().join(format!("digit-keybinds-list-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-keybinds-list-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let result = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "keybinds::tests::edits_write_lists_and_drop_what_they_replace"])

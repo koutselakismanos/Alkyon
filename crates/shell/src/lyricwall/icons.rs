@@ -18,7 +18,7 @@ pub enum Icon {
     Note,
     Map,
     Sparkle,
-    // Digit's own.
+    // Alkyon's own.
     Rain,
     City,
     Home,

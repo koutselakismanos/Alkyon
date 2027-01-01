@@ -1,6 +1,6 @@
 //! Speak to type: hold its keys and talk, or tap them, talk and tap again, and what was said is
 //! typed into the app in front. A pill at the bottom shows that it listens and the words so far.
-//! `digit hear` does the listening; it starts with the first use and goes after a while without.
+//! `alkyon hear` does the listening; it starts with the first use and goes after a while without.
 
 use crate::app::App;
 use crate::draw::{self, Face};
@@ -230,7 +230,7 @@ fn cancel() {
     hide();
 }
 
-/// Starts `digit hear` unless it runs.
+/// Starts `alkyon hear` unless it runs.
 fn worker() -> Result<(), String> {
     if WORKER.with(|w| w.borrow().is_some()) {
         return Ok(());
@@ -399,14 +399,14 @@ fn show(app: &Rc<App>, output: Option<String>, take: u64) {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-dictate"));
+    window.set_namespace(Some("alkyon-dictate"));
     window.set_anchor(Edge::Bottom, true);
     window.set_exclusive_zone(-1);
     window.set_margin(Edge::Bottom, (crate::dock::room(&kit::screens::name(&monitor))[2] + 24 - EDGE as i32).max(0));
     // The keyboard stays with the app that is written in.
     window.set_keyboard_mode(KeyboardMode::None);
     window.set_monitor(Some(&monitor));
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     let paint = Paint::new(w, h);
     crate::blur::glass(&window, &paint);
     let now = glib::monotonic_time();

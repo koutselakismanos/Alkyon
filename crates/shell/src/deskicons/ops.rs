@@ -97,7 +97,7 @@ pub(super) fn trash(d: &Rc<RefCell<Desktop>>, paths: Vec<PathBuf>) {
                     }
                     gone.push(entry);
                 }
-                Err(e) => eprintln!("digit: desktop trash: {e}"),
+                Err(e) => eprintln!("alkyon: desktop trash: {e}"),
             }
         }
         remember(gone);

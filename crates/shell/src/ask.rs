@@ -82,7 +82,7 @@ async fn run(who: Who, question: String, heard: impl Fn(&str)) -> Result<(), Tro
         Who::Claude(model) => {
             let program = glib::find_program_in_path("claude").or_else(|| Some(glib::home_dir().join(".local/bin/claude")).filter(|p| p.is_file())).ok_or(Trouble::Missing)?;
             // An empty directory of its own, so no project's files are loaded.
-            let dir = glib::user_cache_dir().join("digit");
+            let dir = glib::user_cache_dir().join("alkyon");
             std::fs::create_dir_all(&dir).map_err(|e| failed(&e.to_string()))?;
             let system = prompt();
             let mut argv = vec![program.as_os_str()];

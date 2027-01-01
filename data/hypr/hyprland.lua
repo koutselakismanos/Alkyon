@@ -1,5 +1,5 @@
--- Digit-owned entry for Hyprland with Digit. Replaced on update.
--- Put your additions in user.lua; it loads last and Digit never changes it.
+-- Alkyon-owned entry for Hyprland with Alkyon. Replaced on update.
+-- Put your additions in user.lua; it loads last and Alkyon never changes it.
 
-require("digit")
+require("alkyon")
 require("user")

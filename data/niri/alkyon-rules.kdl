@@ -1,4 +1,4 @@
-// Window rules digit needs. Written by digit.
+// Window rules alkyon needs. Written by alkyon.
 
 window-rule {
     match app-id="steam" title=r#"^notificationtoasts_\d+_desktop$"#
@@ -7,4 +7,4 @@ window-rule {
 }
 
 // Free window placement, from Settings > Desktop > Windows.
-include optional=true "../digit-windows.kdl"
+include optional=true "../alkyon-windows.kdl"

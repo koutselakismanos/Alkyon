@@ -29,7 +29,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Steady {
-        const NAME: &'static str = "DigitSteadyIcon";
+        const NAME: &'static str = "AlkyonSteadyIcon";
         type Type = super::Steady;
         type Interfaces = (gdk::Paintable,);
     }
@@ -162,7 +162,7 @@ mod tests {
         if !alone("svgicon::tests::icon_with_empty_text_draws_at_many_sizes_without_aborting") || gtk::init().is_err() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("digit-svgicon-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-svgicon-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("empty-text.svg");
         std::fs::write(&path, EMPTY_TEXT_SVG).unwrap();

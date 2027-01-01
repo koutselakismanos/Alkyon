@@ -171,7 +171,7 @@ pub fn overview() {
 }
 
 pub fn screenshot() {
-    let argv: [&std::ffi::OsStr; 1] = ["digit-snap".as_ref()];
+    let argv: [&std::ffi::OsStr; 1] = ["alkyon-snap".as_ref()];
     if gtk::gio::Subprocess::newv(&argv, gtk::gio::SubprocessFlags::STDOUT_SILENCE | gtk::gio::SubprocessFlags::STDERR_SILENCE).is_err() {
         std::thread::spawn(|| niri(json!({ "Action": { "Screenshot": { "show_pointer": false } } })));
     }
@@ -417,7 +417,7 @@ fn snapshot(tx: &async_channel::Sender<Feed>, last: &mut (Vec<Running>, Vec<Spac
 }
 
 /// Screenshot and colour picker tools read the screen through the same capture path; that is not screen sharing.
-const CAPTURE_TOOLS: [&str; 6] = ["digit-snap", "grim", "hyprpicker", "hyprshot", "wayfreeze", "flameshot"];
+const CAPTURE_TOOLS: [&str; 6] = ["alkyon-snap", "grim", "hyprpicker", "hyprshot", "wayfreeze", "flameshot"];
 
 fn capture_tool_running() -> bool {
     let Ok(procs) = std::fs::read_dir("/proc") else { return false };
@@ -534,10 +534,10 @@ pub fn watch(app: &std::rc::Rc<crate::app::App>) {
     let (tx, rx) = async_channel::bounded::<Feed>(16);
     match kit::wm::which() {
         kit::wm::Wm::Niri => {
-            let _ = std::thread::Builder::new().name("digit-niri".into()).stack_size(128 * 1024).spawn(move || events(tx));
+            let _ = std::thread::Builder::new().name("alkyon-niri".into()).stack_size(128 * 1024).spawn(move || events(tx));
         }
         kit::wm::Wm::Hyprland => {
-            let _ = std::thread::Builder::new().name("digit-hypr".into()).stack_size(128 * 1024).spawn(move || hypr_events(tx));
+            let _ = std::thread::Builder::new().name("alkyon-hypr".into()).stack_size(128 * 1024).spawn(move || hypr_events(tx));
         }
         kit::wm::Wm::Other => return,
     }
@@ -550,7 +550,7 @@ pub fn watch(app: &std::rc::Rc<crate::app::App>) {
         while let Ok(feed) = rx.recv().await {
             let Some(app) = weak.upgrade() else { break };
             match feed {
-                // digit's own recorder shows as recording, not as someone sharing the screen. Only what
+                // alkyon's own recorder shows as recording, not as someone sharing the screen. Only what
                 // it gets through the portal is a cast.
                 Feed::Casts(n) if n > 0 && crate::gsr::casting() => {}
                 // A screenshot is a cast that starts and stops within a moment; only a cast that is

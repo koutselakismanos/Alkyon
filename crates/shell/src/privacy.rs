@@ -15,7 +15,7 @@ pub enum Light {
     Camera,
     Mic,
     Screen,
-    /// Digit's own recorder, and what it's doing.
+    /// Alkyon's own recorder, and what it's doing.
     Record(Mode),
 }
 
@@ -54,14 +54,14 @@ impl Light {
 #[derive(Clone, Default, PartialEq)]
 pub struct Lights {
     pub camera: Vec<String>,
-    /// Who listens to the microphone, digit's own recorder aside.
+    /// Who listens to the microphone, alkyon's own recorder aside.
     pub mic: Vec<String>,
-    /// Digit's own recorder has the microphone in what it records.
+    /// Alkyon's own recorder has the microphone in what it records.
     pub taped: bool,
     pub talk: Vec<String>,
-    /// Who shares the screen, digit's own recorder aside.
+    /// Who shares the screen, alkyon's own recorder aside.
     pub screen: usize,
-    /// What digit's own recorder is doing.
+    /// What alkyon's own recorder is doing.
     pub record: Option<Mode>,
 }
 

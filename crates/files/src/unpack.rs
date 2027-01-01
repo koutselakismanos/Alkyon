@@ -100,7 +100,7 @@ async fn next(mut queue: VecDeque<Archive>) {
 
 fn start(a: Archive, password: Option<Secret>) {
     // Keep the final name free even when the archive contains a folder of that name.
-    let Some(stage) = glib::mkdtemp_full(a.dir.join(".digit-extract-XXXXXX"), 0o777) else {
+    let Some(stage) = glib::mkdtemp_full(a.dir.join(".alkyon-extract-XXXXXX"), 0o777) else {
         return crate::toast("Couldn't create the folder");
     };
     let (path, into) = (a.path.to_string_lossy(), stage.to_string_lossy());
@@ -222,7 +222,7 @@ mod tests {
         if ["bwrap", "tar", "zip", "unzip"].iter().any(|p| glib::find_program_in_path(p).is_none()) {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("digit-jailed-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-jailed-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "hello").unwrap();
@@ -255,7 +255,7 @@ mod tests {
         if glib::find_program_in_path("7z").is_none() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("digit-unpack-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-unpack-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "hello").unwrap();

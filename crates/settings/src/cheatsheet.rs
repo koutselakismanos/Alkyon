@@ -171,9 +171,9 @@ fn open(app: &gtk::Application) {
     window.set_decorated(false);
     kit::scroll::smooth(&window);
     if overlay {
-        window.add_css_class("digit-dialog");
+        window.add_css_class("alkyon-dialog");
         window.init_layer_shell();
-        window.set_namespace(Some("digit-settings"));
+        window.set_namespace(Some("alkyon-settings"));
         window.set_layer(Layer::Overlay);
         window.set_keyboard_mode(KeyboardMode::Exclusive);
         for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
@@ -181,7 +181,7 @@ fn open(app: &gtk::Application) {
         }
         window.set_exclusive_zone(-1);
     } else {
-        window.add_css_class("digit-settings");
+        window.add_css_class("alkyon-settings");
     }
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     root.add_css_class("cheat");
@@ -232,7 +232,7 @@ fn open(app: &gtk::Application) {
     let columns = gtk::Box::new(gtk::Orientation::Horizontal, 18);
     columns.set_homogeneous(true);
     columns.add_css_class("cheat-body");
-    let empty = ui::text(if kit::setup::kind().is_some() { "No shortcut matches" } else { "digit sets shortcuts on Hyprland and niri" }, "cheat-empty");
+    let empty = ui::text(if kit::setup::kind().is_some() { "No shortcut matches" } else { "alkyon sets shortcuts on Hyprland and niri" }, "cheat-empty");
     empty.set_halign(gtk::Align::Center);
     empty.set_visible(shown.is_empty());
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);

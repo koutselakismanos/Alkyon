@@ -221,7 +221,7 @@ pub fn convert(infos: Vec<gio::FileInfo>, ext: &str) {
             }
             Family::Document => {
                 let Some(out) = out_path(&src, &ext, "") else { continue };
-                let work = dir.join(format!(".digit-convert-{}", glib::random_int()));
+                let work = dir.join(format!(".alkyon-convert-{}", glib::random_int()));
                 if std::fs::create_dir(&work).is_err() {
                     let _ = std::fs::remove_file(&out);
                     continue;
@@ -618,7 +618,7 @@ mod tests {
     /// With the tools that are here: each alone turns pictures into all it says it can.
     #[test]
     fn each_tool_alone_turns_pictures_into_what_is_offered() {
-        let dir = std::env::temp_dir().join(format!("digit-paint-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-paint-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let ran = |argv: &[String]| std::process::Command::new(&argv[0]).args(&argv[1..]).output().unwrap();
         for with in Painter::ALL.into_iter().filter(|p| has(p.bin())) {
@@ -655,7 +655,7 @@ mod tests {
 
     #[test]
     fn pictures_with_one_name_are_converted_side_by_side() {
-        let dir = std::env::temp_dir().join(format!("digit-convert-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-convert-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let names = [("photo.jpg", "png", ""), ("photo.webp", "png", ""), ("photo.jpg", "jpg", " (smaller)")].map(|(from, ext, suffix)| out_path(&dir.join(from), ext, suffix).unwrap().file_name().unwrap().to_string_lossy().into_owned());
         assert_eq!(names, ["photo.png", "photo (2).png", "photo (smaller).jpg"]);

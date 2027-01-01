@@ -1,4 +1,4 @@
-//! Digit's styles in which the words come round one after the other, large while they're sung and
+//! Alkyon's styles in which the words come round one after the other, large while they're sung and
 //! small before and after that: on a drum, through a lens, between their neighbors, turning round
 //! a pole, and along a circle; and the one in which a word or two are as wide as the screen. Lines
 //! in a row go on in the same one.

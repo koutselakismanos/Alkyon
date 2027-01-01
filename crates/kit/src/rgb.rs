@@ -8,8 +8,8 @@ const KEY: &str = "rgb_lighting";
 pub const LOGIN: &str = "rgb_on_login";
 /// RGB lighting is off until turned on in Settings; nothing runs OpenRGB before that.
 pub const ENABLED: &str = "rgb_enabled";
-/// The user service Digit starts the server as. Only this one is ever stopped.
-const UNIT: &str = "digit-openrgb.service";
+/// The user service Alkyon starts the server as. Only this one is ever stopped.
+const UNIT: &str = "alkyon-openrgb.service";
 const PORT: u16 = 6742;
 
 pub fn enabled() -> bool {
@@ -59,7 +59,7 @@ async fn systemd(args: &[&str]) -> Result<(), String> {
     Err(err.as_deref().and_then(|e| e.lines().last()).unwrap_or("systemd failed").chars().take(160).collect())
 }
 
-/// Starts the server as a user service of its own, not a child of Digit, unless one runs. It
+/// Starts the server as a user service of its own, not a child of Alkyon, unless one runs. It
 /// runs for as long as RGB lighting is on: each change then skips a hardware scan.
 pub async fn start_server() -> Result<(), String> {
     if server_running() { return Ok(()) }
@@ -69,7 +69,7 @@ pub async fn start_server() -> Result<(), String> {
         "--", program, "--server", "--server-host", "127.0.0.1"]).await
 }
 
-/// Stops the server Digit started, if it runs; one started some other way keeps running.
+/// Stops the server Alkyon started, if it runs; one started some other way keeps running.
 pub async fn stop_server() {
     let _ = systemd(&["systemctl", "--user", "--quiet", "stop", UNIT]).await;
 }
@@ -298,7 +298,7 @@ async fn run(guard: &std::fs::File, args: &[String]) -> Result<String, String> {
 // Serialize hardware discovery and writes across Settings and the shell.
 async fn lock() -> Result<std::fs::File, String> {
     let file = std::fs::OpenOptions::new().write(true).create(true).truncate(false)
-        .open(glib::user_runtime_dir().join("digit-openrgb.lock")).map_err(|e| e.to_string())?;
+        .open(glib::user_runtime_dir().join("alkyon-openrgb.lock")).map_err(|e| e.to_string())?;
     for _ in 0..300 {
         if file.try_lock().is_ok() {
             settle_server().await;
@@ -310,7 +310,7 @@ async fn lock() -> Result<std::fs::File, String> {
 }
 
 fn cache_path() -> std::path::PathBuf {
-    glib::user_runtime_dir().join("digit-openrgb-v1.json")
+    glib::user_runtime_dir().join("alkyon-openrgb-v1.json")
 }
 
 pub fn invalidate() {
@@ -320,7 +320,7 @@ pub fn invalidate() {
 // USB device numbers change even on a reconnect to the same port.
 pub fn usb_snapshot() -> Option<Vec<String>> {
     #[cfg(test)]
-    if let Some(dir) = std::env::var_os("DIGIT_RGB_TEST") {
+    if let Some(dir) = std::env::var_os("ALKYON_RGB_TEST") {
         return Some(vec![std::fs::read_to_string(std::path::PathBuf::from(dir).join("usb")).unwrap_or_default()]);
     }
     let mut ids = Vec::new();
@@ -567,7 +567,7 @@ mod integration {
     #[test]
     fn apply_restore_and_profiles_use_an_isolated_cli() {
         const CASE: &str = "rgb::integration::apply_restore_and_profiles_use_an_isolated_cli";
-        if let Some(dir) = std::env::var_os("DIGIT_RGB_TEST") {
+        if let Some(dir) = std::env::var_os("ALKYON_RGB_TEST") {
             let dir = std::path::PathBuf::from(dir);
             assert_eq!(glib::find_program_in_path("openrgb").unwrap(), dir.join("openrgb"));
             glib::MainContext::new().block_on(async {
@@ -642,11 +642,11 @@ mod integration {
             });
             return;
         }
-        let dir = std::env::temp_dir().join(format!("digit-rgb-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-rgb-test-{}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
         let mock = dir.join("openrgb");
         std::fs::write(&mock, r#"#!/bin/sh
-cd "$DIGIT_RGB_TEST" || exit 1
+cd "$ALKYON_RGB_TEST" || exit 1
 [ ! -e fail ] || exit 1
 if [ -e legacy ]; then
     case "$1" in
@@ -666,7 +666,7 @@ esac
 "#).unwrap();
         std::fs::set_permissions(&mock, std::fs::Permissions::from_mode(0o700)).unwrap();
         let result = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", CASE, "--nocapture"]).env("DIGIT_RGB_TEST", &dir).env("PATH", &dir)
+            .args(["--exact", CASE, "--nocapture"]).env("ALKYON_RGB_TEST", &dir).env("PATH", &dir)
             .env("XDG_CONFIG_HOME", &dir).env("XDG_RUNTIME_DIR", &dir).env("XDG_STATE_HOME", &dir).output().unwrap();
         std::fs::remove_dir_all(dir).unwrap();
         assert!(result.status.success(), "{}{}", String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr));

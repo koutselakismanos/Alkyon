@@ -20,7 +20,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Tiles {
-        const NAME: &'static str = "DigitTiles";
+        const NAME: &'static str = "AlkyonTiles";
         type Type = super::Tiles;
         type ParentType = gtk::LayoutManager;
     }
@@ -57,7 +57,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Across {
-        const NAME: &'static str = "DigitAcross";
+        const NAME: &'static str = "AlkyonAcross";
         type Type = super::Across;
         type ParentType = gtk::LayoutManager;
     }
@@ -97,7 +97,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Slim {
-        const NAME: &'static str = "DigitSlim";
+        const NAME: &'static str = "AlkyonSlim";
         type Type = super::Slim;
         type ParentType = gtk::LayoutManager;
     }
@@ -266,7 +266,7 @@ pub fn row(icon: Option<&str>, name: &str, sub: &str) -> (gtk::Box, gtk::Box) {
     // The control may come before the row has its place, or after.
     let list = controls.clone();
     row.connect_parent_notify(move |row| settle(row, &list));
-    kit::tag::set(&row, "digit-controls", controls);
+    kit::tag::set(&row, "alkyon-controls", controls);
     (row, end)
 }
 

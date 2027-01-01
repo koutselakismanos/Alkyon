@@ -1,6 +1,6 @@
 //! Writing a file whole or not at all: the bytes go to a new file beside it, which is synced and
 //! then renamed over it, so a crash or a full disk leaves the old file or the new one, never
-//! part of either. Every state and settings file Digit keeps is written this way.
+//! part of either. Every state and settings file Alkyon keeps is written this way.
 
 use std::collections::HashMap;
 use std::io::{self, Write};
@@ -19,7 +19,7 @@ pub(crate) fn write_mode(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()>
     std::fs::create_dir_all(parent)?;
     let name = path.file_name().ok_or_else(|| io::Error::other("no file name"))?.to_string_lossy();
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    // A name nobody else is writing to, even another Digit program saving the same file.
+    // A name nobody else is writing to, even another Alkyon program saving the same file.
     let (tmp, mut file) = loop {
         let tmp = parent.join(format!(".{name}.{}.{}.new", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         match std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&tmp) {
@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn a_write_behind_lands_without_the_main_loop_running() {
-        let dir = std::env::temp_dir().join(format!("digit-atomic-behind-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-atomic-behind-{}", std::process::id()));
         let file = dir.join("history");
         let ctx = gtk::glib::MainContext::new();
         ctx.with_thread_default(|| write_behind(file.clone(), b"kept".to_vec(), |_| {})).unwrap();
@@ -112,7 +112,7 @@ mod tests {
 
     #[test]
     fn an_older_write_never_lands_over_a_newer_one() {
-        let dir = std::env::temp_dir().join(format!("digit-atomic-order-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-atomic-order-{}", std::process::id()));
         let file = dir.join("history");
         let (first, second) = (ASKED.fetch_add(1, Ordering::Relaxed), ASKED.fetch_add(1, Ordering::Relaxed));
         // The second lands first; the first, coming after it, is dropped.
@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn a_write_replaces_the_file_whole_and_a_failed_one_keeps_the_old() {
-        let dir = std::env::temp_dir().join(format!("digit-atomic-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-atomic-{}", std::process::id()));
         let file = dir.join("nested/state.json");
         write(&file, "original").unwrap();
         write(&file, "replacement").unwrap();

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::os::unix::ffi::OsStrExt;
 use std::process::Command;
 
-const HELPER: &str = "/usr/lib/digit/device-support";
+const HELPER: &str = "/usr/lib/alkyon/device-support";
 pub const DISABLED: &str = "device_support_disabled";
 const SHOWN: &str = "device_support_shown";
 const DECLINED: &str = "device_support_declined";
@@ -23,13 +23,13 @@ impl Model {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum PreviousAccess {
-    Digit,
+    Alkyon,
     System,
 }
 
 fn previous_access(prefs: &toml::Table, model: Model) -> Option<PreviousAccess> {
     match prefs.get(DISABLED)?.get(model.key())?.as_str()? {
-        "digit" => Some(PreviousAccess::Digit),
+        "alkyon" => Some(PreviousAccess::Alkyon),
         "system" => Some(PreviousAccess::System),
         _ => None,
     }
@@ -43,7 +43,7 @@ pub struct Receiver {
     consent: String,
     pub accessible: bool,
     pub managed: bool,
-    // A removed Digit rule can leave its old ACL in place until unplug.
+    // A removed Alkyon rule can leave its old ACL in place until unplug.
     disabled: Option<PreviousAccess>,
 }
 
@@ -95,7 +95,7 @@ impl Receiver {
 
     pub fn changes_rule(&self, enable: bool) -> bool {
         if enable {
-            !self.managed && (!self.accessible || self.disabled == Some(PreviousAccess::Digit))
+            !self.managed && (!self.accessible || self.disabled == Some(PreviousAccess::Alkyon))
         } else {
             self.managed
         }
@@ -106,7 +106,7 @@ impl Receiver {
             if enable {
                 t.remove(self.model.key());
             } else {
-                t.insert(self.model.key().into(), if self.managed { "digit" } else { "system" }.into());
+                t.insert(self.model.key().into(), if self.managed { "alkyon" } else { "system" }.into());
             }
         })
     }
@@ -206,7 +206,7 @@ pub fn watch(refresh: impl Fn() + 'static) -> Option<gtk::gio::FileMonitor> {
 
 #[test]
 fn declining_is_persistent_per_receiver_and_preserves_broken_preferences() {
-    if std::env::var_os("DIGIT_CONSENT_TEST").is_some() {
+    if std::env::var_os("ALKYON_CONSENT_TEST").is_some() {
         let mut device = Receiver {
             model: Model::BarracudaChroma, node: "/dev/test".into(), id: "a".into(),
             consent: "one".into(), accessible: false, managed: false, disabled: None,
@@ -252,11 +252,11 @@ fn declining_is_persistent_per_receiver_and_preserves_broken_preferences() {
         assert_eq!(fs::read_to_string(crate::prefs::path()).unwrap(), "broken = [");
         return;
     }
-    let root = std::env::temp_dir().join(format!("digit-consent-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("alkyon-consent-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let status = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "device_support::declining_is_persistent_per_receiver_and_preserves_broken_preferences"])
-        .env("DIGIT_CONSENT_TEST", "1").env("XDG_CONFIG_HOME", &root).status().unwrap();
+        .env("ALKYON_CONSENT_TEST", "1").env("XDG_CONFIG_HOME", &root).status().unwrap();
     fs::remove_dir_all(root).unwrap();
     assert!(status.success());
 }

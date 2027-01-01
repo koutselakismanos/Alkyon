@@ -52,7 +52,7 @@ pub enum Command {
 }
 
 impl Command {
-    /// The media key's action ("play", "next", "previous"), as `digitctl key` names it.
+    /// The media key's action ("play", "next", "previous"), as `alkyonctl key` names it.
     pub fn from_key(action: &str) -> Option<Self> {
         match action {
             "play" => Some(Command::PlayPause),
@@ -74,7 +74,7 @@ impl Command {
 
 /// A media key: the player the notch shows takes it, so the keys and the notch agree on which
 /// player they mean. Without one, `playerctl` takes it as before ("unhandled" sends it there,
-/// see `digit key`), unless some players are kept out: then nothing is played rather than a
+/// see `alkyon key`), unless some players are kept out: then nothing is played rather than a
 /// player the user keeps out.
 pub fn key(app: &App, action: &str) -> &'static str {
     let Some(cmd) = Command::from_key(action) else { return "unhandled" };
@@ -165,7 +165,7 @@ impl Players {
             loop {
                 if players.0.borrow().app.upgrade().is_none() { break; }
                 if let Err(e) = players.run().await {
-                    eprintln!("digit: media: {e}");
+                    eprintln!("alkyon: media: {e}");
                 }
                 let names: Vec<_> = players.0.borrow().entries.keys().cloned().collect();
                 players.0.borrow_mut().pending.clear();
@@ -213,7 +213,7 @@ impl Players {
         let conn = conn.clone();
         glib::spawn_future_local(async move {
             if let Err(e) = this.watch(conn, name.clone(), generation).await {
-                eprintln!("digit: {name}: {e}");
+                eprintln!("alkyon: {name}: {e}");
             }
         });
     }
@@ -569,7 +569,7 @@ impl Players {
                 Command::Previous => proxy.previous().await,
             };
             if let Err(e) = r {
-                eprintln!("digit: media command: {e}");
+                eprintln!("alkyon: media command: {e}");
             }
         });
     }
@@ -627,7 +627,7 @@ impl Players {
             if absolute.is_err() {
                 let current = proxy.position().await.unwrap_or(0);
                 if let Err(e) = proxy.seek(target_us - current).await {
-                    eprintln!("digit: media seek: {e}");
+                    eprintln!("alkyon: media seek: {e}");
                 }
             }
         });

@@ -373,7 +373,7 @@ pub fn watch(app: &Rc<App>) {
         return;
     }
     let (tx, rx) = async_channel::unbounded();
-    let _ = std::thread::Builder::new().name("digit-tether".into()).spawn(move || follow(tx));
+    let _ = std::thread::Builder::new().name("alkyon-tether".into()).spawn(move || follow(tx));
     let weak: Weak<App> = Rc::downgrade(app);
     glib::spawn_future_local(async move {
         while let Ok(link) = rx.recv().await {

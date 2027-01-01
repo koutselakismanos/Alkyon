@@ -538,7 +538,7 @@ pub static PRESETS: &[Preset] = &[
     Preset::new("rings", L::Focus).enter(Enter::Burst).weight(W_BLACK).exit(Exit::Zoom).words(1, 7),
     Preset::new("heartbeat", L::Focus).enter(Enter::Heartbeat).weight(W_HEAVY).caption().words(1, 8).signature(),
     Preset::new("ticker", L::Focus).enter(Enter::Ticker).deco(Deco::Card).size(0.7).words(1, 8),
-    // --- digit's own: lines that turn into each other, and what a song's story asks for ---
+    // --- alkyon's own: lines that turn into each other, and what a song's story asks for ---
     Preset::new("morph", L::Morph).words(1, 11).slow(4.5),
     Preset::new("constellation", L::Stars).weight(W_REGULAR).words(1, 9).slow(3.5),
     Preset::new("vinyl", L::Vinyl).weight(W_BOLD).words(2, 12).slow(4.5),

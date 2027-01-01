@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn the_screen_is_where_it_was_asked_to_be_not_where_the_driver_dims_it() {
-        let dev = std::env::temp_dir().join(format!("digit-backlight-{}", std::process::id()));
+        let dev = std::env::temp_dir().join(format!("alkyon-backlight-{}", std::process::id()));
         std::fs::create_dir_all(&dev).unwrap();
         std::fs::write(dev.join("brightness"), "160\n").unwrap();
         std::fs::write(dev.join("actual_brightness"), "100\n").unwrap();

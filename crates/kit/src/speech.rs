@@ -72,7 +72,7 @@ const PARAKEET: Source = Source {
 const SOURCES: [Source; 2] = [RUNTIME, PARAKEET];
 
 pub fn dir() -> PathBuf {
-    glib::user_data_dir().join("digit/speech")
+    glib::user_data_dir().join("alkyon/speech")
 }
 
 /// Holds libsherpa-onnx-c-api.so and libonnxruntime.so.

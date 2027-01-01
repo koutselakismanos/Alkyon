@@ -1,4 +1,4 @@
-//! A launch through D-Bus or systemd can lose DIGIT_SESSION. Prefer the
+//! A launch through D-Bus or systemd can lose ALKYON_SESSION. Prefer the
 //! compositor's startup config over stale markers from another login.
 use super::Kind;
 use std::ffi::OsStr;
@@ -29,7 +29,7 @@ fn startup(args: &[u8], env: &[u8], kind: Kind) -> Session {
     if kind == Kind::Niri && config.is_none() {
         config = var(b"NIRI_CONFIG=").map(|s| PathBuf::from(OsStr::from_bytes(s)));
     }
-    Session { config, marker: var(b"DIGIT_SESSION=").and_then(|s| std::str::from_utf8(s).ok()).map(str::to_owned) }
+    Session { config, marker: var(b"ALKYON_SESSION=").and_then(|s| std::str::from_utf8(s).ok()).map(str::to_owned) }
 }
 
 fn inspect(kind: Kind) -> Option<Session> {
@@ -71,12 +71,12 @@ fn matches(kind: Kind, session: &Session, marker: Option<&str>, desktop: Option<
     if let Some(value) = session.marker.as_deref().or(marker) {
         return value == name;
     }
-    desktop.and_then(|s| Path::new(s).file_stem()).is_some_and(|s| s == OsStr::new(&format!("digit-{name}")))
+    desktop.and_then(|s| Path::new(s).file_stem()).is_some_and(|s| s == OsStr::new(&format!("alkyon-{name}")))
 }
 
 pub(crate) fn owns(kind: Kind) -> bool {
     if super::kind() != Some(kind) { return false; }
-    let marker = std::env::var("DIGIT_SESSION").ok();
+    let marker = std::env::var("ALKYON_SESSION").ok();
     if let Some(peer) = current(kind) {
         // A failed prepare can fall back to a plain compositor under the
         // same display-manager session name.
@@ -101,9 +101,9 @@ mod tests {
         let env = format!("NIRI_CONFIG={}\0", crate::niriconf::niri().join("config.kdl").display());
         assert!(matches(niri, &startup(b"niri\0--session", env.as_bytes(), niri), None, None));
         let other = startup(b"niri\0-c\0/tmp/other.kdl", env.as_bytes(), niri);
-        assert!(!matches(niri, &other, Some("niri"), Some("digit-niri")));
+        assert!(!matches(niri, &other, Some("niri"), Some("alkyon-niri")));
         assert!(!matches(hypr, &Session::default(), None, Some("Hyprland")));
-        assert!(matches(hypr, &Session::default(), None, Some("digit-hyprland")));
-        assert!(!matches(niri, &Session::default(), None, Some("digit-hyprland")));
+        assert!(matches(hypr, &Session::default(), None, Some("alkyon-hyprland")));
+        assert!(!matches(niri, &Session::default(), None, Some("alkyon-hyprland")));
     }
 }
