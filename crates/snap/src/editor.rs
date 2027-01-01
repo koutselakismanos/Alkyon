@@ -123,9 +123,9 @@ fn open_base(app: &gtk::Application, base: draw::Base, output: String, origin: R
     window.set_decorated(false);
     window.set_resizable(true);
     if mode == EditorMode::Overlay {
-        window.add_css_class("digit-dialog");
+        window.add_css_class("alkyon-dialog");
         window.init_layer_shell();
-        window.set_namespace(Some("digit-snap-editor"));
+        window.set_namespace(Some("alkyon-snap-editor"));
         window.set_layer(Layer::Overlay);
         window.set_keyboard_mode(KeyboardMode::Exclusive);
         for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
@@ -133,7 +133,7 @@ fn open_base(app: &gtk::Application, base: draw::Base, output: String, origin: R
         }
         window.set_exclusive_zone(-1);
     } else {
-        window.add_css_class("digit-settings");
+        window.add_css_class("alkyon-settings");
         window.add_css_class("snap-window");
     }
     let area = gtk::DrawingArea::new();

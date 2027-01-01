@@ -118,7 +118,7 @@ const PAGES: [(&str, &str, &str, &str, &str); 23] = [
     ("network", "Network and Wi-Fi", "Settings", "language", "wifi wi-fi wireless wlan network internet hotspot password ssid ethernet wired lan dns ip router vpn wireguard"),
     ("bluetooth", "Bluetooth", "Settings", "bluetooth", "bluetooth pair pairing headphones headset mouse keyboard controller adapter blueman"),
     ("displays", "Displays", "Settings", "monitor", "display displays monitor monitors screen resolution refresh rate hz scale rotation arrange"),
-    ("welcome", "Welcome tour", "Set up Digit", "waving_hand", "welcome tour onboarding setup start intro getting started wizard"),
+    ("welcome", "Welcome tour", "Set up Alkyon", "waving_hand", "welcome tour onboarding setup start intro getting started wizard"),
     ("overview", "About this computer", "System overview", "info", "about system computer hardware memory disk processor gpu overview"),
     ("updates", "Software updates", "Settings", "system_update_alt", "update updates upgrade security patch packages"),
     ("apps", "Default and startup apps", "Settings", "apps", "apps applications default startup autostart browser"),
@@ -153,7 +153,7 @@ fn prism_item(ins: &crate::prism::Instance, score: i32) -> Option<Item> {
     Some(Item { kind: Kind::Prism, act: Act::Spawn(argv), title: ins.name.clone(), detail, look, score })
 }
 
-/// A page or row in digit Settings, from the index Settings writes for Spotlight.
+/// A page or row in alkyon Settings, from the index Settings writes for Spotlight.
 #[derive(Clone, serde::Deserialize)]
 struct Setting {
     title: String,
@@ -169,7 +169,7 @@ struct Setting {
 
 impl Setting {
     fn item(&self, score: i32) -> Item {
-        Item { kind: Kind::Settings, act: Act::Spawn(vec!["digit-settings".into(), self.link.clone()]), title: self.title.clone(), detail: if self.page { "Settings".into() } else { self.place.clone() }, look: Look::Symbol(self.icon.clone().into()), score }
+        Item { kind: Kind::Settings, act: Act::Spawn(vec!["alkyon-settings".into(), self.link.clone()]), title: self.title.clone(), detail: if self.page { "Settings".into() } else { self.place.clone() }, look: Look::Symbol(self.icon.clone().into()), score }
     }
 }
 
@@ -199,12 +199,12 @@ impl SettingsIndex {
     }
 
     fn refresh(&mut self) {
-        let path = glib::user_cache_dir().join("digit/settings-index.json");
+        let path = glib::user_cache_dir().join("alkyon/settings-index.json");
         self.read(&path);
         if self.rebuilding.get() { return; }
-        let built = glib::find_program_in_path("digit-settings").and_then(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
+        let built = glib::find_program_in_path("alkyon-settings").and_then(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
         if self.stamp.is_some_and(|(_, _, made)| built.is_none_or(|b| made >= b)) { return; }
-        let argv: [&std::ffi::OsStr; 2] = ["digit-settings".as_ref(), "--index".as_ref()];
+        let argv: [&std::ffi::OsStr; 2] = ["alkyon-settings".as_ref(), "--index".as_ref()];
         if let Ok(child) = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE) {
             let rebuilding = self.rebuilding.clone();
             rebuilding.set(true);
@@ -554,16 +554,16 @@ impl Launcher {
         let window = gtk::Window::new();
         window.init_layer_shell();
         window.set_layer(Layer::Overlay);
-        window.set_namespace(Some("digit-launcher"));
+        window.set_namespace(Some("alkyon-launcher"));
         window.set_anchor(Edge::Top, true);
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::None);
-        window.add_css_class("digit");
+        window.add_css_class("alkyon");
         window.set_default_size(SURFACE_W as i32, SURFACE_H as i32);
         let canvas: Canvas = glib::Object::new();
         canvas.set_size_request(SURFACE_W as i32, SURFACE_H as i32);
         let field = gtk::Text::new();
-        field.add_css_class("digit-field");
+        field.add_css_class("alkyon-field");
         field.set_valign(gtk::Align::Start);
         field.set_halign(gtk::Align::Start);
         field.set_margin_top((PAD + (BAR - 34.0) / 2.0) as i32);
@@ -886,7 +886,7 @@ impl Launcher {
             s.found.clear();
             s.found_q.clear();
             s.opening = s.opening.wrapping_add(1);
-            s.files_focus = focused.as_ref().is_some_and(|(_, id)| id.eq_ignore_ascii_case("dev.digit.Files"));
+            s.files_focus = focused.as_ref().is_some_and(|(_, id)| id.eq_ignore_ascii_case("dev.alkyon.Files"));
             s.files_folder = None;
             if s.scrim.is_none() {
                 let monitor = s.window.monitor();
@@ -924,7 +924,7 @@ impl Launcher {
             {
                 let mut s = state.borrow_mut();
                 if !s.open || s.opening != opening { return; }
-                s.files_focus = focused.as_ref().is_some_and(|(id, _)| id.eq_ignore_ascii_case("dev.digit.Files"));
+                s.files_focus = focused.as_ref().is_some_and(|(id, _)| id.eq_ignore_ascii_case("dev.alkyon.Files"));
                 s.files_folder = focused.and_then(|(_, title)| title).filter(|t| !t.is_empty());
                 s.windows = windows;
                 s.prism = instances;
@@ -1022,9 +1022,9 @@ impl Launcher {
         // With the smooth caret on, GTK's own caret hides and the launcher draws one that glides.
         let caret = if s.smooth_caret() { "transparent".to_string() } else { draw::css(pal.accent) };
         s.css.load_from_string(&format!(
-            "text.digit-field {{ background: none; border: none; box-shadow: none; padding: 0; min-height: 34px; font-family: \"{}\"; font-size: 22px; font-weight: 420; color: {}; caret-color: {}; }}
-             text.digit-field > placeholder {{ color: {}; }}
-             text.digit-field > selection {{ background-color: {}; color: {}; }}",
+            "text.alkyon-field {{ background: none; border: none; box-shadow: none; padding: 0; min-height: 34px; font-family: \"{}\"; font-size: 22px; font-weight: 420; color: {}; caret-color: {}; }}
+             text.alkyon-field > placeholder {{ color: {}; }}
+             text.alkyon-field > selection {{ background-color: {}; color: {}; }}",
             s.app.cfg.font,
             draw::css(pal.ink_main),
             caret,
@@ -1304,7 +1304,7 @@ impl Launcher {
                 for (key, title, symbol, keys) in POWER {
                     let hit = keys.split_whitespace().filter_map(|k| score(&q, k)).max().or_else(|| score(&q, &fold(title)));
                     if let Some(hit) = hit.filter(|_| q.chars().count() >= 3) {
-                        items.push(Item { kind: Kind::Settings, act: Act::Spawn(vec!["digitctl".into(), "key".into(), key.into()]), title: title.into(), detail: "System".into(), look: Look::Symbol(symbol.into()), score: hit - 180 });
+                        items.push(Item { kind: Kind::Settings, act: Act::Spawn(vec!["alkyonctl".into(), "key".into(), key.into()]), title: title.into(), detail: "System".into(), look: Look::Symbol(symbol.into()), score: hit - 180 });
                     }
                 }
                 // Single settings too, under the actions and apps they share words with.
@@ -1316,7 +1316,7 @@ impl Launcher {
                 for (page, title, detail, symbol, keys) in PAGES {
                     let hit = keys.split_whitespace().filter_map(|k| score(&q, k)).max().or_else(|| score(&q, &fold(title)));
                     if let Some(hit) = hit.filter(|_| q.chars().count() >= 3) {
-                        items.push(Item { kind: Kind::Settings, act: Act::Spawn(vec!["digit-settings".into(), page.into()]), title: title.into(), detail: detail.into(), look: Look::Symbol(symbol.into()), score: hit - 200 });
+                        items.push(Item { kind: Kind::Settings, act: Act::Spawn(vec!["alkyon-settings".into(), page.into()]), title: title.into(), detail: detail.into(), look: Look::Symbol(symbol.into()), score: hit - 200 });
                     }
                 }
                 if s.found_q == query {
@@ -1579,17 +1579,17 @@ impl Launcher {
                 }
                 Some(providers::Reach::Files) => {
                     let flag = if files_focus { "--search" } else { "--search-home" };
-                    let argv: [&std::ffi::OsStr; 3] = ["digit-files".as_ref(), flag.as_ref(), query.as_ref()];
+                    let argv: [&std::ffi::OsStr; 3] = ["alkyon-files".as_ref(), flag.as_ref(), query.as_ref()];
                     let _ = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE);
                 }
                 Some(providers::Reach::Settings) => {
                     let arg = format!("?{}", query.chars().filter(|c| !c.is_control()).take(80).collect::<String>());
-                    let argv: [&std::ffi::OsStr; 2] = ["digit-settings".as_ref(), arg.as_ref()];
+                    let argv: [&std::ffi::OsStr; 2] = ["alkyon-settings".as_ref(), arg.as_ref()];
                     let _ = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE);
                 }
                 Some(providers::Reach::Store) => {
                     let arg = format!("search:{}", query.chars().filter(|c| !c.is_control()).take(80).collect::<String>());
-                    let argv: [&std::ffi::OsStr; 2] = ["digit-store".as_ref(), arg.as_ref()];
+                    let argv: [&std::ffi::OsStr; 2] = ["alkyon-store".as_ref(), arg.as_ref()];
                     let _ = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE);
                 }
                 None => {}
@@ -2160,7 +2160,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Canvas {
-        const NAME: &'static str = "DigitLauncher";
+        const NAME: &'static str = "AlkyonLauncher";
         type Type = super::Canvas;
         type ParentType = gtk::Widget;
     }
@@ -2218,7 +2218,7 @@ mod tests {
 
     #[test]
     fn settings_are_read_once_until_replaced_or_removed() {
-        let dir = std::env::temp_dir().join(format!("digit-index-{}", gtk::glib::uuid_string_random()));
+        let dir = std::env::temp_dir().join(format!("alkyon-index-{}", gtk::glib::uuid_string_random()));
         let path = dir.join("settings-index.json");
         let mut index = super::SettingsIndex::default();
         assert!(!index.read(&path));
@@ -2249,7 +2249,7 @@ mod tests {
         let item = hits[0].1.item(0);
         assert_eq!(item.detail, "Settings");
         match item.act {
-            Act::Spawn(args) => assert_eq!(args, ["digit-settings", "dock"]),
+            Act::Spawn(args) => assert_eq!(args, ["alkyon-settings", "dock"]),
             _ => panic!("a settings category should open its page"),
         }
     }

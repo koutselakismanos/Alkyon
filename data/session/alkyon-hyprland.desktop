@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Hyprland with Alkyon
+Comment=Hyprland with the Alkyon desktop
+TryExec=Hyprland
+Exec=alkyon-session hyprland
+Type=Application
+DesktopNames=Hyprland

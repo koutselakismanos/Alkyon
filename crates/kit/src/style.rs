@@ -172,7 +172,7 @@ pub fn surfaces(look: &Look, accent: &str) -> [String; 5] {
     }
 }
 
-/// Parts of GTK's own widgets that a desktop theme may paint in ways digit's controls never
+/// Parts of GTK's own widgets that a desktop theme may paint in ways alkyon's controls never
 /// want. A dropdown shows its choice in a list row that GTK marks hovered while the list is
 /// open, and many themes fill hovered or selected rows with a bright selection color.
 const RESETS: &str = "dropdown.picker > button row, dropdown.picker > button row:hover, dropdown.picker > button row:selected, dropdown.picker > button row:focus, dropdown.picker > button row:focus-visible, dropdown.picker > button row:active { background: none; background-image: none; box-shadow: none; outline: none; border: none; color: inherit; padding: 0; margin: 0; min-height: 0; }";
@@ -194,7 +194,7 @@ pub fn live_glyphs(display: &gtk::gdk::Display, changed: fn()) {
 fn live_at(display: &gtk::gdk::Display, build: fn() -> String, changed: fn(), priority: u32) {
     use gtk::{gio, glib, prelude::*};
     use std::{cell::RefCell, rc::Rc};
-    let key = if priority == gtk::STYLE_PROVIDER_PRIORITY_APPLICATION { "digit-style-monitors" } else { "digit-glyph-monitors" };
+    let key = if priority == gtk::STYLE_PROVIDER_PRIORITY_APPLICATION { "alkyon-style-monitors" } else { "alkyon-glyph-monitors" };
     if crate::tag::has(display, key) {
         return;
     }
@@ -202,10 +202,10 @@ fn live_at(display: &gtk::gdk::Display, build: fn() -> String, changed: fn(), pr
     let provider = gtk::CssProvider::new();
     gtk::style_context_add_provider_for_display(display, &provider, priority);
     // One display-wide override, above app CSS and the user's gtk.css.
-    let overrides = crate::tag::get::<gtk::CssProvider>(display, "digit-style-overrides").unwrap_or_else(|| {
+    let overrides = crate::tag::get::<gtk::CssProvider>(display, "alkyon-style-overrides").unwrap_or_else(|| {
         let p = gtk::CssProvider::new();
         gtk::style_context_add_provider_for_display(display, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 1);
-        crate::tag::set(display, "digit-style-overrides", p.clone());
+        crate::tag::set(display, "alkyon-style-overrides", p.clone());
         p
     });
     let loaded = Rc::new(RefCell::new(String::new()));
@@ -320,8 +320,8 @@ selection, text > selection, label > selection, entry selection {{ background-co
 check:checked, radio:checked, checkbutton check:checked, checkbutton radio:checked {{ background-color: {accent}; color: {on_accent}; border-color: {accent}; }}
 link, button.link, label link {{ color: {accent}; }}
 window, popover, tooltip, dialog {{ font-family: "{font}", sans-serif; --r-card: {r_card}; --r-row: {r_row}; --r-ctl: {r_ctl}; --r-pop: {r_pop}; --r-dialog: {r_dialog}; --r-hero: {r_hero}; --row-y: {row_y}; }}
-@keyframes digit-pop {{ from {{ opacity: 0; transform: translateY(-6px) scale(0.97); }} to {{ opacity: 1; transform: none; }} }}
-popover > contents, popover.menu > contents, popover.menu-pop > contents {{ background: @d_pop; color: {main}; border-radius: var(--r-pop); padding: 6px; border: none; box-shadow: 0 16px 36px rgba(0,0,0,0.55), 0 0 0 1px alpha({main}, 0.08); animation: digit-pop 170ms cubic-bezier(0.05, 0.7, 0.1, 1.0); }}
+@keyframes alkyon-pop {{ from {{ opacity: 0; transform: translateY(-6px) scale(0.97); }} to {{ opacity: 1; transform: none; }} }}
+popover > contents, popover.menu > contents, popover.menu-pop > contents {{ background: @d_pop; color: {main}; border-radius: var(--r-pop); padding: 6px; border: none; box-shadow: 0 16px 36px rgba(0,0,0,0.55), 0 0 0 1px alpha({main}, 0.08); animation: alkyon-pop 170ms cubic-bezier(0.05, 0.7, 0.1, 1.0); }}
 popover > arrow {{ background: @d_pop; border: none; box-shadow: none; }}
 popover.menu-pop listview {{ background: transparent; padding: 0; }}
 popover.menu-pop listview > row {{ border-radius: max(4px, calc(var(--r-pop) - 6px)); padding: 8px 10px 8px 12px; margin: 1px 0; min-height: 20px; background: transparent; transition: background-color 120ms ease; }}
@@ -355,8 +355,8 @@ popover.menu separator {{ background: alpha({main}, 0.07); margin: 5px 10px; min
 popover.menu label.title {{ color: {meta}; font-size: 12px; font-weight: 600; padding: 4px 12px; }}
 tooltip, tooltip.background {{ background: @d_pop; color: {main}; border-radius: 10px; border: none; box-shadow: 0 0 0 1px alpha({main}, 0.08); padding: 5px 10px; }}
 tooltip label {{ font-size: 12px; }}
-window.digit-settings, window.digit-settings.background {{ background: @d_base; color: {main}; font-family: "Readex Pro", sans-serif; }}
-window.digit-dialog, window.digit-dialog.background {{ background: transparent; color: {main}; font-family: "Readex Pro", sans-serif; }}
+window.alkyon-settings, window.alkyon-settings.background {{ background: @d_base; color: {main}; font-family: "Readex Pro", sans-serif; }}
+window.alkyon-dialog, window.alkyon-dialog.background {{ background: transparent; color: {main}; font-family: "Readex Pro", sans-serif; }}
 .dialog {{ background: @d_pop; border-radius: var(--r-dialog); padding: 24px; box-shadow: 0 0 0 1px alpha({main}, 0.06); }}
 .dialog label.dialog-title {{ font-size: 18px; font-weight: 650; }}
 .sheet-backdrop {{ background: rgba(0,0,0,0.42); }}

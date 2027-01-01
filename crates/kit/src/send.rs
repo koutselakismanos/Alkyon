@@ -60,7 +60,7 @@ pub fn identity() -> String {
 
 fn alias() -> String {
     let host = std::fs::read_to_string("/etc/hostname").ok().map(|h| h.trim().to_string()).filter(|h| !h.is_empty());
-    format!("digit · {}", host.unwrap_or_else(|| "linux".into()))
+    format!("alkyon · {}", host.unwrap_or_else(|| "linux".into()))
 }
 
 pub fn info(fingerprint: &str) -> Value {

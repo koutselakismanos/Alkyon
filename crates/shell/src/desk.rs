@@ -325,11 +325,11 @@ pub fn apply(app: &Rc<App>) {
         let window = gtk::Window::new();
         window.init_layer_shell();
         window.set_layer(Layer::Bottom);
-        window.set_namespace(Some("digit-desktop"));
+        window.set_namespace(Some("alkyon-desktop"));
         window.set_keyboard_mode(KeyboardMode::None);
         window.set_exclusive_zone(-1);
         window.set_monitor(Some(&m));
-        window.add_css_class("digit");
+        window.add_css_class("alkyon");
         let center = mode == "center";
         // The surface reaches PAD past the clock on every side, room for its card; sized, all of
         // it grows from its corner and the clock stays where it starts.

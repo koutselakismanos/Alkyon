@@ -1,0 +1,2 @@
+// Starts alkyon with niri. Written by alkyon.
+spawn-at-startup {{alkyon}} "supervise"

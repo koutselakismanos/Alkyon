@@ -16,6 +16,103 @@ dependencies = [
 ]
 
 [[package]]
+name = "alkyon-files"
+version = "0.1.0"
+dependencies = [
+ "gio-unix",
+ "gtk4",
+ "gtk4-layer-shell",
+ "kit",
+ "libc",
+ "pulldown-cmark",
+ "rustix",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "alkyon-settings"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "gio-unix",
+ "gtk4",
+ "gtk4-layer-shell",
+ "kit",
+ "libc",
+ "serde",
+ "serde_json",
+ "toml",
+ "zbus",
+]
+
+[[package]]
+name = "alkyon-shell"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "async-lock",
+ "futures-util",
+ "gdk4-wayland",
+ "gio-unix",
+ "glib-unix",
+ "gtk4",
+ "gtk4-layer-shell",
+ "imagesize",
+ "kit",
+ "libc",
+ "pulseaudio",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "toml",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "zbus",
+]
+
+[[package]]
+name = "alkyon-snap"
+version = "0.1.0"
+dependencies = [
+ "gtk4",
+ "gtk4-layer-shell",
+ "kit",
+ "libc",
+ "serde_json",
+ "toml",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "alkyon-store"
+version = "0.1.0"
+dependencies = [
+ "gio-unix",
+ "gtk4",
+ "gtk4-layer-shell",
+ "kit",
+ "libc",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "alkyonctl"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde_json",
+]
+
+[[package]]
 name = "async-channel"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -142,103 +239,6 @@ name = "crossbeam-utils"
 version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
-
-[[package]]
-name = "digit-files"
-version = "0.1.0"
-dependencies = [
- "gio-unix",
- "gtk4",
- "gtk4-layer-shell",
- "kit",
- "libc",
- "pulldown-cmark",
- "rustix",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "digit-settings"
-version = "0.1.0"
-dependencies = [
- "futures-util",
- "gio-unix",
- "gtk4",
- "gtk4-layer-shell",
- "kit",
- "libc",
- "serde",
- "serde_json",
- "toml",
- "zbus",
-]
-
-[[package]]
-name = "digit-shell"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "async-lock",
- "futures-util",
- "gdk4-wayland",
- "gio-unix",
- "glib-unix",
- "gtk4",
- "gtk4-layer-shell",
- "imagesize",
- "kit",
- "libc",
- "pulseaudio",
- "roxmltree",
- "serde",
- "serde_json",
- "toml",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
- "zbus",
-]
-
-[[package]]
-name = "digit-snap"
-version = "0.1.0"
-dependencies = [
- "gtk4",
- "gtk4-layer-shell",
- "kit",
- "libc",
- "serde_json",
- "toml",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
-]
-
-[[package]]
-name = "digit-store"
-version = "0.1.0"
-dependencies = [
- "gio-unix",
- "gtk4",
- "gtk4-layer-shell",
- "kit",
- "libc",
- "semver",
- "serde",
- "serde_json",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "digitctl"
-version = "0.1.0"
-dependencies = [
- "libc",
- "serde_json",
-]
 
 [[package]]
 name = "dlib"

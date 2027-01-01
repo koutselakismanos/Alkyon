@@ -29,12 +29,12 @@ pub fn check() {
             format!("{problem}. Fix the file to save changes.")
         };
         let hints = glib::VariantDict::new(None);
-        let args = ("Digit", 0u32, "dev.digit.Settings", "Settings file has an error", body.as_str(), actions, hints, 0i32).to_variant();
+        let args = ("Alkyon", 0u32, "dev.alkyon.Settings", "Settings file has an error", body.as_str(), actions, hints, 0i32).to_variant();
         let reply = conn.call_future(Some(IFACE), PATH, IFACE, "Notify", Some(&args), None, gio::DBusCallFlags::NONE, 2000).await;
         let reply = match reply {
             Ok(reply) => reply,
             Err(e) => {
-                eprintln!("digit: could not send configuration notification: {e}");
+                eprintln!("alkyon: could not send configuration notification: {e}");
                 return;
             }
         };
@@ -46,7 +46,7 @@ pub fn check() {
                 "open" | "default" => config::edit(&config::Config::default()),
                 "restore" => if let Some(backup) = &recovery {
                     if let Err(e) = backup.restore() {
-                        eprintln!("digit: could not restore config.toml: {e}");
+                        eprintln!("alkyon: could not restore config.toml: {e}");
                         SHOWN.with(|s| s.borrow_mut().take());
                         glib::idle_add_local_once(check);
                     }

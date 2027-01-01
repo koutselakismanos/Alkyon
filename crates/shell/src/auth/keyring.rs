@@ -76,7 +76,7 @@ mod tests {
 
     /// Runs `ask` against a daemon that reads `want` bytes and answers `reply`, or stays silent.
     fn against(reply: Option<[u32; 2]>) -> (io::Result<bool>, Vec<u8>, Duration) {
-        let dir = std::env::temp_dir().join(format!("digit-keyring-{}", gtk::glib::uuid_string_random()));
+        let dir = std::env::temp_dir().join(format!("alkyon-keyring-{}", gtk::glib::uuid_string_random()));
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("control");
         let listener = UnixListener::bind(&path).unwrap();
@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn only_a_socket_gets_the_password() {
-        let file = std::env::temp_dir().join(format!("digit-keyring-{}", gtk::glib::uuid_string_random()));
+        let file = std::env::temp_dir().join(format!("alkyon-keyring-{}", gtk::glib::uuid_string_random()));
         std::fs::write(&file, "").unwrap();
         assert_eq!(ask(&file, b"hunter2", LIMIT).unwrap_err().kind(), io::ErrorKind::PermissionDenied);
         std::fs::remove_file(file).unwrap();

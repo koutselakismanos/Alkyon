@@ -73,7 +73,7 @@ pub fn names() -> Vec<&'static str> {
 }
 
 pub fn niri_gap() -> f64 {
-    let path = kit::niriconf::dir().join("digit-compositor.kdl");
+    let path = kit::niriconf::dir().join("alkyon-compositor.kdl");
     std::fs::read_to_string(path)
         .ok()
         .and_then(|t| t.lines().map(str::trim).find(|l| l.starts_with("gaps ")).and_then(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok()))
@@ -197,12 +197,12 @@ pub fn toggle(app: &Rc<App>) {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-layouts"));
+    window.set_namespace(Some("alkyon-layouts"));
     window.set_anchor(Edge::Top, true);
     window.set_margin(Edge::Top, app.reserve().max(0) + 14);
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::OnDemand);
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     window.set_default_size(W as i32, H as i32);
     let output = compositor::focused_output();
     window.set_monitor(crate::screens::for_output(output.as_deref()).as_ref());

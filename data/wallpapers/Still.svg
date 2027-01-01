@@ -17,7 +17,7 @@
     M1796 1125C1805 1094 1835 1094 1856 1040S1890 987 1915 964S1964 945 2000 937V1125Z"/>
   <path fill="#eff1f5" d="M0 94C31 84 42 99 53 67S82 34 87 0H0Z
     M1930 1125C1954 1092 1952 1067 2000 1056V1125Z"/>
-  <!-- The Digit wordmark from docs/wordmark.svg, optically centered. -->
+  <!-- The Alkyon wordmark from docs/wordmark.svg, optically centered. -->
   <g id="wordmark" transform="translate(1000 562.5) scale(43.75) translate(-1.74 0.05)" fill="none"
      stroke="#bcc0cc" stroke-width="0.225" stroke-linecap="round" stroke-linejoin="round">
     <circle r="0.5" />

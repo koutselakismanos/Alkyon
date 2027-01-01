@@ -1,4 +1,4 @@
-//! Digit's styles in which a line is on the move for as long as it's sung: a camera that goes from
+//! Alkyon's styles in which a line is on the move for as long as it's sung: a camera that goes from
 //! word to word, a tunnel they come out of, a ribbon they're carried along on, and words that are
 //! made of dust and go back to it.
 

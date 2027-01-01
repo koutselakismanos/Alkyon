@@ -339,12 +339,12 @@ impl Notch {
         let window = gtk::Window::new();
         window.init_layer_shell();
         window.set_layer(Layer::Top);
-        window.set_namespace(Some("digit"));
+        window.set_namespace(Some("alkyon"));
         window.set_anchor(Edge::Top, true);
         window.set_exclusive_zone(app.zone());
         window.set_keyboard_mode(KeyboardMode::None);
         window.set_monitor(Some(monitor));
-        window.add_css_class("digit");
+        window.add_css_class("alkyon");
         let bar = wide || app.menubar();
         let span = if bar { monitor.geometry().width().max(WIDTH as i32) } else { WIDTH as i32 };
         let h = surface_height(header, monitor.scale(), monitor.geometry().height());
@@ -974,7 +974,7 @@ impl Notch {
             if let Some(st) = &v.strip {
                 st.queue_draw();
             }
-            // The call's clock gains a digit (9:59 to 10:00, 59:59 to 1:00:00): the island is
+            // The call's clock gains a alkyon (9:59 to 10:00, 59:59 to 1:00:00): the island is
             // sized again, or the time runs out of it.
             let len = if v.app.call.borrow().is_some() { v.call_time(App::now()).len() } else { 0 };
             len > 0 && v.call_len.replace(len) != len
@@ -1340,7 +1340,7 @@ impl View {
     /// Slides to `tab` from wherever the sheet is.
     fn turn(&mut self, tab: Tab, now: i64) {
         let mut pages: Vec<Tab> = self.tabs().iter().map(|t| t.0).collect();
-        // A hidden one can be open as well (`digit msg`, a dragged file).
+        // A hidden one can be open as well (`alkyon msg`, a dragged file).
         for t in [self.tab, tab] {
             if !pages.contains(&t) {
                 pages.push(t);
@@ -1469,7 +1469,7 @@ impl View {
             Head::Peek(p) => (self.centre() + room + 2.0 * p.wing(), 0.0, self.idle_r()),
             Head::Call => {
                 // Size for the widest digits of the current length, so the island holds still
-                // while the seconds tick (it only grows when a digit is added).
+                // while the seconds tick (it only grows when a alkyon is added).
                 let time = self.call_time(App::now());
                 let widest = ['0', '8'].iter().map(|d| self.text_width(&time.chars().map(|c| if c.is_ascii_digit() { *d } else { c }).collect::<String>(), 15.0, Face::Number(560))).fold(0.0, f64::max);
                 let left = 30.0 + widest.max(self.text_width("0:00", 15.0, Face::Number(560))).ceil();
@@ -1732,13 +1732,13 @@ impl View {
         let window = gtk::Window::new();
         window.init_layer_shell();
         window.set_layer(Layer::Overlay);
-        window.set_namespace(Some("digit-notice"));
+        window.set_namespace(Some("alkyon-notice"));
         window.set_anchor(Edge::Top, true);
         // Right at the top edge, whatever the bar reserves.
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::None);
         window.set_monitor(Some(&self.monitor));
-        window.add_css_class("digit");
+        window.add_css_class("alkyon");
         let h = self.surface_height();
         window.set_default_size(WIDTH as i32, h);
         let canvas = Canvas::default();
@@ -2025,7 +2025,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Canvas {
-        const NAME: &'static str = "DigitCanvas";
+        const NAME: &'static str = "AlkyonCanvas";
         type Type = super::Canvas;
         type ParentType = gtk::Widget;
     }

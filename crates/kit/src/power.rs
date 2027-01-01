@@ -178,7 +178,7 @@ pub async fn set(conn: &zbus::Connection, p: &Profiles, mode: &str) -> Result<()
 /// the number given back releases it.
 pub async fn hold(conn: &zbus::Connection, p: &Profiles, mode: &str, reason: &str) -> Result<u32, String> {
     let proxy = proxy(conn, &p.bus, &p.path, &p.bus).await.ok_or("no power profiles service")?;
-    proxy.call::<_, _, u32>("HoldProfile", &(mode, reason, "dev.digit.Shell")).await.map_err(|e| e.to_string())
+    proxy.call::<_, _, u32>("HoldProfile", &(mode, reason, "dev.alkyon.Shell")).await.map_err(|e| e.to_string())
 }
 
 pub async fn release(conn: &zbus::Connection, p: &Profiles, cookie: u32) -> Result<(), String> {

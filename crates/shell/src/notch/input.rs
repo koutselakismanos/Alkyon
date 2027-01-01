@@ -142,7 +142,7 @@ impl Notch {
                 self.set_open(false);
                 let weak = Rc::downgrade(&app);
                 glib::timeout_add_local_once(Duration::from_millis(320), move || {
-                    let argv: [&std::ffi::OsStr; 2] = ["digit-snap".as_ref(), "pick".as_ref()];
+                    let argv: [&std::ffi::OsStr; 2] = ["alkyon-snap".as_ref(), "pick".as_ref()];
                     if gtk::gio::Subprocess::newv(&argv, gtk::gio::SubprocessFlags::STDOUT_SILENCE | gtk::gio::SubprocessFlags::STDERR_SILENCE).is_ok() {
                         return;
                     }

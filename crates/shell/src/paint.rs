@@ -13,7 +13,7 @@ mod ffi {
 pub(crate) fn layer_namespace(window: &gtk::Window) -> Option<String> {
     // gtk4-layer-shell 1.3 can report a session-lock window as a layer
     // window. Its native state has no namespace, so never query it.
-    if crate::lock::is_worker() || window.has_css_class("digit-lock") { return None; }
+    if crate::lock::is_worker() || window.has_css_class("alkyon-lock") { return None; }
     // SAFETY: callers pass live layer windows, excluding lock surfaces above.
     let ptr = unsafe { ffi::gtk_layer_get_namespace(window.to_glib_none().0) };
     // SAFETY: non-null, it is the window's NUL-terminated namespace, alive while `window` is borrowed.
@@ -34,7 +34,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Paint {
-        const NAME: &'static str = "DigitPaint";
+        const NAME: &'static str = "AlkyonPaint";
         type Type = super::Paint;
         type ParentType = gtk::Widget;
     }
@@ -90,8 +90,8 @@ pub fn refresh_palette(until: i64) {
             continue;
         }
         if !matches!(layer_namespace(&window).as_deref(), Some(
-            "digit-control" | "digit-dock" | "digit-dock-menu" | "digit-layouts" |
-            "digit-desktop-icons" | "digit-menu" | "digit-session" | "digit-spaces" | "digit-switcher" | "digit-wallpapers"
+            "alkyon-control" | "alkyon-dock" | "alkyon-dock-menu" | "alkyon-layouts" |
+            "alkyon-desktop-icons" | "alkyon-menu" | "alkyon-session" | "alkyon-spaces" | "alkyon-switcher" | "alkyon-wallpapers"
         )) {
             continue;
         }
@@ -115,14 +115,14 @@ pub fn scrim(monitor: Option<&gtk::gdk::Monitor>, on_click: impl Fn() + 'static)
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Top);
-    window.set_namespace(Some("digit-scrim"));
+    window.set_namespace(Some("alkyon-scrim"));
     for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(e, true);
     }
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::None);
     window.set_monitor(monitor);
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     let paint = Paint::new(-1, -1);
     paint.present();
     let click = gtk::GestureClick::new();

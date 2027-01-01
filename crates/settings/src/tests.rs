@@ -26,17 +26,17 @@ fn host() -> (gtk::Window, gtk::Overlay) {
 #[test]
 fn settings_controls_and_dialogs() {
     // Exercise real settings writes in a child with its own config and a failing theme command.
-    if std::env::var_os("DIGIT_SETTINGS_UI_TEST").is_none() {
+    if std::env::var_os("ALKYON_SETTINGS_UI_TEST").is_none() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("digit-settings-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let dir = std::env::temp_dir().join(format!("alkyon-settings-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         let bin = dir.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
-        std::fs::write(bin.join("digit"), "#!/bin/sh\nexit 1\n").unwrap();
-        std::fs::set_permissions(bin.join("digit"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(bin.join("alkyon"), "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(bin.join("alkyon"), std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
         cmd.args(["--exact", "tests::settings_controls_and_dialogs", "--nocapture"])
-            .env("DIGIT_SETTINGS_UI_TEST", "1")
-            .env_remove("DIGIT_SESSION")
+            .env("ALKYON_SETTINGS_UI_TEST", "1")
+            .env_remove("ALKYON_SESSION")
             .env_remove("DESKTOP_SESSION")
             .env_remove("XDG_SESSION_DESKTOP")
             .env_remove("NIRI_CONFIG")
@@ -47,7 +47,7 @@ fn settings_controls_and_dialogs() {
             .env("XDG_CACHE_HOME", dir.join("cache"))
             .env("PATH", format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default()));
         let foreign = cmd.status().unwrap();
-        let own = cmd.env("DIGIT_SESSION", "niri").status().unwrap();
+        let own = cmd.env("ALKYON_SESSION", "niri").status().unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(foreign.success() && own.success());
         return;
@@ -64,7 +64,7 @@ fn settings_controls_and_dialogs() {
     header_layer.set_child(Some(&controls));
     window.set_child(Some(&header_layer));
     let warning = controls.first_child().unwrap();
-    if std::env::var_os("DIGIT_SESSION").is_some() {
+    if std::env::var_os("ALKYON_SESSION").is_some() {
         assert!(warning.has_css_class("ctl"));
         assert!(!widgets(&controls).iter().any(|w| w.has_css_class("session-warning")));
         window.destroy();
@@ -72,7 +72,7 @@ fn settings_controls_and_dialogs() {
     }
     assert!(warning.has_css_class("session-warning"));
     let hint = header_layer.last_child().unwrap().downcast::<gtk::Label>().unwrap();
-    assert!(hint.text().contains("choose “niri with Digit” at login"));
+    assert!(hint.text().contains("choose “niri with Alkyon” at login"));
     assert!(warning.can_target() && !hint.can_target());
     let motion = warning.observe_controllers().iter::<glib::Object>()
         .find_map(|c| c.ok()?.downcast::<gtk::EventControllerMotion>().ok()).unwrap();
@@ -518,14 +518,14 @@ fn settings_controls_and_dialogs() {
     assert_eq!(logos.len(), 3);
     assert!(logos[0].is_active(), "the distribution logo is the default");
     assert_eq!(logos[0].label().as_deref(), Some("Distribution"));
-    assert_eq!(logos[1].label().as_deref(), Some("Digit"));
+    assert_eq!(logos[1].label().as_deref(), Some("Alkyon"));
     assert_eq!(logos[2].label().as_deref(), Some("Your own"));
     let own_row = widgets(&notch_page).into_iter().filter_map(|w| w.downcast::<gtk::Label>().ok()).find(|l| l.text() == "Your logo").unwrap().parent().unwrap().parent().unwrap();
     assert!(!own_row.is_sensitive(), "picking a picture waits for Your own");
     logos[1].set_active(true);
-    assert_eq!(prefs::get_str(&prefs::read(), "menubar_logo", ""), "digit");
+    assert_eq!(prefs::get_str(&prefs::read(), "menubar_logo", ""), "alkyon");
     let rebuilt = desktop::build("notch", "Notch and menu bar", "");
-    assert!(widgets(&rebuilt).into_iter().filter_map(|w| w.downcast::<gtk::ToggleButton>().ok()).any(|b| b.label().as_deref() == Some("Digit") && b.is_active()));
+    assert!(widgets(&rebuilt).into_iter().filter_map(|w| w.downcast::<gtk::ToggleButton>().ok()).any(|b| b.label().as_deref() == Some("Alkyon") && b.is_active()));
     let accepted = std::fs::read(prefs::path()).unwrap();
     std::fs::write(prefs::path(), damaged).unwrap();
     logos[0].set_active(true);
@@ -669,8 +669,8 @@ fn settings_controls_and_dialogs() {
 #[test]
 fn recording_page_tracks_optional_recorder_and_indexes_rows() {
     use std::os::unix::fs::PermissionsExt;
-    let Some(mode) = std::env::var_os("DIGIT_SETTINGS_RECORDING_TEST") else {
-        let dir = std::env::temp_dir().join(format!("digit-recording-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    let Some(mode) = std::env::var_os("ALKYON_SETTINGS_RECORDING_TEST") else {
+        let dir = std::env::temp_dir().join(format!("alkyon-recording-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         for mode in ["missing", "present"] {
             let root = dir.join(mode);
             let bin = root.join("bin");
@@ -682,7 +682,7 @@ fn recording_page_tracks_optional_recorder_and_indexes_rows() {
             }
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "tests::recording_page_tracks_optional_recorder_and_indexes_rows", "--nocapture"])
-                .env("DIGIT_SETTINGS_RECORDING_TEST", mode)
+                .env("ALKYON_SETTINGS_RECORDING_TEST", mode)
                 .env("XDG_CONFIG_HOME", root.join("config"))
                 .env("XDG_STATE_HOME", root.join("state"))
                 .env("XDG_CACHE_HOME", root.join("cache"))
@@ -745,7 +745,7 @@ fn recording_page_tracks_optional_recorder_and_indexes_rows() {
     assert!(!prefs::path().exists(), "building the page must not write defaults");
     if present {
         let stream = all.iter().find_map(|w| w.downcast_ref::<gtk::PasswordEntry>()).unwrap();
-        let path = glib::user_config_dir().join("digit/rec-stream");
+        let path = glib::user_config_dir().join("alkyon/rec-stream");
         stream.set_text("rtmps://example.test/live/private-key");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), stream.text());
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
@@ -771,13 +771,13 @@ fn recording_page_tracks_optional_recorder_and_indexes_rows() {
 
 #[test]
 fn rgb_lighting_stays_off_until_turned_on_and_then_asks_for_openrgb() {
-    let Some(_) = std::env::var_os("DIGIT_SETTINGS_ACCESSORIES_TEST") else {
-        let root = std::env::temp_dir().join(format!("digit-accessories-test-{}", std::process::id()));
+    let Some(_) = std::env::var_os("ALKYON_SETTINGS_ACCESSORIES_TEST") else {
+        let root = std::env::temp_dir().join(format!("alkyon-accessories-test-{}", std::process::id()));
         let bin = root.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let status = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "tests::rgb_lighting_stays_off_until_turned_on_and_then_asks_for_openrgb", "--nocapture"])
-            .env("DIGIT_SETTINGS_ACCESSORIES_TEST", "1")
+            .env("ALKYON_SETTINGS_ACCESSORIES_TEST", "1")
             .env("XDG_CONFIG_HOME", root.join("config"))
             .env("XDG_STATE_HOME", root.join("state"))
             .env("XDG_CACHE_HOME", root.join("cache"))
@@ -808,8 +808,8 @@ fn rgb_lighting_stays_off_until_turned_on_and_then_asks_for_openrgb() {
 
 #[test]
 fn pages_name_the_service_that_is_missing() {
-    let Some(_) = std::env::var_os("DIGIT_SETTINGS_SERVICES_TEST") else {
-        let root = std::env::temp_dir().join(format!("digit-services-test-{}", std::process::id()));
+    let Some(_) = std::env::var_os("ALKYON_SETTINGS_SERVICES_TEST") else {
+        let root = std::env::temp_dir().join(format!("alkyon-services-test-{}", std::process::id()));
         let bin = root.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         // A bus of its own takes the system one's place, with none of its services.
@@ -817,7 +817,7 @@ fn pages_name_the_service_that_is_missing() {
             .args(["--", "/bin/sh", "-c", r#"export PATH="$0" DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" DBUS_SESSION_BUS_ADDRESS="$1"; shift; exec "$@""#])
             .arg(&bin).arg(std::env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default()).arg(std::env::current_exe().unwrap())
             .args(["--exact", "tests::pages_name_the_service_that_is_missing", "--nocapture"])
-            .env("DIGIT_SETTINGS_SERVICES_TEST", "1")
+            .env("ALKYON_SETTINGS_SERVICES_TEST", "1")
             .env("XDG_CONFIG_HOME", root.join("config"))
             .env("XDG_STATE_HOME", root.join("state"))
             .env("XDG_CACHE_HOME", root.join("cache"))

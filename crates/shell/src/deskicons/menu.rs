@@ -221,7 +221,7 @@ fn rows(d: &Rc<RefCell<Desktop>>, app: &Rc<App>, entries: Vec<MenuAction>, (x, y
                                     refresh(&d);
                                 }
                             }
-                            other => eprintln!("digit: desktop new folder: {other:?}"),
+                            other => eprintln!("alkyon: desktop new folder: {other:?}"),
                         }
                     });
                 }
@@ -241,7 +241,7 @@ fn rows(d: &Rc<RefCell<Desktop>>, app: &Rc<App>, entries: Vec<MenuAction>, (x, y
                     if !argv.is_empty()
                         && let Err(e) = launcher.spawn(&argv)
                     {
-                        eprintln!("digit: desktop terminal: {e}");
+                        eprintln!("alkyon: desktop terminal: {e}");
                     }
                 }
                 MenuAction::Sort => {
@@ -265,12 +265,12 @@ fn rows(d: &Rc<RefCell<Desktop>>, app: &Rc<App>, entries: Vec<MenuAction>, (x, y
                     };
                     if let Err(e) = gio::Subprocess::newv(
                         &[
-                            std::ffi::OsStr::new("digit-settings"),
+                            std::ffi::OsStr::new("alkyon-settings"),
                             std::ffi::OsStr::new(page),
                         ],
                         gio::SubprocessFlags::NONE,
                     ) {
-                        eprintln!("digit: desktop settings: {e}");
+                        eprintln!("alkyon: desktop settings: {e}");
                     }
                 }
                 MenuAction::Open => {
@@ -284,7 +284,7 @@ fn rows(d: &Rc<RefCell<Desktop>>, app: &Rc<App>, entries: Vec<MenuAction>, (x, y
                             let mut perms = meta.permissions();
                             perms.set_mode(perms.mode() | 0o100);
                             if let Err(e) = std::fs::set_permissions(&f.path, perms) {
-                                eprintln!("digit: allow launching: {e}");
+                                eprintln!("alkyon: allow launching: {e}");
                             }
                         }
                     }

@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Digit Settings
+Name=Alkyon Settings
 GenericName=Settings
 Comment=System, apps, drivers and desktop settings
-Exec=digit-settings
-Icon=dev.digit.Settings
+Exec=alkyon-settings
+Icon=dev.alkyon.Settings
 Categories=Settings;System;
 StartupNotify=true

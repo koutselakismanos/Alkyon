@@ -88,7 +88,7 @@ pub fn state_dir() -> PathBuf {
     std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| gtk::glib::home_dir().join(".local/state"))
-        .join("digit")
+        .join("alkyon")
 }
 
 pub fn path() -> PathBuf {

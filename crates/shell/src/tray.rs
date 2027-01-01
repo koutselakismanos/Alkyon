@@ -60,7 +60,7 @@ fn write_state(path: &std::path::Path, text: &str) -> std::io::Result<()> {
 
 fn save(items: &[Item]) {
     let text: String = items.iter().map(|i| format!("{}\n", i.path.display())).collect();
-    if let Err(e) = write_state(&store(), &text) { eprintln!("digit: tray save: {e}"); }
+    if let Err(e) = write_state(&store(), &text) { eprintln!("alkyon: tray save: {e}"); }
 }
 
 pub fn len() -> usize {
@@ -133,12 +133,12 @@ pub fn clear() {
 /// other files stay where they are.
 fn drop_copy(item: &Item) {
     if item.path.starts_with(stash()) && let Err(e) = gio::File::for_path(&item.path).trash(gio::Cancellable::NONE) {
-        eprintln!("digit: tray: {e}");
+        eprintln!("alkyon: tray: {e}");
     }
 }
 
 fn stash() -> PathBuf {
-    gtk::glib::user_data_dir().join("digit/tray")
+    gtk::glib::user_data_dir().join("alkyon/tray")
 }
 
 fn stamp() -> String {
@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn state_replaces_complete_file_and_cleans_up_failed_rename() {
-        let dir = std::env::temp_dir().join(format!("digit-tray-state-{}", gtk::glib::uuid_string_random()));
+        let dir = std::env::temp_dir().join(format!("alkyon-tray-state-{}", gtk::glib::uuid_string_random()));
         let path = dir.join("tray");
         write_state(&path, "first\n").unwrap();
         write_state(&path, "second\nthird\n").unwrap();
@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn concurrent_drops_create_exclusive_files() {
-        let dir = std::env::temp_dir().join(format!("digit-tray-race-{}", gtk::glib::uuid_string_random()));
+        let dir = std::env::temp_dir().join(format!("alkyon-tray-race-{}", gtk::glib::uuid_string_random()));
         let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
         let workers: Vec<_> = (0u8..8).map(|n| {
             let dir = dir.clone();
@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn repeated_drop_names_keep_both_files() {
-        let dir = std::env::temp_dir().join(format!("digit-tray-test-{}", gtk::glib::uuid_string_random()));
+        let dir = std::env::temp_dir().join(format!("alkyon-tray-test-{}", gtk::glib::uuid_string_random()));
         let a = keep_bytes(&dir, "Text today.txt", b"first").unwrap();
         let b = keep_bytes(&dir, "Text today.txt", b"second").unwrap();
         assert_eq!(b.file_name().unwrap(), "Text today (2).txt");

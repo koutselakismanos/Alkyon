@@ -112,7 +112,7 @@ impl Server {
     }
 
     fn get_server_information(&self) -> (String, String, String, String) {
-        ("digit".into(), "digit".into(), env!("CARGO_PKG_VERSION").into(), "1.2".into())
+        ("alkyon".into(), "alkyon".into(), env!("CARGO_PKG_VERSION").into(), "1.2".into())
     }
 
     #[zbus(signal)]
@@ -522,7 +522,7 @@ pub fn start(app: &Rc<App>) {
         {
             Ok(conn) => conn,
             Err(e) => {
-                eprintln!("digit: notifications: {e}");
+                eprintln!("alkyon: notifications: {e}");
                 return;
             }
         };
@@ -692,7 +692,7 @@ mod tests {
     #[test]
     fn notification_images_reject_fifos_without_opening_a_stream() {
         use std::os::unix::ffi::OsStrExt;
-        let path = std::env::temp_dir().join(format!("digit-notify-fifo-{}", glib::uuid_string_random()));
+        let path = std::env::temp_dir().join(format!("alkyon-notify-fifo-{}", glib::uuid_string_random()));
         let cpath = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
         assert_eq!(unsafe { libc::mkfifo(cpath.as_ptr(), 0o600) }, 0);
         assert!(read_image(path.to_str().unwrap(), 96).is_none());

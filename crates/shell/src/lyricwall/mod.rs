@@ -1,10 +1,10 @@
 //! The animated lyrics of lyricwall: 71 styles of moving words, mixed for each song, with the
 //! effects some words and some songs have of their own. The choreography (`scene`, `fx`, `icons`,
-//! `profiles`) is lyricwall's. Digit adds what goes on across a song: words that follow the music
+//! `profiles`) is lyricwall's. Alkyon adds what goes on across a song: words that follow the music
 //! (`beat`), a chorus with a style of its own (`scene/story`), words that act out what they say
 //! (`scene/acts`), a script for some songs (`script`, `scene/stunts`), styles in which lines turn into each other (`scene/wild`), and a space for it
 //! all to sway and turn in (`lean`). GTK draws it: Pango shapes the words (`text`), and the GPU
-//! moves, turns, sizes and colors them (`geom`, `render`), in digit's colors.
+//! moves, turns, sizes and colors them (`geom`, `render`), in alkyon's colors.
 
 mod beat;
 mod color;

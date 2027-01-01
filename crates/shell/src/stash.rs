@@ -9,7 +9,7 @@ const KEEP: u64 = 240 << 20;
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub fn dir() -> PathBuf {
-    glib::user_cache_dir().join("digit").join("stash")
+    glib::user_cache_dir().join("alkyon").join("stash")
 }
 
 fn file(path: &str, tag: &str) -> Option<PathBuf> {
@@ -33,7 +33,7 @@ pub fn put(path: &str, tag: &str, texture: gdk::Texture) {
     static WRITER: OnceLock<SyncSender<(PathBuf, gdk::Texture)>> = OnceLock::new();
     let sender = WRITER.get_or_init(|| {
         let (tx, rx) = sync_channel::<(PathBuf, gdk::Texture)>(2);
-        let _ = std::thread::Builder::new().name("digit-stash".into()).spawn(move || {
+        let _ = std::thread::Builder::new().name("alkyon-stash".into()).spawn(move || {
             use std::os::unix::fs::DirBuilderExt;
             for (f, texture) in rx {
                 if std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir()).is_err() { continue; }

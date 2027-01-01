@@ -8,7 +8,7 @@ pub fn build() -> gtk::Widget {
     let (scroll, body) = ui::page("Keyboard", "Click a shortcut to record new keys, use the scroll wheel or turn it off.");
     if kit::setup::kind().is_none() {
         let card = ui::card();
-        let (row, _) = ui::row(Some("warning"), "digit can't set shortcuts on this compositor", "digit manages its shortcuts on Hyprland and niri. Bind digit's commands, such as \"digitctl key launcher\", in your compositor's own config");
+        let (row, _) = ui::row(Some("warning"), "alkyon can't set shortcuts on this compositor", "alkyon manages its shortcuts on Hyprland and niri. Bind alkyon's commands, such as \"alkyonctl key launcher\", in your compositor's own config");
         card.append(&row);
         body.append(&card);
         return scroll.upcast();
@@ -430,7 +430,7 @@ fn fill_custom(holder: &gtk::Box) {
     holder.append(&card);
 }
 
-/// Saves a change and regenerates digit's compositor files, without redrawing the page.
+/// Saves a change and regenerates alkyon's compositor files, without redrawing the page.
 fn save(r: Result<(), String>) -> bool {
     match r.and_then(|_| kit::setup::apply()) {
         Ok(()) => true,

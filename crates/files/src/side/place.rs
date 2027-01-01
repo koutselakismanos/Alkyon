@@ -33,7 +33,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Place {
-        const NAME: &'static str = "DigitPlace";
+        const NAME: &'static str = "AlkyonPlace";
         type Type = super::Place;
         type ParentType = gtk::ListBoxRow;
     }

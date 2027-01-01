@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 const KEEP: [&str; 17] = [
-    "xwayland-satellite", "xwayland", "niri", "hyprland", "sway", "systemd", "dbus-daemon", "dbus-broker", "pipewire", "pipewire-pulse", "wireplumber", "digit", "noctalia", "qs", "quickshell", "flatpak", "bwrap",
+    "xwayland-satellite", "xwayland", "niri", "hyprland", "sway", "systemd", "dbus-daemon", "dbus-broker", "pipewire", "pipewire-pulse", "wireplumber", "alkyon", "noctalia", "qs", "quickshell", "flatpak", "bwrap",
 ];
 
 const GENERIC: [&str; 26] = [

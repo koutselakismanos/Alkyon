@@ -139,7 +139,7 @@ impl Reveal {
                 &self.base.rgba(),
                 &graphene::Rect::new(889., 496., 222., 132.),
             );
-            let (cells, cols, rows) = kit::pixel::cells("digit");
+            let (cells, cols, rows) = kit::pixel::cells("alkyon");
             for (col, row) in cells {
                 let x = 1000. + (col as f64 - cols as f64 / 2.) * 11.;
                 let y = 562.5 + (row as f64 - rows as f64 / 2.) * 11.;
@@ -237,7 +237,7 @@ mod tests {
     use super::*;
     #[test]
     fn dots_meet_edge_to_edge_and_land_before_the_logo_returns() {
-        let (cells, width, _) = kit::pixel::cells("digit");
+        let (cells, width, _) = kit::pixel::cells("alkyon");
         assert_eq!(width, 18);
         assert!(cells.contains(&(6, 0)) && cells.contains(&(13, 0)));
         let left = hop(1.65, 1.);

@@ -418,23 +418,23 @@ impl Link {
 
 /// The output (or input) devices, the default one marked. Blocks; run it off the main thread.
 pub fn devices(input: bool) -> Vec<Device> {
-    Link::open("digit-mixer").and_then(|mut l| l.devices(input)).unwrap_or_default()
+    Link::open("alkyon-mixer").and_then(|mut l| l.devices(input)).unwrap_or_default()
 }
 
 /// Makes a device the default output (or input); apps following the default move with it.
 /// Blocks; run it off the main thread.
 pub fn set_default(input: bool, name: &str) -> bool {
-    Link::open("digit-mixer").and_then(|mut l| l.set_default(input, name)).is_some()
+    Link::open("alkyon-mixer").and_then(|mut l| l.set_default(input, name)).is_some()
 }
 
 /// Reads the output (or input) device and the app streams on it. Blocks; run it off the main thread.
 pub fn mix(input: bool) -> Option<Mix> {
-    Link::open("digit-mixer")?.mix(input)
+    Link::open("alkyon-mixer")?.mix(input)
 }
 
 /// Sets one mixer row's level and/or mute. Blocks; run it off the main thread.
 pub fn set_channel(input: bool, device: bool, ch: &Channel, level: Option<f64>, mute: Option<bool>) -> bool {
-    Link::open("digit-mixer").and_then(|mut l| l.set(input, device, ch, level, mute)).is_some()
+    Link::open("alkyon-mixer").and_then(|mut l| l.set(input, device, ch, level, mute)).is_some()
 }
 
 /// The name the rest of the shell shows for an app stream.
@@ -482,7 +482,7 @@ fn fallback(ask: Ask) -> Option<Sink> {
 fn run(link: &mut Option<Link>, ask: Ask) -> Option<Sink> {
     for _ in 0..2 {
         if link.is_none() {
-            *link = Link::open("digit");
+            *link = Link::open("alkyon");
         }
         let Some(l) = link.as_mut() else { return fallback(ask) };
         match l.apply(ask) {
@@ -500,7 +500,7 @@ pub fn once(ask: Ask) -> bool {
 fn listen(news: async_channel::Sender<News>) {
     let mut wait = 2;
     loop {
-        if let Some(mut link) = Link::open("digit") {
+        if let Some(mut link) = Link::open("alkyon") {
             let mask = protocol::SubscriptionMask::SINK | protocol::SubscriptionMask::SERVER | protocol::SubscriptionMask::SOURCE | protocol::SubscriptionMask::SOURCE_OUTPUT | protocol::SubscriptionMask::SINK_INPUT;
             if link.send(protocol::Command::Subscribe(mask)).is_some() && protocol::read_ack_message(&mut link.sock).is_ok() {
                 let _ = link.sock.get_mut().set_read_timeout(None);
@@ -541,7 +541,7 @@ fn control(asks: mpsc::Receiver<(u64, Ask)>, news: async_channel::Sender<News>) 
             batch.retain(|b| !matches!(b.1, Ask::Inputs | Ask::MicFlip | Ask::Guard(..)));
             for (index, mute) in guards {
                 if link.is_none() {
-                    link = Link::open("digit");
+                    link = Link::open("alkyon");
                 }
                 if link.as_mut().and_then(|l| l.guard(index, mute)).is_none() {
                     link = None;
@@ -549,7 +549,7 @@ fn control(asks: mpsc::Receiver<(u64, Ask)>, news: async_channel::Sender<News>) 
             }
             if flip {
                 if link.is_none() {
-                    link = Link::open("digit");
+                    link = Link::open("alkyon");
                 }
                 if link.as_mut().and_then(Link::mic_flip).is_none() {
                     link = None;
@@ -558,7 +558,7 @@ fn control(asks: mpsc::Receiver<(u64, Ask)>, news: async_channel::Sender<News>) 
             }
             let names = (0..2).find_map(|_| {
                 if link.is_none() {
-                    link = Link::open("digit");
+                    link = Link::open("alkyon");
                 }
                 let found = link.as_mut()?.inputs();
                 if found.is_none() {
@@ -649,7 +649,7 @@ thread_local! {
 }
 
 fn guard_file() -> std::path::PathBuf {
-    glib::user_runtime_dir().join("digit-mic-guard")
+    glib::user_runtime_dir().join("alkyon-mic-guard")
 }
 
 fn guarded_load() -> Vec<(u32, String)> {
@@ -722,7 +722,7 @@ fn guard(app: &Rc<App>, streams: &[Stream]) -> Vec<u32> {
 }
 
 fn speaker(app: &App, name: &str, binary: &str) -> String {
-    // What gpu-screen-recorder, digit's own recorder too, calls its streams.
+    // What gpu-screen-recorder, alkyon's own recorder too, calls its streams.
     if name.starts_with("gsr-") {
         return "Screen recorder".into();
     }
@@ -785,8 +785,8 @@ pub fn start(app: &Rc<App>) {
     let (ask_tx, ask_rx) = mpsc::sync_channel::<(u64, Ask)>(64);
     ASK.with(|s| *s.borrow_mut() = Some(ask_tx));
     let events = news_tx.clone();
-    let _ = std::thread::Builder::new().name("digit-audio-events".into()).stack_size(64 * 1024).spawn(move || listen(events));
-    let _ = std::thread::Builder::new().name("digit-audio".into()).stack_size(64 * 1024).spawn(move || control(ask_rx, news_tx));
+    let _ = std::thread::Builder::new().name("alkyon-audio-events".into()).stack_size(64 * 1024).spawn(move || listen(events));
+    let _ = std::thread::Builder::new().name("alkyon-audio".into()).stack_size(64 * 1024).spawn(move || control(ask_rx, news_tx));
     ask(Ask::Read);
     let weak = Rc::downgrade(app);
     let heard: Rc<Cell<Option<bool>>> = Rc::new(Cell::new(None));

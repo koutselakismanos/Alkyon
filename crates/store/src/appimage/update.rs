@@ -13,7 +13,7 @@ use std::sync::{LazyLock, Mutex};
 /// What the check found for one installed AppImage.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Check {
-    /// It carries no update information Digit can follow.
+    /// It carries no update information Alkyon can follow.
     Unknown,
     Current,
     Available(Offer),

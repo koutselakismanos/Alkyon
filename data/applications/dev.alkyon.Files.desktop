@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Digit Files
+Name=Alkyon Files
 GenericName=Files
 Comment=Browse, find and manage your files
-Exec=digit-files %U
-Icon=dev.digit.Files
+Exec=alkyon-files %U
+Icon=dev.alkyon.Files
 StartupNotify=true
 Categories=System;FileTools;FileManager;Utility;Core;
 MimeType=inode/directory;
@@ -13,4 +13,4 @@ Actions=new-window;
 
 [Desktop Action new-window]
 Name=New Window
-Exec=digit-files
+Exec=alkyon-files

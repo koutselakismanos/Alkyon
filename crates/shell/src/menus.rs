@@ -215,7 +215,7 @@ const DOLPHIN: Profile = Profile {
     settings: Some("ctrl+shift+comma"),
 };
 
-const DIGIT_FILES: Profile = Profile {
+const ALKYON_FILES: Profile = Profile {
     menus: &[
         ("File", &[("New Window", "ctrl+n"), ("New Tab", "ctrl+t"), ("New Folder", "ctrl+shift+n"), ("Open", "ctrl+o"), SEP, ("Open in Terminal", "F4"), SEP, ("Close Tab", "ctrl+w")]),
         ("Edit", &[("Undo", "ctrl+z"), SEP, ("Cut", "ctrl+x"), ("Copy", "ctrl+c"), ("Paste", "ctrl+v"), ("Copy Path", "ctrl+shift+c"), SEP, ("Rename…", "F2"), ("Move to Trash", "Delete"), SEP, ("Find…", "ctrl+f")]),
@@ -454,11 +454,11 @@ const MEDIA: Profile = Profile {
 pub fn profile(app_id: &str) -> &'static Profile {
     let id = app_id.to_ascii_lowercase();
     let has = |keys: &[&str]| keys.iter().any(|k| id.contains(k));
-    if id.is_empty() || has(&["steam", "gamescope", "obsproject", "com.obsproject", "dev.digit.settings", "dev.digit.store", "dev.digit.snap", "dev.digit.rec"]) {
+    if id.is_empty() || has(&["steam", "gamescope", "obsproject", "com.obsproject", "dev.alkyon.settings", "dev.alkyon.store", "dev.alkyon.snap", "dev.alkyon.rec"]) {
         return &NONE;
     }
-    if id == "dev.digit.files" {
-        return &DIGIT_FILES;
+    if id == "dev.alkyon.files" {
+        return &ALKYON_FILES;
     }
     if id == "zen" || has(&["firefox", "librewolf", "zen-browser", "zen_browser", "floorp", "waterfox", "mullvad-browser", "mullvadbrowser", "torbrowser", "tor-browser"]) {
         return &FIREFOX;

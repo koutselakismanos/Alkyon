@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem while using Digit.
+description: Report a problem while using Alkyon.
 labels: [bug]
 body:
   - type: markdown
@@ -46,8 +46,8 @@ body:
     attributes:
       label: System information
       description: |
-        Paste the output of `digit doctor` or use Settings → About → Copy diagnostics. Review it before sharing.
-        If unavailable, list your distribution, Digit version, compositor and version. For display issues, include GPU, resolution and scale.
+        Paste the output of `alkyon doctor` or use Settings → About → Copy diagnostics. Review it before sharing.
+        If unavailable, list your distribution, Alkyon version, compositor and version. For display issues, include GPU, resolution and scale.
       render: text
     validations:
       required: true

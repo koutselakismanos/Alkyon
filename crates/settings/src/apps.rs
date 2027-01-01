@@ -194,7 +194,7 @@ fn uninstall(button: &gtk::Button, e: Entry, list: Rc<gtk::Box>, search: gtk::Se
                 };
                 if guard::protected(pkg.name()) {
                     ui::end();
-                    ui::confirm(parent, "This app is part of the system", &format!("{} belongs to {}, a protected system component. digit won't remove it.", e.name, pkg.name()), &[], "", "", || {});
+                    ui::confirm(parent, "This app is part of the system", &format!("{} belongs to {}, a protected system component. alkyon won't remove it.", e.name, pkg.name()), &[], "", "", || {});
                     return;
                 }
                 let sim = pk::remove(std::slice::from_ref(&pkg.id), true, ui::progress("Checking what would be removed")).await;
@@ -214,7 +214,7 @@ fn uninstall(button: &gtk::Button, e: Entry, list: Rc<gtk::Box>, search: gtk::Se
                     return;
                 }
                 if changes.len() > guard::MAX_REMOVALS {
-                    ui::confirm(parent, "Too many dependent packages", &format!("Removing {} would remove {} packages. That is unusually many, so digit stops here. Nothing was changed.", pkg.name(), changes.len()), &items, "", "", || {});
+                    ui::confirm(parent, "Too many dependent packages", &format!("Removing {} would remove {} packages. That is unusually many, so alkyon stops here. Nothing was changed.", pkg.name(), changes.len()), &items, "", "", || {});
                     return;
                 }
                 let id = pkg.id.clone();

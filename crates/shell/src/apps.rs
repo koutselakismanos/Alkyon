@@ -95,7 +95,7 @@ impl Apps {
         let id = entry.id.clone();
         context.connect_launched(move |_, _, data| adopt(&id, data));
         if let Err(e) = entry.info.launch(&[], Some(&context)) {
-            eprintln!("digit: {}: {e}", entry.id);
+            eprintln!("alkyon: {}: {e}", entry.id);
         }
     }
 
@@ -149,14 +149,14 @@ pub fn pretty(app_id: &str) -> String {
 
 pub fn prepare(context: &gio::AppLaunchContext) {
     if kit::setup::installed() && let Some(kind) = kit::setup::kind() {
-        context.setenv("DIGIT_SESSION", kind.name().to_ascii_lowercase());
+        context.setenv("ALKYON_SESSION", kind.name().to_ascii_lowercase());
         let (theme, size) = kit::cursors::current(&crate::config::table());
         for key in ["XCURSOR_THEME", "HYPRCURSOR_THEME"] {
             if theme.is_empty() { context.unsetenv(key); } else { context.setenv(key, &theme); }
         }
         for key in ["XCURSOR_SIZE", "HYPRCURSOR_SIZE"] { context.setenv(key, size.to_string()); }
     } else {
-        context.unsetenv("DIGIT_SESSION");
+        context.unsetenv("ALKYON_SESSION");
     }
     for (key, value) in crate::gpu::child_env() {
         match value {
@@ -173,7 +173,7 @@ fn adopt(id: &str, data: &glib::Variant) {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '.' { c } else { '_' })
         .collect();
-    let unit = format!("app-digit-{unit}-{pid}.scope");
+    let unit = format!("app-alkyon-{unit}-{pid}.scope");
     glib::spawn_future_local(async move {
         let Ok(conn) = crate::bus::session().await else { return };
         let props: Vec<(&str, Value)> = vec![
@@ -194,7 +194,7 @@ fn adopt(id: &str, data: &glib::Variant) {
 }
 
 fn is_appimage(desktop: Option<&DesktopAppInfo>, exec: &str) -> bool {
-    desktop.is_some_and(|d| d.string("X-Digit-AppImage").is_some_and(|path| !path.is_empty()))
+    desktop.is_some_and(|d| d.string("X-Alkyon-AppImage").is_some_and(|path| !path.is_empty()))
         || std::path::Path::new(exec).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("AppImage"))
 }
 
@@ -238,9 +238,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn appimages_use_the_digit_marker_or_direct_executable() {
+    fn appimages_use_the_alkyon_marker_or_direct_executable() {
         let key = glib::KeyFile::new();
-        key.load_from_data("[Desktop Entry]\nType=Application\nName=Example\nExec=/bin/true\nX-Digit-AppImage=/home/user/Example (2).AppImage\n", glib::KeyFileFlags::NONE).unwrap();
+        key.load_from_data("[Desktop Entry]\nType=Application\nName=Example\nExec=/bin/true\nX-Alkyon-AppImage=/home/user/Example (2).AppImage\n", glib::KeyFileFlags::NONE).unwrap();
         let desktop = DesktopAppInfo::from_keyfile(&key).unwrap();
         assert!(is_appimage(Some(&desktop), "true"));
         assert!(is_appimage(None, "Example.APPIMAGE"));

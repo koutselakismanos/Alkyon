@@ -75,7 +75,7 @@ pub mod theme;
 /// belongs to one thread, and an abort there fails this test rather than every other one.
 #[cfg(test)]
 fn alone(name: &str) -> bool {
-    const MARK: &str = "DIGIT_TEST_ALONE";
+    const MARK: &str = "ALKYON_TEST_ALONE";
     if std::env::var(MARK).is_ok_and(|v| v == name) {
         return true;
     }

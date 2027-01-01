@@ -48,7 +48,7 @@ fn start(update: Update, task: impl Future<Output = Result<(), String>> + 'stati
             let summary = match result {
                 Ok(()) => success,
                 Err(e) => {
-                    eprintln!("digit-settings: {failure}: {e}");
+                    eprintln!("alkyon-settings: {failure}: {e}");
                     failure
                 }
             };
@@ -61,11 +61,11 @@ async fn notify(summary: &str) {
     let Ok(conn) = gio::bus_get_future(gio::BusType::Session).await else { return };
     let hints = glib::VariantDict::new(None);
     hints.insert("desktop-entry", crate::APP_ID);
-    let args = ("Digit Settings", 0u32, crate::APP_ID, summary, "", Vec::<String>::new(), hints, -1i32).to_variant();
+    let args = ("Alkyon Settings", 0u32, crate::APP_ID, summary, "", Vec::<String>::new(), hints, -1i32).to_variant();
     let interface = "org.freedesktop.Notifications";
     if let Err(e) = conn.call_future(Some(interface), "/org/freedesktop/Notifications", interface, "Notify",
         Some(&args), None, gio::DBusCallFlags::NONE, 3000).await {
-        eprintln!("digit-settings: could not send update notification: {e}");
+        eprintln!("alkyon-settings: could not send update notification: {e}");
     }
 }
 
@@ -218,7 +218,7 @@ fn update_system(button: &gtk::Button, ids: Vec<String>) {
 fn load_flatpak(card: Rc<gtk::Box>) {
     ui::clear(&card);
     if !flatpak::available() {
-        card.append(&ui::get("Flatpak isn't installed", "Apps from Flathub need it. Get it from Digit Store", "flatpak"));
+        card.append(&ui::get("Flatpak isn't installed", "Apps from Flathub need it. Get it from Alkyon Store", "flatpak"));
         return;
     }
     card.append(&ui::row(Some("package_2"), "Checking Flatpak apps…", "").0);
@@ -287,7 +287,7 @@ fn load_firmware(card: Rc<gtk::Box>) {
                     card.append(&r);
                 }
             }
-            Err(e) if e == fw::MISSING => card.append(&ui::get(&e, "Firmware updates need it. Get it from Digit Store", "fwupd")),
+            Err(e) if e == fw::MISSING => card.append(&ui::get(&e, "Firmware updates need it. Get it from Alkyon Store", "fwupd")),
             Err(e) => card.append(&ui::row(Some("error"), "Firmware service unavailable", &e).0),
         }
     });
@@ -300,12 +300,12 @@ mod tests {
     #[test]
     fn windowless_update_waits_for_result_and_notifies_once() {
         // Own the notifications name only in an isolated child bus.
-        let Ok(case) = std::env::var("DIGIT_UPDATE_TEST") else {
+        let Ok(case) = std::env::var("ALKYON_UPDATE_TEST") else {
             for case in ["success", "failure"] {
                 let out = std::process::Command::new("dbus-run-session")
                     .arg("--").arg(std::env::current_exe().unwrap())
                     .args(["--exact", "updates::tests::windowless_update_waits_for_result_and_notifies_once", "--nocapture"])
-                    .env("DIGIT_UPDATE_TEST", case).output().unwrap();
+                    .env("ALKYON_UPDATE_TEST", case).output().unwrap();
                 assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
             }
             return;

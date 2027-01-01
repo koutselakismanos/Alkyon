@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn scans_cursor_folders_and_names_with_user_precedence() {
-        let root = std::env::temp_dir().join(format!("digit-cursors-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-cursors-{}", std::process::id()));
         let user = root.join("user");
         let system = root.join("system");
         for p in [

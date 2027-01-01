@@ -9,7 +9,7 @@ mod windows;
 use gtk::{gdk, gio, glib, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
-pub const APP_ID: &str = "dev.digit.Snap";
+pub const APP_ID: &str = "dev.alkyon.Snap";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -70,7 +70,7 @@ fn countdown(app: &gtk::Application, secs: u32, then: impl FnOnce() + 'static) {
     win.set_application(Some(app));
     win.add_css_class("snap");
     win.init_layer_shell();
-    win.set_namespace(Some("digit-snap-timer"));
+    win.set_namespace(Some("alkyon-snap-timer"));
     win.set_layer(Layer::Overlay);
     win.set_keyboard_mode(KeyboardMode::None);
     win.set_anchor(Edge::Top, true);
@@ -168,7 +168,7 @@ fn finish(app: &gtk::Application, shot: capture::Shot, r: windows::Rect) {
 kit::layer_shell_first!();
 
 fn main() -> glib::ExitCode {
-    kit::app::lean("DIGIT_SNAP_RENDERER");
+    kit::app::lean("ALKYON_SNAP_RENDERER");
     let app = gtk::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_COMMAND_LINE);
     app.connect_startup(|_| {
         gtk::Window::set_default_icon_name(APP_ID);
@@ -198,7 +198,7 @@ fn main() -> glib::ExitCode {
                     if let Some(f) = args.get(i + 1) {
                         let path = cmd.create_file_for_arg(f).path();
                         if !path.is_some_and(|p| editor::open_file(app, &p)) {
-                            eprintln!("digit-snap: can't open {f}");
+                            eprintln!("alkyon-snap: can't open {f}");
                         }
                     }
                     return glib::ExitCode::SUCCESS;

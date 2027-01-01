@@ -1,4 +1,4 @@
-//! Toolkit appearance shared by Digit apps and the owned desktop session.
+//! Toolkit appearance shared by Alkyon apps and the owned desktop session.
 
 /// Automatic GTK icons use Adwaita. Qt follows explicit icon preferences.
 pub fn icon_theme(prefs: &toml::Table) -> String {
@@ -10,7 +10,7 @@ pub fn icon_theme(prefs: &toml::Table) -> String {
         .to_owned()
 }
 
-/// Update this process's GTK settings. Safe outside a Digit session.
+/// Update this process's GTK settings. Safe outside a Alkyon session.
 pub fn apply_gtk() {
     let Some(settings) = gtk::Settings::default() else {
         return;

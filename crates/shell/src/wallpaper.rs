@@ -102,7 +102,7 @@ pub fn thumbnail(path: &str) -> Option<gdk::Texture> {
         None => {
             let p = Pixbuf::from_file_at_scale(path, 256, 256, true).ok()?;
             let _ = std::fs::create_dir_all(&dir);
-            let tmp = dir.join(format!("{name}.digit.png"));
+            let tmp = dir.join(format!("{name}.alkyon.png"));
             if p.savev(&tmp, "png", &[("tEXt::Thumb::URI", uri.as_str()), ("tEXt::Thumb::MTime", mtime.as_str())]).is_ok() {
                 let _ = std::fs::rename(&tmp, &cached);
             }
@@ -141,7 +141,7 @@ pub fn decode_all(path: &str, sizes: &[(i32, i32)], focus: Focus) -> Vec<((i32, 
 
 pub fn bundled() -> Option<String> {
     std::iter::once(glib::user_data_dir()).chain(glib::system_data_dirs())
-        .map(|dir| dir.join("backgrounds/digit-still.png"))
+        .map(|dir| dir.join("backgrounds/alkyon-still.png"))
         .find(|path| path.is_file())
         .map(|path| path.to_string_lossy().into_owned())
 }
@@ -435,7 +435,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Canvas {
-        const NAME: &'static str = "DigitWallpaper";
+        const NAME: &'static str = "AlkyonWallpaper";
         type Type = super::Canvas;
         type ParentType = gtk::Widget;
     }
@@ -776,12 +776,12 @@ impl Wallpapers {
             let window = gtk::Window::new();
             window.init_layer_shell();
             window.set_layer(Layer::Background);
-            window.set_namespace(Some("digit-wallpaper"));
+            window.set_namespace(Some("alkyon-wallpaper"));
             for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] { window.set_anchor(edge, true); }
             window.set_exclusive_zone(-1);
             window.set_keyboard_mode(KeyboardMode::None);
             window.set_monitor(Some(monitor));
-            window.add_css_class("digit-wallpaper");
+            window.add_css_class("alkyon-wallpaper");
             let canvas: Canvas = glib::Object::new();
             canvas.set_hexpand(true);
             canvas.set_vexpand(true);
@@ -927,7 +927,7 @@ impl Wallpapers {
         if self.layout() == Layout::Separate {
             if !history(&path) { return false; }
             if let Err(e) = kit::prefs::update_table("wallpapers", |t| add_choices(t, [(output.to_string(), path)])) {
-                eprintln!("digit: {e}");
+                eprintln!("alkyon: {e}");
                 return false;
             }
             *self.prefs.borrow_mut() = kit::prefs::read();
@@ -1036,7 +1036,7 @@ impl Wallpapers {
         if self.layout() == Layout::Separate
             && let Err(e) = kit::prefs::update_table("wallpapers", |t| add_choices(t, monitors.iter().zip(&choices).map(|(monitor, image)| (monitor.output.clone(), (*image).to_string()))))
         {
-            eprintln!("digit: {e}");
+            eprintln!("alkyon: {e}");
             return false;
         }
         if !remember(first) { return false; }
@@ -1467,7 +1467,7 @@ mod tests {
 
     #[test]
     fn wallpaper_scan_only_lists_images_in_the_selected_folder() {
-        let dir = std::env::temp_dir().join(format!("digit-wallpapers-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let dir = std::env::temp_dir().join(format!("alkyon-wallpapers-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         std::fs::create_dir_all(dir.join("nested.png")).unwrap();
         std::fs::write(dir.join("wall.PNG"), "image").unwrap();
         std::fs::write(dir.join("notes.txt"), "text").unwrap();

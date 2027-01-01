@@ -49,7 +49,7 @@ pub fn watch(f: impl Fn(bool) + 'static) -> Option<gio::FileMonitor> {
 pub fn put(paths: Vec<PathBuf>) {
     gio::spawn_blocking(move || {
         for path in paths {
-            if let Err(e) = gio::File::for_path(path).trash(gio::Cancellable::NONE) { eprintln!("digit: trash: {e}"); }
+            if let Err(e) = gio::File::for_path(path).trash(gio::Cancellable::NONE) { eprintln!("alkyon: trash: {e}"); }
         }
     });
 }
@@ -69,17 +69,17 @@ pub fn empty() {
         let result = (|| -> Result<(), glib::Error> {
             let children = trash.enumerate_children("standard::name", gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS, gio::Cancellable::NONE)?;
             while let Some(info) = children.next_file(gio::Cancellable::NONE)? {
-                if let Err(e) = delete(&children.child(&info)) { eprintln!("digit: empty trash: {e}"); }
+                if let Err(e) = delete(&children.child(&info)) { eprintln!("alkyon: empty trash: {e}"); }
             }
             Ok(())
         })();
-        if let Err(e) = result { eprintln!("digit: empty trash: {e}"); }
+        if let Err(e) = result { eprintln!("alkyon: empty trash: {e}"); }
     });
 }
 
 pub fn open() {
-    let argv: [&std::ffi::OsStr; 2] = ["digit-files".as_ref(), "trash:///".as_ref()];
-    if let Err(e) = gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE) { eprintln!("digit: open Trash: {e}"); }
+    let argv: [&std::ffi::OsStr; 2] = ["alkyon-files".as_ref(), "trash:///".as_ref()];
+    if let Err(e) = gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE) { eprintln!("alkyon: open Trash: {e}"); }
 }
 
 #[cfg(test)]

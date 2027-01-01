@@ -167,14 +167,14 @@ fn settle(app: &Rc<App>, monitor: &gdk::Monitor, go: Rc<Cell<Option<i64>>>, cloc
     window.init_layer_shell();
     // Under a preview, which is no lock and lies on top itself.
     window.set_layer(if active() { Layer::Overlay } else { Layer::Top });
-    window.set_namespace(Some("digit-unlock"));
+    window.set_namespace(Some("alkyon-unlock"));
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::None);
     window.set_monitor(Some(monitor));
     for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(e, true);
     }
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     let paint = Paint::new(-1, -1);
     paint.set_hexpand(true);
     paint.set_vexpand(true);
@@ -331,7 +331,7 @@ fn style(app: &App) {
     let icons = &app.cfg.icon_font;
     let css = gtk::CssProvider::new();
     css.load_from_string(&format!(
-        "window.digit-lock {{ background: black; }}
+        "window.alkyon-lock {{ background: black; }}
         .lock-name {{ font-family: \"{font}\"; font-size: 18px; font-weight: 600; color: white; }}
         .lock-entry {{ font-family: \"{font}\"; font-size: 15px; min-height: 40px; min-width: 260px; border-radius: 20px; padding: 0 16px; color: white; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.16); box-shadow: none; outline: none; caret-color: white; }}
         .lock-entry:focus-within {{ background: rgba(255,255,255,0.22); border-color: rgba(255,255,255,0.32); }}
@@ -796,11 +796,11 @@ fn avatar() -> Option<gdk::Texture> {
 fn build(app: &Rc<App>, monitor: &gdk::Monitor, preview: bool, generation: u64, main: bool) -> Sheet {
     let main = Rc::new(Cell::new(main));
     let window = gtk::Window::new();
-    window.add_css_class("digit-lock");
+    window.add_css_class("alkyon-lock");
     if preview {
         window.init_layer_shell();
         window.set_layer(Layer::Overlay);
-        window.set_namespace(Some("digit-lock-preview"));
+        window.set_namespace(Some("alkyon-lock-preview"));
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::Exclusive);
         window.set_monitor(Some(monitor));

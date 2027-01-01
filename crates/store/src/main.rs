@@ -18,7 +18,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-const APP_ID: &str = "dev.digit.Store";
+const APP_ID: &str = "dev.alkyon.Store";
 
 #[derive(Deserialize, Clone)]
 pub struct Feature {
@@ -769,7 +769,7 @@ fn target(arg: &str) -> Page {
         let field = |k: &str| text.lines().find_map(|l| l.strip_prefix(&format!("{k}="))).map(str::trim).unwrap_or("");
         let (name, url) = (field("Name"), field("Url"));
         if !url.starts_with("https://dl.flathub.org/repo") {
-            return Page::Problem("This file installs from a source other than Flathub, so Digit Store won't open it.".into());
+            return Page::Problem("This file installs from a source other than Flathub, so Alkyon Store won't open it.".into());
         }
         return if flatpak::valid(name) { Page::App(name.to_string()) } else { Page::Problem("The file doesn't name a valid app".into()) };
     }
@@ -789,7 +789,7 @@ fn build(app: &gtk::Application) -> Rc<Store> {
     let window = gtk::ApplicationWindow::builder().application(app).title("Store").default_width(1240).default_height(820).build();
     kit::scroll::smooth(&window);
     window.set_decorated(false);
-    window.add_css_class("digit-settings");
+    window.add_css_class("alkyon-settings");
     let (head, back, tabs, search, search_button) = header(&window);
     let stack = gtk::Stack::new();
     stack.set_transition_type(gtk::StackTransitionType::Crossfade);
@@ -998,7 +998,7 @@ fn watch_arch_installed(store: &Rc<Store>) {
             }
         });
     });
-    kit::tag::set(&store.window, "digit-pacman-watch", monitor);
+    kit::tag::set(&store.window, "alkyon-pacman-watch", monitor);
 }
 
 async fn set_up_flathub() {
@@ -1041,7 +1041,7 @@ fn load_with(store: &Rc<Store>, retry: bool) {
                     me.refresh();
                 }
             }
-            None if glib::find_program_in_path("flatpak").is_none() => me.open(Page::Problem("Digit Store gets apps from Flathub and needs Flatpak. Install the “flatpak” package with your package manager, then open the store again.".into())),
+            None if glib::find_program_in_path("flatpak").is_none() => me.open(Page::Problem("Alkyon Store gets apps from Flathub and needs Flatpak. Install the “flatpak” package with your package manager, then open the store again.".into())),
             None => me.open(Page::Problem("Flathub's app catalogue could not be downloaded. Check your internet connection, run “flatpak update --appstream” once, then open the store again.".into())),
         }
         kit::app::trim_later(2000);
@@ -1062,7 +1062,7 @@ thread_local! {
 pub const LISTS: [&str; 9] = ["trending", "popular", "recently-added", "recently-updated", "category/Game", "category/Graphics", "category/AudioVideo", "category/Office", "category/Development"];
 
 fn collections(store: &Rc<Store>) {
-    let dir = glib::user_cache_dir().join("digit/store");
+    let dir = glib::user_cache_dir().join("alkyon/store");
     let parse = |text: &str| -> Vec<String> {
         serde_json::from_str::<serde_json::Value>(text)
             .ok()
@@ -1110,7 +1110,7 @@ fn collections(store: &Rc<Store>) {
 kit::layer_shell_first!();
 
 fn main() -> glib::ExitCode {
-    kit::app::lean("DIGIT_STORE_RENDERER");
+    kit::app::lean("ALKYON_STORE_RENDERER");
     let app = gtk::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::HANDLES_OPEN);
     app.connect_startup(|_| {
         gtk::Window::set_default_icon_name(APP_ID);

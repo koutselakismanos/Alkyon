@@ -1,10 +1,10 @@
-//! The mark at the top left of the menu bar: the distribution's, Digit's, or a picture of the
+//! The mark at the top left of the menu bar: the distribution's, Alkyon's, or a picture of the
 //! user's own. Settings copies the chosen picture next to the preferences, so moving or deleting
 //! the original changes nothing, and the shell draws that copy.
 
 use std::path::{Path, PathBuf};
 
-/// Which mark: "distro", "digit" or "custom".
+/// Which mark: "distro", "alkyon" or "custom".
 pub const KEY: &str = "menubar_logo";
 /// Whether the user's own picture takes the bar's text color, like the other marks.
 pub const TINT: &str = "menubar_logo_tint";
@@ -17,7 +17,7 @@ pub const MAX_BYTES: u64 = 2 * 1024 * 1024;
 const FORMATS: [&str; 2] = ["svg", "png"];
 
 fn dir() -> PathBuf {
-    gtk::glib::user_config_dir().join("digit")
+    gtk::glib::user_config_dir().join("alkyon")
 }
 
 /// The user's own picture, when one has been chosen.

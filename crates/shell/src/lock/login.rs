@@ -13,7 +13,7 @@ const WAIT: Duration = Duration::from_secs(4);
 /// session a password opened goes on; any other one ends. `None` when there was nothing to lock,
 /// `Some(false)` when the desktop opens unlocked.
 pub fn at_login(app: &Rc<App>) -> Option<bool> {
-    let mark = process::display().map(|d| glib::user_runtime_dir().join(format!("digit-login-{d}")));
+    let mark = process::display().map(|d| glib::user_runtime_dir().join(format!("alkyon-login-{d}")));
     if mark.as_deref().is_some_and(seen) { return None; }
     if !app.prefs.borrow().lock_at_login {
         // Turned on later, it waits for the next login.
@@ -28,7 +28,7 @@ pub fn at_login(app: &Rc<App>) -> Option<bool> {
         let service = service().await;
         // It may have come late.
         if confirmed() { return true; }
-        eprintln!("digit: no lock at login; the session was opened by {}", service.as_deref().unwrap_or("an unknown service"));
+        eprintln!("alkyon: no lock at login; the session was opened by {}", service.as_deref().unwrap_or("an unknown service"));
         if !service.as_deref().is_some_and(asked) { leave(service.as_deref()).await; }
         confirmed()
     });
@@ -45,7 +45,7 @@ fn seen(mark: &Path) -> bool {
 /// Later starts on this display, after a crash or an update, don't lock.
 fn note(mark: Option<PathBuf>) {
     let Some(mark) = mark else { return };
-    if let Err(e) = write(&mark) { eprintln!("digit: could not note the login: {e}"); }
+    if let Err(e) = write(&mark) { eprintln!("alkyon: could not note the login: {e}"); }
 }
 
 fn write(mark: &Path) -> io::Result<()> {
@@ -90,7 +90,7 @@ async fn leave(service: Option<&str>) {
         }).await;
         glib::timeout_future(Duration::from_secs(5)).await;
     }
-    eprintln!("digit: could not end the session");
+    eprintln!("alkyon: could not end the session");
 }
 
 #[cfg(test)]
@@ -99,14 +99,14 @@ mod tests {
 
     #[test]
     fn a_display_is_only_seen_once_it_is_noted() {
-        let dir = std::env::temp_dir().join(format!("digit-login-{}", glib::uuid_string_random()));
+        let dir = std::env::temp_dir().join(format!("alkyon-login-{}", glib::uuid_string_random()));
         std::fs::create_dir(&dir).unwrap();
-        let mark = dir.join("digit-login-7");
+        let mark = dir.join("alkyon-login-7");
         assert!(!seen(&mark));
         write(&mark).unwrap();
         assert!(seen(&mark));
         // Another session has a display of its own.
-        assert!(!seen(&dir.join("digit-login-8")));
+        assert!(!seen(&dir.join("alkyon-login-8")));
         std::fs::remove_dir_all(&dir).unwrap();
         // A mark that can't be written never passes for a session that was locked.
         assert!(write(&mark).is_err() && !seen(&mark));

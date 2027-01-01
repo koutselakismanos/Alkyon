@@ -84,7 +84,7 @@ pub fn tune_malloc() {
     }
 }
 
-/// The renderer `env` picks, and [`tune_malloc`]: the start of every Digit app.
+/// The renderer `env` picks, and [`tune_malloc`]: the start of every Alkyon app.
 pub fn lean(env: &str) {
     crate::effects::select(env);
     tune_malloc();
@@ -97,9 +97,9 @@ pub const FILE_MANAGER_XML: &str = r#"<node><interface name="org.freedesktop.Fil
 <method name="ShowItems"><arg type="as" name="URIs" direction="in"/><arg type="s" name="StartupId" direction="in"/></method>
 <method name="ShowItemProperties"><arg type="as" name="URIs" direction="in"/><arg type="s" name="StartupId" direction="in"/></method>
 </interface></node>"#;
-pub const FILES_DESKTOP: &str = "dev.digit.Files.desktop";
+pub const FILES_DESKTOP: &str = "dev.alkyon.Files.desktop";
 
-/// The app other than Digit Files the user picked to open folders, if they picked one.
+/// The app other than Alkyon Files the user picked to open folders, if they picked one.
 pub fn folders_elsewhere() -> Option<gio::AppInfo> {
     gio::AppInfo::default_for_type("inode/directory", false).filter(|a| a.id().is_some_and(|id| id != FILES_DESKTOP))
 }
@@ -108,12 +108,12 @@ pub fn folders_elsewhere() -> Option<gio::AppInfo> {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    /// Digit's apps' icons in `data/`: a letter on a gradient, top color first.
+    /// Alkyon's apps' icons in `data/`: a letter on a gradient, top color first.
     const ICONS: [(&str, &str, (&str, &str)); 4] = [
-        ("dev.digit.Settings", "d", ("#6a8dff", "#2f55e0")),
-        ("dev.digit.Store", "s", ("#4aa3ff", "#0a64e0")),
-        ("dev.digit.Files", "f", ("#5ec8ff", "#1673e6")),
-        ("dev.digit.Snap", "c", ("#ff6a88", "#e8355b")),
+        ("dev.alkyon.Settings", "d", ("#6a8dff", "#2f55e0")),
+        ("dev.alkyon.Store", "s", ("#4aa3ff", "#0a64e0")),
+        ("dev.alkyon.Files", "f", ("#5ec8ff", "#1673e6")),
+        ("dev.alkyon.Snap", "c", ("#ff6a88", "#e8355b")),
     ];
 
     fn icon(letter: &str, (top, bottom): (&str, &str)) -> String {
@@ -131,16 +131,16 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
     }
 
-    /// `DIGIT_WRITE_ICONS=1 cargo test -p kit app_icons` writes them again after a change here.
+    /// `ALKYON_WRITE_ICONS=1 cargo test -p kit app_icons` writes them again after a change here.
     #[test]
     fn the_app_icons_in_data_are_drawn_from_their_letters() {
         for (id, letter, colors) in ICONS {
             let path = data().join(format!("icons/hicolor/scalable/apps/{id}.svg"));
             let svg = icon(letter, colors);
-            if std::env::var_os("DIGIT_WRITE_ICONS").is_some() {
+            if std::env::var_os("ALKYON_WRITE_ICONS").is_some() {
                 std::fs::write(&path, &svg).unwrap();
             }
-            assert_eq!(std::fs::read_to_string(&path).unwrap_or_default(), svg, "{id}'s icon; DIGIT_WRITE_ICONS=1 writes it");
+            assert_eq!(std::fs::read_to_string(&path).unwrap_or_default(), svg, "{id}'s icon; ALKYON_WRITE_ICONS=1 writes it");
         }
     }
 
@@ -150,7 +150,7 @@ mod tests {
             let text = std::fs::read_to_string(data().join(format!("applications/{id}.desktop"))).unwrap();
             assert!(text.lines().any(|l| l == format!("Icon={id}")), "{id}");
             // make install puts its own folder before the command; a package leaves it on PATH.
-            assert!(text.lines().filter(|l| l.starts_with("Exec=")).all(|l| l.starts_with("Exec=digit-")), "{id}");
+            assert!(text.lines().filter(|l| l.starts_with("Exec=")).all(|l| l.starts_with("Exec=alkyon-")), "{id}");
         }
     }
 }

@@ -1,4 +1,4 @@
-//! Compiled into both Digit and its one-shot rule installer. No external configuration.
+//! Compiled into both Alkyon and its one-shot rule installer. No external configuration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
     BarracudaChroma,
@@ -27,17 +27,17 @@ impl Model {
 
     pub fn path(self) -> &'static str {
         match self {
-            Self::BarracudaChroma => "/etc/udev/rules.d/70-digit-barracuda.rules",
-            Self::BarracudaXYsTech => "/etc/udev/rules.d/70-digit-barracuda-x-0550.rules",
-            Self::BarracudaXMacronix => "/etc/udev/rules.d/70-digit-barracuda-x-0552.rules",
+            Self::BarracudaChroma => "/etc/udev/rules.d/70-alkyon-barracuda.rules",
+            Self::BarracudaXYsTech => "/etc/udev/rules.d/70-alkyon-barracuda-x-0550.rules",
+            Self::BarracudaXMacronix => "/etc/udev/rules.d/70-alkyon-barracuda-x-0552.rules",
         }
     }
 
     pub fn rule(self) -> &'static str {
         match self {
-            Self::BarracudaChroma => include_str!("../../../data/udev/70-digit-barracuda.rules"),
-            Self::BarracudaXYsTech => include_str!("../../../data/udev/70-digit-barracuda-x-0550.rules"),
-            Self::BarracudaXMacronix => include_str!("../../../data/udev/70-digit-barracuda-x-0552.rules"),
+            Self::BarracudaChroma => include_str!("../../../data/udev/70-alkyon-barracuda.rules"),
+            Self::BarracudaXYsTech => include_str!("../../../data/udev/70-alkyon-barracuda-x-0550.rules"),
+            Self::BarracudaXMacronix => include_str!("../../../data/udev/70-alkyon-barracuda-x-0552.rules"),
         }
     }
 

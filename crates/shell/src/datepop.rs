@@ -377,11 +377,11 @@ pub fn show(app: &Rc<App>, monitor: Option<gdk::Monitor>, right: f64, y: f64) {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-menu"));
+    window.set_namespace(Some("alkyon-menu"));
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::Exclusive);
     window.set_monitor(monitor.as_ref());
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     window.set_anchor(Edge::Top, true);
     let floating = app.floating();
     window.set_anchor(Edge::Right, !floating);

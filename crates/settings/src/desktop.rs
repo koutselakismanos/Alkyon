@@ -9,7 +9,7 @@ pub(crate) fn save(key: &str, value: toml::Value) -> bool {
     save_many(&[(key, value)])
 }
 
-/// Regenerates digit's part of the compositor config in the background.
+/// Regenerates alkyon's part of the compositor config in the background.
 fn apply_compositor() {
     if !kit::setup::installed() { return; }
     glib::spawn_future_local(async {
@@ -42,7 +42,7 @@ pub(crate) fn save_many(values: &[(&str, toml::Value)]) -> bool {
         glib::idle_add_local_once(refresh_controlled);
     }
     // Compositor settings (and the accent, which colors niri's window border) go straight into
-    // digit's part of the compositor config.
+    // alkyon's part of the compositor config.
     if values.iter().any(|(key, _)| key.starts_with("hypr_") || key.starts_with("niri_") || matches!(*key, "spaces_always" | "window_rules" | "ui_accent" | "border_color" | "reduce_motion" | "reduced_effects" | "compositor_motion" | "terminal" | "theme_qt" | "nvidia_env" | "cursor_theme" | "cursor_size" | "hdr_fullscreen")) {
         apply_compositor();
     }
@@ -659,13 +659,13 @@ fn niri_dir() -> std::path::PathBuf {
 }
 
 fn free_windows() -> bool {
-    std::fs::read_to_string(niri_dir().join("digit-windows.kdl")).is_ok_and(|t| t.contains("open-floating true"))
+    std::fs::read_to_string(niri_dir().join("alkyon-windows.kdl")).is_ok_and(|t| t.contains("open-floating true"))
 }
 
 fn set_windows(free: bool) -> bool {
-    let file = niri_dir().join("digit-windows.kdl");
+    let file = niri_dir().join("alkyon-windows.kdl");
     let body = if free {
-        "window-rule {\n    open-floating true\n}\n\nbinds {\n    Super+Up repeat=false { spawn \"digitctl\" \"key\" \"snap-max\"; }\n    Super+M repeat=false { spawn \"digitctl\" \"key\" \"snap-max\"; }\n    Super+Down repeat=false { spawn \"digitctl\" \"key\" \"snap-restore\"; }\n    Super+Left repeat=false { spawn \"digitctl\" \"key\" \"snap-left\"; }\n    Super+Right repeat=false { spawn \"digitctl\" \"key\" \"snap-right\"; }\n}\n"
+        "window-rule {\n    open-floating true\n}\n\nbinds {\n    Super+Up repeat=false { spawn \"alkyonctl\" \"key\" \"snap-max\"; }\n    Super+M repeat=false { spawn \"alkyonctl\" \"key\" \"snap-max\"; }\n    Super+Down repeat=false { spawn \"alkyonctl\" \"key\" \"snap-restore\"; }\n    Super+Left repeat=false { spawn \"alkyonctl\" \"key\" \"snap-left\"; }\n    Super+Right repeat=false { spawn \"alkyonctl\" \"key\" \"snap-right\"; }\n}\n"
     } else {
         ""
     };
@@ -674,7 +674,7 @@ fn set_windows(free: bool) -> bool {
         return false;
     }
     if !kit::niriconf::installed() {
-        ui::done("Saved for your next niri with Digit session");
+        ui::done("Saved for your next niri with Alkyon session");
         return true;
     }
     glib::spawn_future_local(async move {
@@ -862,7 +862,7 @@ fn scheme_choice(card: &gtk::Box, t: &toml::Table) {
     previewed(card, "palette", "Color scheme", "", &kit::theme::SCHEMES, at, move |i| scheme_swatch(colors[i]), move |i, p| {
         if undoing2.get() { return true; }
         let Some(name) = kit::theme::SCHEMES.get(i) else { return false };
-        let argv: [&std::ffi::OsStr; 4] = ["digit".as_ref(), "theme".as_ref(), "--scheme".as_ref(), name.as_ref()];
+        let argv: [&std::ffi::OsStr; 4] = ["alkyon".as_ref(), "theme".as_ref(), "--scheme".as_ref(), name.as_ref()];
         let process = match gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE) {
             Ok(p) => p,
             Err(e) => {
@@ -997,7 +997,7 @@ fn cursor(card: &gtk::Box, t: &toml::Table) {
 
 fn app_look(body: &gtk::Box, t: &toml::Table) {
     let apps = section(body, "Apps");
-    surfaces(&apps, "layers", "App surfaces", "Digit apps and the Game Bar", &prefs::get_str(&t, "ui_surface", "black"));
+    surfaces(&apps, "layers", "App surfaces", "Alkyon apps and the Game Bar", &prefs::get_str(&t, "ui_surface", "black"));
     accent(&apps, &t);
     choice(&apps, "density_medium", "Density", "", "ui_density", &[("comfortable", "Comfortable"), ("compact", "Compact")], &prefs::get_str(&t, "ui_density", "comfortable"));
     toggle(&apps, "select_window", "Open Settings as a window", "Takes effect the next time Settings opens", "settings_window", prefs::get_bool(&t, "settings_window", false));
@@ -1007,13 +1007,13 @@ fn app_themes(body: &gtk::Box, t: &toml::Table) {
     let card = section(body, "App themes");
     let gtk = toggle(&card, "palette", "Theme GTK apps", "", "theme_gtk", prefs::get_bool(t, "theme_gtk", false));
     // Build searchable rows immediately; discover packages and themes without blocking GTK.
-    let gtk_choice = choice(&card, "palette", "GTK theme", "Digit follows your wallpaper and accent", "gtk_theme", &[("digit", "Digit")], "digit");
+    let gtk_choice = choice(&card, "palette", "GTK theme", "Alkyon follows your wallpaper and accent", "gtk_theme", &[("alkyon", "Alkyon")], "alkyon");
     show_when_on(&gtk, &gtk_choice.row);
     let qt = toggle(&card, "palette", "Theme Qt apps", "Needs qt6ct", "theme_qt", false);
     qt.set_sensitive(false);
     let qt_choice = choice(&card, "palette", "Qt theme", "", "qt_theme", &[], "Fusion");
     show_when_on(&qt, &qt_choice.row);
-    let colors_choice = choice(&card, "palette", "Qt colors", "Digit follows your wallpaper and accent", "qt_colors", &[("digit", "Digit"), ("style", "Style default")], "digit");
+    let colors_choice = choice(&card, "palette", "Qt colors", "Alkyon follows your wallpaper and accent", "qt_colors", &[("alkyon", "Alkyon"), ("style", "Style default")], "alkyon");
     show_when_on(&qt, &colors_choice.row);
     let t = t.clone();
     glib::spawn_future_local(async move {
@@ -1021,19 +1021,19 @@ fn app_themes(body: &gtk::Box, t: &toml::Table) {
             let platform = kit::distro::qt_platform();
             (kit::app_themes::gtk_themes(&kit::app_themes::gtk_roots()), kit::app_themes::qt_styles(), kit::qt_colors::schemes(platform), platform)
         }).await else { return };
-        let replace = |old: &gtk::Box, key, title, detail, names: Vec<String>, default: &str, digit: bool, source: &gtk::Box| {
+        let replace = |old: &gtk::Box, key, title, detail, names: Vec<String>, default: &str, alkyon: bool, source: &gtk::Box| {
             let mut options = Vec::new();
-            if digit { options.push(("digit", "Digit")); }
+            if alkyon { options.push(("alkyon", "Alkyon")); }
             options.extend(names.iter().map(|n| (n.as_str(), n.as_str())));
             let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            let selected = if digit { prefs::get_str(&t, key, default) } else { kit::app_themes::effective_qt_style(t.get(key).and_then(toml::Value::as_str), &names) };
+            let selected = if alkyon { prefs::get_str(&t, key, default) } else { kit::app_themes::effective_qt_style(t.get(key).and_then(toml::Value::as_str), &names) };
             let next = choice(&holder, "palette", title, detail, key, &options, &selected);
             holder.remove(&next.row);
             card.insert_child_after(&next.row, old.prev_sibling().as_ref());
             card.remove(old);
             show_when_on(source, &next.row);
         };
-        replace(&gtk_choice.row, "gtk_theme", "GTK theme", "Digit follows your wallpaper and accent", themes, "digit", true, &gtk);
+        replace(&gtk_choice.row, "gtk_theme", "GTK theme", "Alkyon follows your wallpaper and accent", themes, "alkyon", true, &gtk);
         use kit::distro::QtPlatform;
         let detail = match platform { QtPlatform::Kde => "Includes KDE apps", QtPlatform::Qt6ct => "Install qt6ct-kde to include KDE apps", QtPlatform::Missing => "Needs qt6ct" };
         let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -1043,10 +1043,10 @@ fn app_themes(body: &gtk::Box, t: &toml::Table) {
         card.remove(&qt);
         next.set_sensitive(platform != QtPlatform::Missing);
         replace(&qt_choice.row, "qt_theme", "Qt theme", "", styles, "Fusion", false, &next);
-        let mut options = vec![("digit", "Digit"), ("style", "Style default")];
+        let mut options = vec![("alkyon", "Alkyon"), ("style", "Style default")];
         options.extend(schemes.iter().map(|s| (s.id.as_str(), s.name.as_str())));
         let selected = kit::qt_colors::effective(t.get("qt_colors").and_then(toml::Value::as_str), &schemes);
-        let colors = choice(&holder, "palette", "Qt colors", "Digit follows your wallpaper and accent", "qt_colors", &options, selected);
+        let colors = choice(&holder, "palette", "Qt colors", "Alkyon follows your wallpaper and accent", "qt_colors", &options, selected);
         holder.remove(&colors.row);
         card.insert_child_after(&colors.row, colors_choice.row.prev_sibling().as_ref());
         card.remove(&colors_choice.row);
@@ -1198,9 +1198,9 @@ fn dock_icons(style: &'static str, apps: &[(String, gio::Icon)]) -> gtk::Widget 
 
 fn window_buttons(body: &gtk::Box, t: &toml::Table) {
     let win = section(body, "Window buttons");
-    toggle(&win, "remove", "Minimize button", "In Digit's own apps", "button_minimize", prefs::get_bool(t, "button_minimize", false));
-    toggle(&win, "crop_square", "Maximize button", "In Digit's apps and other GTK apps", "button_maximize", prefs::get_bool(t, "button_maximize", false));
-    toggle(&win, "close", "Close button", "In Digit's apps and other GTK apps", "button_close", prefs::get_bool(t, "button_close", true));
+    toggle(&win, "remove", "Minimize button", "In Alkyon's own apps", "button_minimize", prefs::get_bool(t, "button_minimize", false));
+    toggle(&win, "crop_square", "Maximize button", "In Alkyon's apps and other GTK apps", "button_maximize", prefs::get_bool(t, "button_maximize", false));
+    toggle(&win, "close", "Close button", "In Alkyon's apps and other GTK apps", "button_close", prefs::get_bool(t, "button_close", true));
 }
 
 pub fn session(body: &gtk::Box, _: &toml::Table) {
@@ -1210,10 +1210,10 @@ pub fn session(body: &gtk::Box, _: &toml::Table) {
     let win = section(body, "Session");
     if own {
         let user = match kind {
-            kit::setup::Kind::Hyprland => "~/.config/digit/hyprland/user.lua",
-            kit::setup::Kind::Niri => "~/.config/digit/niri/user.kdl",
+            kit::setup::Kind::Hyprland => "~/.config/alkyon/hyprland/user.lua",
+            kit::setup::Kind::Niri => "~/.config/alkyon/niri/user.kdl",
         };
-        let (row, _) = ui::row(Some("tune"), &format!("{} with Digit", kind.name()), &format!("Your additions in {user} load last"));
+        let (row, _) = ui::row(Some("tune"), &format!("{} with Alkyon", kind.name()), &format!("Your additions in {user} load last"));
         win.append(&row);
     }
     if kind == kit::setup::Kind::Niri {
@@ -1266,7 +1266,7 @@ fn notch(body: &gtk::Box, t: &toml::Table) {
     let edit = ui::button("Edit…", "");
     edit.set_valign(gtk::Align::Center);
     edit.connect_clicked(|_| {
-        let argv = ["digitctl", "msg", "notch", "edit"].map(std::ffi::OsStr::new);
+        let argv = ["alkyonctl", "msg", "notch", "edit"].map(std::ffi::OsStr::new);
         if gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE).is_err() {
             ui::fail("Couldn't open the notch");
         }
@@ -1337,12 +1337,12 @@ fn menu_bar(body: &gtk::Box, t: &toml::Table) {
     let what = choice(&bar, "visibility_off", "What hides", "Windows get the room when both hide. The full-width bar is one piece", kit::barhide::WHAT, &[("bar", "Menu bar"), ("all", "Menu bar and notch")], if hide.notch { "all" } else { "bar" });
     when.enable_when(&what.row, |v| v != "on");
     logo(&bar, t);
-    toggle(&bar, "widgets", "System tray icons", "Applies after digit restarts", "tray", prefs::get_bool(&t, "tray", true));
+    toggle(&bar, "widgets", "System tray icons", "Applies after alkyon restarts", "tray", prefs::get_bool(&t, "tray", true));
 }
 
-/// The mark at the top left: the distribution's, Digit's, or the user's own SVG or PNG.
+/// The mark at the top left: the distribution's, Alkyon's, or the user's own SVG or PNG.
 fn logo(card: &gtk::Box, t: &toml::Table) {
-    let mark = choice(card, "deployed_code", "Menu bar logo", "", kit::logo::KEY, &[("distro", "Distribution"), ("digit", "Digit"), ("custom", "Your own")], &prefs::get_str(t, kit::logo::KEY, "distro"));
+    let mark = choice(card, "deployed_code", "Menu bar logo", "", kit::logo::KEY, &[("distro", "Distribution"), ("alkyon", "Alkyon"), ("custom", "Your own")], &prefs::get_str(t, kit::logo::KEY, "distro"));
     let (row, end) = ui::row(Some("image"), "Your logo", "SVG or PNG with a clear background, best square");
     let pick = ui::button(if kit::logo::file().is_some() { "Change…" } else { "Choose…" }, "");
     pick.set_valign(gtk::Align::Center);
@@ -1488,7 +1488,7 @@ fn screen_edges(body: &gtk::Box, t: &toml::Table) {
     let edit = ui::button("Edit…", "");
     edit.set_valign(gtk::Align::Center);
     edit.connect_clicked(|_| {
-        let argv = ["digitctl", "msg", "control", "edit"].map(std::ffi::OsStr::new);
+        let argv = ["alkyonctl", "msg", "control", "edit"].map(std::ffi::OsStr::new);
         if gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE).is_err() {
             ui::fail("Couldn't open Control Center");
         }
@@ -1711,7 +1711,7 @@ fn power(body: &gtk::Box, t: &toml::Table) {
     let look = gtk::Button::with_label("Preview");
     look.set_valign(gtk::Align::Center);
     look.connect_clicked(|_| {
-        let _ = gio::Subprocess::newv(&[std::ffi::OsStr::new("digitctl"), std::ffi::OsStr::new("msg"), std::ffi::OsStr::new("lock"), std::ffi::OsStr::new("preview")], gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE);
+        let _ = gio::Subprocess::newv(&[std::ffi::OsStr::new("alkyonctl"), std::ffi::OsStr::new("msg"), std::ffi::OsStr::new("lock"), std::ffi::OsStr::new("preview")], gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE);
     });
     end.append(&look);
     power.append(&row);
@@ -1817,7 +1817,7 @@ fn font_picker(widget: &'static str, current: &str) -> gtk::DropDown {
     if !current.is_empty() && !families.iter().any(|f| f == current) {
         families.insert(0, current.to_string());
     }
-    let mut labels = vec!["Digit's own"];
+    let mut labels = vec!["Alkyon's own"];
     labels.extend(families.iter().map(String::as_str));
     let at = families.iter().position(|f| f == current).map_or(0, |i| i + 1);
     let pick = kit::ui::dropdown(&labels, at as u32);
@@ -2514,7 +2514,7 @@ const SCOPES: [(&str, &str, &str, &str); 9] = [
     ("dc", "Discord", "forum", "When Discord is installed"),
     ("sp", "Spotify", "music_note", "When Spotify is installed"),
     ("st", "Steam store", "sports_esports", "When Steam is installed"),
-    ("app", "Digit Store", "storefront", ""),
+    ("app", "Alkyon Store", "storefront", ""),
     ("yt", "YouTube", "smart_display", ""),
     ("gh", "GitHub", "code", ""),
     ("w", "Wikipedia", "menu_book", ""),
@@ -2551,7 +2551,7 @@ fn scopes(body: &gtk::Box, t: &toml::Table) {
 fn clipboard(body: &gtk::Box, t: &toml::Table) {
     let clip = section(body, "Clipboard");
     let lists = keys("clipboard").map(|k| format!("{k} lists")).unwrap_or_else(|| "Lists".into());
-    toggle(&clip, "content_paste", "Clipboard history", &format!("{lists} recent copies with color conversions. Kept only in memory; password managers' copies are skipped. Applies after digit restarts"), "clipboard", prefs::get_bool(&t, "clipboard", true));
+    toggle(&clip, "content_paste", "Clipboard history", &format!("{lists} recent copies with color conversions. Kept only in memory; password managers' copies are skipped. Applies after alkyon restarts"), "clipboard", prefs::get_bool(&t, "clipboard", true));
 }
 
 fn screenshots(body: &gtk::Box, t: &toml::Table) {
@@ -2605,7 +2605,7 @@ fn screenshots(body: &gtk::Box, t: &toml::Table) {
 pub(crate) fn needs(body: &gtk::Box, need: &kit::optional::Need, what_for: &str) -> bool {
     if kit::optional::present(need) { return true; }
     let card = ui::card();
-    let sub = format!("{what_for} needs it. Get it from Digit Store.");
+    let sub = format!("{what_for} needs it. Get it from Alkyon Store.");
     card.append(&ui::get(&kit::optional::absent(need.name), &sub, need.store_query));
     body.append(&card);
     false
@@ -2718,7 +2718,7 @@ fn choose_recording_folder(parent: Option<gtk::Window>, initial: &std::path::Pat
 }
 
 fn recording_stream_path() -> std::path::PathBuf {
-    glib::user_config_dir().join("digit/rec-stream")
+    glib::user_config_dir().join("alkyon/rec-stream")
 }
 
 fn save_recording_stream(url: &str) -> Result<(), String> {
@@ -2782,9 +2782,9 @@ fn files(body: &gtk::Box, t: &toml::Table) {
     let (row, end) = ui::row(Some("folder_open"), "Open Files", &tips);
     let open_files = ui::button("Open", "");
     open_files.connect_clicked(|_| {
-        let argv: [&std::ffi::OsStr; 1] = ["digit-files".as_ref()];
+        let argv: [&std::ffi::OsStr; 1] = ["alkyon-files".as_ref()];
         if gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE).is_err() {
-            ui::fail("digit-files isn't installed");
+            ui::fail("alkyon-files isn't installed");
         }
     });
     end.append(&open_files);
@@ -2808,7 +2808,7 @@ pub fn advanced(body: &gtk::Box, t: &toml::Table) {
     });
     end.append(&open);
     adv.append(&row);
-    choice(&adv, "memory", "Rendering", "Takes effect when digit and its apps next start", "renderer", &[("auto", "Automatic"), ("gl", "GPU (OpenGL)"), ("vulkan", "GPU (Vulkan)"), ("cairo", "Software")], &prefs::get_str(t, "renderer", "auto"));
+    choice(&adv, "memory", "Rendering", "Takes effect when alkyon and its apps next start", "renderer", &[("auto", "Automatic"), ("gl", "GPU (OpenGL)"), ("vulkan", "GPU (Vulkan)"), ("cairo", "Software")], &prefs::get_str(t, "renderer", "auto"));
     if crate::compositor::show_nvidia_variables(kit::hyprconf::nvidia(), prefs::get_bool(t, "nvidia_env", false)) {
         toggle(&adv, "developer_board", "NVIDIA variables", "For hardware video and older apps. Takes effect at the next login", "nvidia_env", prefs::get_bool(t, "nvidia_env", false));
     }
@@ -2828,7 +2828,7 @@ mod tests {
     fn screenshot_folder_accepts_paths_and_rejects_files() {
         assert!(super::screenshot_folder("").is_ok());
         assert!(super::screenshot_folder("~/Pictures/Screenshots").is_ok());
-        assert!(super::screenshot_folder("/tmp/digit-screenshots/new-folder").is_ok());
+        assert!(super::screenshot_folder("/tmp/alkyon-screenshots/new-folder").is_ok());
         assert!(super::screenshot_folder("relative/folder").is_err());
         assert!(super::screenshot_folder("/tmp/bad\nfolder").is_err());
         let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");

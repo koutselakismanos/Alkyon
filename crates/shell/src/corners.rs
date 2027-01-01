@@ -31,13 +31,13 @@ pub fn apply(app: &App) {
             // Top, not Overlay: a fullscreen game or video covers the corners like the rest of
             // the shell.
             window.set_layer(Layer::Top);
-            window.set_namespace(Some("digit-corner"));
+            window.set_namespace(Some("alkyon-corner"));
             window.set_keyboard_mode(KeyboardMode::None);
             window.set_exclusive_zone(-1);
             window.set_monitor(Some(m));
             window.set_anchor(v, true);
             window.set_anchor(h, true);
-            window.add_css_class("digit");
+            window.add_css_class("alkyon");
             let paint = Paint::new(r, r);
             let (top, left) = (v == Edge::Top, h == Edge::Left);
             paint.on_draw(move |s| {

@@ -226,14 +226,14 @@ fn dim(on: bool) {
         let window = gtk::Window::new();
         window.init_layer_shell();
         window.set_layer(Layer::Overlay);
-        window.set_namespace(Some("digit-dim"));
+        window.set_namespace(Some("alkyon-dim"));
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::None);
         window.set_monitor(Some(&m));
         for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
             window.set_anchor(e, true);
         }
-        window.add_css_class("digit");
+        window.add_css_class("alkyon");
         let paint = Paint::new(-1, -1);
         let start = glib::monotonic_time();
         let weak = paint.downgrade();
@@ -275,7 +275,7 @@ fn dim(on: bool) {
 
 async fn inhibit(conn: &zbus::Connection) -> Option<zbus::OwnedFd> {
     let m = zbus::Proxy::new_owned(conn.clone(), "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager").await.ok()?;
-    m.call::<_, _, zbus::OwnedFd>("Inhibit", &("sleep", "Digit", "Lock the screen before sleep", "delay")).await.ok()
+    m.call::<_, _, zbus::OwnedFd>("Inhibit", &("sleep", "Alkyon", "Lock the screen before sleep", "delay")).await.ok()
 }
 
 pub(crate) fn sleep_watch(weak: Weak<App>) {
@@ -305,7 +305,7 @@ async fn listen_for_sleep(weak: &Weak<App>) {
         return;
     }
     let mut held = inhibit(&conn).await;
-    if held.is_none() { eprintln!("digit: no logind sleep delay inhibitor"); }
+    if held.is_none() { eprintln!("alkyon: no logind sleep delay inhibitor"); }
     let ours: Option<String> = match zbus::Proxy::new_owned(conn.clone(), "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager").await {
         Ok(m) => m.call::<_, _, zbus::OwnedObjectPath>("GetSession", &("auto",)).await.ok().map(|p| p.to_string()),
         Err(_) => None,
@@ -329,7 +329,7 @@ async fn listen_for_sleep(weak: &Weak<App>) {
                         !lock || crate::lock::ensure(&app, Duration::from_secs(5)).await
                     });
                     retry_on_resume = !safe;
-                    if !safe { eprintln!("digit: sleep requested without a confirmed lock"); }
+                    if !safe { eprintln!("alkyon: sleep requested without a confirmed lock"); }
                     held = None;
                 } else {
                     if retry_on_resume && !crate::lock::confirmed() {

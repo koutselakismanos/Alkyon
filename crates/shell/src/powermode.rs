@@ -154,7 +154,7 @@ async fn act(conn: &zbus::Connection, p: &Profiles, step: Step) {
             if mode != p.active
                 && let Err(e) = power::set(conn, p, &mode).await
             {
-                eprintln!("digit: power mode: {e}");
+                eprintln!("alkyon: power mode: {e}");
             }
         }
         Step::Hold => match power::hold(conn, p, power::SAVER, "The battery is low").await {
@@ -162,7 +162,7 @@ async fn act(conn: &zbus::Connection, p: &Profiles, step: Step) {
             Ok(cookie) => HOLD.with(|h| h.set(Hold { cookie: Some(cookie), spent: true })),
             Err(e) => {
                 HOLD.with(|h| h.set(Hold { cookie: None, spent: true }));
-                eprintln!("digit: power saver for a low battery: {e}");
+                eprintln!("alkyon: power saver for a low battery: {e}");
             }
         },
     }

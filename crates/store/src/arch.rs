@@ -439,7 +439,7 @@ struct Cached {
 }
 
 fn cache_file() -> PathBuf {
-    gtk::glib::user_cache_dir().join("digit/store/arch.json")
+    gtk::glib::user_cache_dir().join("alkyon/store/arch.json")
 }
 
 pub struct Index {
@@ -655,7 +655,7 @@ mod tests {
 
 #[cfg(test)]
 mod real {
-    /// Prints how this machine's packages classify: `cargo test -p digit-store real -- --ignored --nocapture`.
+    /// Prints how this machine's packages classify: `cargo test -p alkyon-store real -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn print_sample() {

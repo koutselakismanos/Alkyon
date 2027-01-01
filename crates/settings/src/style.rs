@@ -44,16 +44,16 @@ entry.side-search {{ border-radius: var(--r-ctl); background: @d_card; padding: 
 .deck > .row.toggle:active {{ transform: scale(0.99); }}
 /* Nothing to do for now: dim, as the notch's buttons are then. */
 .deck > .row:disabled, .deck > .block:disabled {{ opacity: 0.45; }}
-.deck > .row:disabled digit-switch, .deck > .block:disabled digit-switch, .deck > .row:disabled label, .deck > .row:disabled image, .deck > .row:disabled entry, .deck > .row:disabled scale, .deck > .row:disabled dropdown, .deck > .row:disabled button:not(.on-hover), .deck > .block:disabled label, .deck > .block:disabled image, .deck > .block:disabled entry, .deck > .block:disabled scale, .deck > .block:disabled dropdown, .deck > .block:disabled button:not(.on-hover) {{ filter: none; opacity: 1; }}
+.deck > .row:disabled alkyon-switch, .deck > .block:disabled alkyon-switch, .deck > .row:disabled label, .deck > .row:disabled image, .deck > .row:disabled entry, .deck > .row:disabled scale, .deck > .row:disabled dropdown, .deck > .row:disabled button:not(.on-hover), .deck > .block:disabled label, .deck > .block:disabled image, .deck > .block:disabled entry, .deck > .block:disabled scale, .deck > .block:disabled dropdown, .deck > .block:disabled button:not(.on-hover) {{ filter: none; opacity: 1; }}
 .deck > .row.controlled {{ background: @d_card; }}
 .deck > .row.controlled .name, .deck > .row.controlled .sym {{ color: {main}; }}
 .deck > .row.controlled .sub {{ color: {meta}; }}
-.deck > .row.found, .deck > .block > .row.found, digit-sorter > .row.found {{ background: mix(@d_card, {accent}, 0.25); }}
+.deck > .row.found, .deck > .block > .row.found, alkyon-sorter > .row.found {{ background: mix(@d_card, {accent}, 0.25); }}
 .row.nested {{ padding-left: 16px; }}
 /* Rows that are dragged into order; the one that's held is lifted off the tile. */
-digit-sorter > .row {{ background: @d_card; transition: background-color 160ms cubic-bezier(0.2, 0, 0, 1); }}
-digit-sorter > .row.held {{ background: mix(@d_card, {main}, 0.10); }}
-digit-sorter .grip {{ color: alpha({main}, 0.35); font-size: 18px; }}
+alkyon-sorter > .row {{ background: @d_card; transition: background-color 160ms cubic-bezier(0.2, 0, 0, 1); }}
+alkyon-sorter > .row.held {{ background: mix(@d_card, {main}, 0.10); }}
+alkyon-sorter .grip {{ color: alpha({main}, 0.35); font-size: 18px; }}
 
 /* Controls in them. */
 .pick dropdown.picker > button, .pick dropdown.picker > button:hover, .pick dropdown.picker > button:checked {{ background: transparent; box-shadow: none; padding: 0; min-height: 20px; color: {meta}; font-size: 13.5px; font-weight: 450; }}

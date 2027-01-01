@@ -44,7 +44,7 @@ pub fn enabled() -> bool {
     if !kit::niriconf::installed() || !crate::compositor::niri_running() {
         return false;
     }
-    let path = kit::niriconf::niri().join("digit-windows.kdl");
+    let path = kit::niriconf::niri().join("alkyon-windows.kdl");
     let stamp = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
     MODE.with(|m| {
         let mut m = m.borrow_mut();

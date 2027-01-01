@@ -2,11 +2,11 @@
 
 ## Project Structure & Module Organization
 
-Digit is a Rust 2024/GTK4 Wayland desktop for Hyprland and niri. The Cargo workspace contains seven crates:
+Alkyon is a Rust 2024/GTK4 Wayland desktop for Hyprland and niri. The Cargo workspace contains seven crates:
 
 - `crates/kit`: shared UI, styling, motion, preferences, and compositor integration.
-- `crates/shell`: the `digit` shell, panels, notifications, locking, and recording engine.
-- `crates/ctl`: the lightweight `digitctl` command client.
+- `crates/shell`: the `alkyon` shell, panels, notifications, locking, and recording engine.
+- `crates/ctl`: the lightweight `alkyonctl` command client.
 - `crates/{settings,store,files,snap,rec}`: companion applications.
 
 Source lives in each crate's `src/`. Tests are usually inline `#[cfg(test)]` modules; Settings also uses `src/tests.rs`. Assets and compositor templates live in `data/`; the security model is documented in `docs/security.md`.
@@ -18,10 +18,10 @@ Requirements: Rust 1.97+, GTK 4.18+, gtk4-layer-shell 1.2+, and Wayland developm
 ```bash
 cargo check --workspace                 # Check all crates
 cargo test --workspace                  # Run workspace tests
-cargo test -p digit-settings             # Test one application
-cargo build --release -p digit-shell     # Build target/release/digit
-cargo run -p digit-settings -- screenshots # Open a Settings page
-digit msg status                        # Query the running shell
+cargo test -p alkyon-settings             # Test one application
+cargo build --release -p alkyon-shell     # Build target/release/alkyon
+cargo run -p alkyon-settings -- screenshots # Open a Settings page
+alkyon msg status                        # Query the running shell
 make && sudo make install                # Install to /usr/local (docs/install.md)
 ```
 
@@ -31,7 +31,7 @@ Add `--offline` when dependencies are cached. Avoid launching a second shell alo
 
 Use four-space indentation, `snake_case` for functions/modules, `PascalCase` for types, and `SCREAMING_SNAKE_CASE` for constants. Follow neighboring code's compact layout; avoid unrelated formatting. Use rustfmt for new modules and `cargo clippy --workspace --all-targets` for lint review.
 
-Read `skills/digit-design-principles/SKILL.md` before UI changes or reviews. Reuse existing components and palette roles, honor roundness/surface preferences, and keep UI strings short and English. Use system portal file choosers rather than substituting custom pickers.
+Read `skills/alkyon-design-principles/SKILL.md` before UI changes or reviews. Reuse existing components and palette roles, honor roundness/surface preferences, and keep UI strings short and English. Use system portal file choosers rather than substituting custom pickers.
 
 ## Testing Guidelines
 

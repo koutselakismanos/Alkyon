@@ -1,30 +1,30 @@
-# Digit: security model
+# Alkyon: security model
 
-Digit runs as you, never as root. Whenever something needs more rights, a system
-service or polkit asks for your password, and Digit itself never sees it. The one
+Alkyon runs as you, never as root. Whenever something needs more rights, a system
+service or polkit asks for your password, and Alkyon itself never sees it. The one
 exception is the lock screen, which has to check your password; it does that in a
 separate process (see below).
 
 ## Settings
 
-`digit-settings` changes the system, so it follows these rules without exception.
+`alkyon-settings` changes the system, so it follows these rules without exception.
 
 1. **Never root.** The app always runs as the logged-in user. It has no setuid bit, no `sudo`/`pkexec` wrapper and no helper daemon of its own.
 2. **Privileged work goes through audited system services.** Packages are installed, removed and updated by PackageKit; firmware is read from fwupd. Both are D-Bus services that ask polkit for every privileged action, so authentication happens in the session's polkit agent and the app never sees a password.
 3. **Trusted packages only.** Installs and driver switches set PackageKit's `only-trusted` flag: unsigned packages or untrusted repositories fail instead of installing.
 4. **Preview before change.** Every removal, update and driver switch runs as a simulation first and shows the complete list of affected packages. Nothing changes until that list is confirmed.
 5. **Protected core.** Removal is refused when the app or anything it would take with it belongs to the protected set (kernel, glibc, systemd, polkit, PackageKit, zypper/rpm, Mesa, NVIDIA driver packages, PipeWire, niri and others; see `crates/kit/src/guard.rs`). Removals that would pull in more than 40 packages are stopped too.
-6. **No shells, no string commands.** External programs (`flatpak`, `digit`, a terminal) are started from argument lists. Flatpak application ids and PackageKit package ids are validated before use, and package ids are only ever ones PackageKit itself returned.
+6. **No shells, no string commands.** External programs (`flatpak`, `alkyon`, a terminal) are started from argument lists. Flatpak application ids and PackageKit package ids are validated before use, and package ids are only ever ones PackageKit itself returned.
 7. **One operation at a time.** A global lock prevents overlapping package transactions from the app.
 8. **Rolling releases stay visible.** On Tumbleweed, Slowroll and MicroOS, system upgrades need `zypper dup`, which can ask about conflicts and vendor changes. The app opens it in a terminal so every question is seen and answered; the password goes to `sudo` there, never to the app.
-9. **Desktop settings are plain files.** Digit's own options live in `~/.config/digit/config.toml`, written atomically (temporary file and rename).
-10. **App theming is opt-in.** `theme_gtk` and `theme_qt` default to false. Digit does not change GTK/Qt configuration, desktop gsettings or toolkit session environment unless requested in Settings. The shell is the only toolkit theme writer; it snapshots original files and explicit gsettings values under `$XDG_STATE_HOME/digit/app-themes` (default `~/.local/state/digit/app-themes`) before enabling a toolkit, and restores them when disabled. Icon and window-button choices apply only on explicit changes in Settings.
+9. **Desktop settings are plain files.** Alkyon's own options live in `~/.config/alkyon/config.toml`, written atomically (temporary file and rename).
+10. **App theming is opt-in.** `theme_gtk` and `theme_qt` default to false. Alkyon does not change GTK/Qt configuration, desktop gsettings or toolkit session environment unless requested in Settings. The shell is the only toolkit theme writer; it snapshots original files and explicit gsettings values under `$XDG_STATE_HOME/alkyon/app-themes` (default `~/.local/state/alkyon/app-themes`) before enabling a toolkit, and restores them when disabled. Icon and window-button choices apply only on explicit changes in Settings.
 
 ### Optional device support
 
 Settings and the shell request explicit consent before invoking the root-owned
-`/usr/lib/digit/device-support` through `pkexec`. This one-shot executable ships
-with Digit, has no setuid bit and uses the default polkit authorization.
+`/usr/lib/alkyon/device-support` through `pkexec`. This one-shot executable ships
+with Alkyon, has no setuid bit and uses the default polkit authorization.
 Settings can enable or disable a compiled-in model key. On package removal,
 the helper also accepts `cleanup` without arguments. This only removes regular
 files whose paths and contents match the built-in rules.
@@ -52,15 +52,15 @@ in those sessions too. Reconnect the receiver after disabling.
 
 ## Lock screen
 
-- `digit lock` runs in a separate process named `digit-lock`. It owns the
+- `alkyon lock` runs in a separate process named `alkyon-lock`. It owns the
   [Wayland session lock](https://wayland.app/protocols/ext-session-lock-v1)
   and can run without the shell. Restarting the shell leaves the locker running.
   The shell reconnects to a per-display status socket with no unlock command.
 - Only the compositor's lock confirmation counts as locked. If session locking
-  is unavailable, Digit reports failure. A preview never secures the session.
-- The locker passes your password to a short-lived PAM helper (`digit auth`)
+  is unavailable, Alkyon reports failure. A preview never secures the session.
+- The locker passes your password to a short-lived PAM helper (`alkyon auth`)
   through a pipe. Both wipe their password buffers. The helper disables core
-  dumps and has a 30-second deadline. Digit looks for the `digit`, `swaylock`
+  dumps and has a 30-second deadline. Alkyon looks for the `alkyon`, `swaylock`
   and `login` PAM service files in that order. No external locker is launched.
 - With **Unlock GNOME Keyring** on, which is the default, the same helper then hands a
   password that was right to your own `gnome-keyring-daemon`, over its control
@@ -72,7 +72,7 @@ in those sessions too. Reconnect the receiver after disabling.
 - **Lock at login**, off by default, locks as the shell first starts in a session,
   before it draws anything. It is weaker than a login screen: see
   [Lock at login](#lock-at-login).
-- With lock on sleep enabled, Digit cancels its own suspend request if the
+- With lock on sleep enabled, Alkyon cancels its own suspend request if the
   compositor hasn't confirmed the lock. For sleep requested elsewhere, the
   shell uses a [logind delay inhibitor](https://systemd.io/INHIBITOR_LOCKS/).
   The system can still suspend when the delay expires. The shell retries on
@@ -81,7 +81,7 @@ in those sessions too. Reconnect the receiver after disabling.
 ### Lock at login
 
 **This doesn't replace a display manager that asks for your password.** With automatic
-login the session is already open, and Digit locks it from the inside. That keeps a
+login the session is already open, and Alkyon locks it from the inside. That keeps a
 passer-by out. To protect the computer from someone with time alone with it, turn automatic
 login off, and encrypt the disk.
 
@@ -89,11 +89,11 @@ login off, and encrypt the disk.
   whatever it starts itself, until it confirms the lock. That is usually under a second, but up
   to about 15 while a lock fails and is tried again. Someone at the keyboard, or a USB device
   that types, can use it to open a program.
-- **The shell has to start.** If Digit can't start, or crashes three times within a minute,
-  nothing locks the session. The same goes for a compositor that starts without Digit.
+- **The shell has to start.** If Alkyon can't start, or crashes three times within a minute,
+  nothing locks the session. The same goes for a compositor that starts without Alkyon.
 - **The setting has to be readable.** If neither `config.toml` nor its last valid copy can be
-  read, Digit uses its defaults, where this is off.
-- **If the lock isn't confirmed** after three tries, Digit asks logind how the session was
+  read, Alkyon uses its defaults, where this is off.
+- **If the lock isn't confirmed** after three tries, Alkyon asks logind how the session was
   opened. After a login known to ask who you are (SDDM, GDM or LightDM without automatic login)
   the desktop opens and says that the lock failed. Any other session ends, including greetd's,
   which doesn't tell the two apart. Only if neither the compositor nor logind can end it does
@@ -112,17 +112,17 @@ for console access and recovery options.
 
 ## Polkit agent
 
-Digit registers its own polkit authentication agent for the login session (`crates/shell/src/polkit.rs`).
+Alkyon registers its own polkit authentication agent for the login session (`crates/shell/src/polkit.rs`).
 
 - Only polkitd may start or cancel a request: the D-Bus sender is checked against the owner of `org.freedesktop.PolicyKit1`.
 - The dialog takes the keyboard exclusively (layer-shell exclusive mode), so no other client receives what is typed, and it shows which process asked and for which action.
-- The password is handed to polkit's own helper (`/run/polkit/agent-helper.socket`, or the setuid helper as a fallback) and never to polkitd or any other process by Digit. It is never written to disk or logs, and its buffer is overwritten right after it is sent.
+- The password is handed to polkit's own helper (`/run/polkit/agent-helper.socket`, or the setuid helper as a fallback) and never to polkitd or any other process by Alkyon. It is never written to disk or logs, and its buffer is overwritten right after it is sent.
 - Three failed attempts end the request. Escape or Cancel dismisses it, and nothing runs.
 - Set `polkit = false` in `config.toml` to leave authentication to another agent.
 
 ## Network
 
-Digit has no account, no telemetry and no server of its own. This is what it sends, and
+Alkyon has no account, no telemetry and no server of its own. This is what it sends, and
 when. Whoever is asked also sees your IP address, as with any web request.
 
 | What | Where | When | Off with |
@@ -135,9 +135,9 @@ when. Whoever is asked also sees your IP address, as with any web request.
 | Searches and requests for apps and updates | Your distribution's repositories, Flathub, the AUR, and GitHub or the address in an AppImage for its updates | You use Store or look for updates in Settings | |
 | This computer's name, and the files you chose | Devices on your network, over LocalSend or KDE Connect | You open the share panel, and send | |
 
-A calendar's password is kept in `~/.local/share/digit/calendars.toml`, which only your user
+A calendar's password is kept in `~/.local/share/alkyon/calendars.toml`, which only your user
 can read. It isn't encrypted: other programs you run can read it, and so can anyone who can
-read the disk, unless that is encrypted. Give Digit a user that can only read the calendar, or
+read the disk, unless that is encrypted. Give Alkyon a user that can only read the calendar, or
 an app password, where the server has them. `config.toml` has the address and the user name.
 Some addresses are a secret by themselves, such as Google's private ones, so be careful with
 who gets that file too. `curl` is told the address and password over a pipe, not in its
@@ -157,7 +157,7 @@ And what's asked for is kept narrow:
 
 - Nothing longer than 10 minutes, and nothing whose length isn't known, but for sites for
   music in browsers that don't tell it. No Shorts on YouTube, where the browser tells the page.
-- An answer is kept in `~/.cache/digit/lyrics`, so a song isn't asked for each time it
+- An answer is kept in `~/.cache/alkyon/lyrics`, so a song isn't asked for each time it
   plays. One without a time for each word is asked for again after
   14 days.
 - Skipping through songs asks for 10 at most, and then for one every two seconds.
@@ -170,4 +170,4 @@ And what's asked for is kept narrow:
   read-only `/usr` and `/etc`, a clean environment and access only to the one file
   being previewed. Without `bwrap` installed, those thumbnails are skipped.
 - **"Show in folder"** requests from other apps (`org.freedesktop.FileManager1`) are
-  answered only while Digit runs. The paths they send are opened as files, never run.
+  answered only while Alkyon runs. The paths they send are opened as files, never run.

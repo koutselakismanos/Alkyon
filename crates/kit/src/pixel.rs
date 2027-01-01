@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn measures_words() {
-        let (dots, w, h) = cells("Digit");
+        let (dots, w, h) = cells("Alkyon");
         assert_eq!(w, 5 + 1 + 1 + 1 + 4 + 1 + 1 + 1 + 3);
         assert_eq!(h, 9);
         assert!(dots.iter().all(|(x, y)| *x < w && *y < h));
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn outlines_cover_exactly_the_cells() {
-        for word in ["Digit", "d", "s", "o", "x", "Mw", "0"] {
+        for word in ["Alkyon", "d", "s", "o", "x", "Mw", "0"] {
             let (dots, _, _) = cells(word);
             let (loops, _, _) = outline(word);
             let area: i64 = loops

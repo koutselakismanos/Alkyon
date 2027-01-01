@@ -370,12 +370,12 @@ pub fn edge_gap(gaps_in: f64, gaps_out: f64, niri: bool) -> f64 {
 }
 
 pub fn dir() -> PathBuf {
-    gtk::glib::user_config_dir().join("digit")
+    gtk::glib::user_config_dir().join("alkyon")
 }
 
 pub fn settings(page: &str, cfg: &Config) {
     let page = if page.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '/' | '-')) { page } else { "overview" };
-    let argv: [&std::ffi::OsStr; 2] = ["digit-settings".as_ref(), page.as_ref()];
+    let argv: [&std::ffi::OsStr; 2] = ["alkyon-settings".as_ref(), page.as_ref()];
     if gtk::gio::Subprocess::newv(&argv, gtk::gio::SubprocessFlags::STDOUT_SILENCE | gtk::gio::SubprocessFlags::STDERR_SILENCE).is_err() {
         edit(cfg);
     }
@@ -504,7 +504,7 @@ mod persistence_tests {
 
     #[test]
     fn set_preserves_broken_config() {
-        if std::env::var_os("DIGIT_CONFIG_TEST").is_some() {
+        if std::env::var_os("ALKYON_CONFIG_TEST").is_some() {
             assert_eq!(dir().join("config.toml"), kit::prefs::path());
             std::fs::create_dir_all(dir()).unwrap();
             for body in [b"dock_mode = [".as_slice(), b"dock_mode = \xff".as_slice()] {
@@ -514,11 +514,11 @@ mod persistence_tests {
             }
             return;
         }
-        let root = std::env::temp_dir().join(format!("digit-config-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-config-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let out = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "config::persistence_tests::set_preserves_broken_config", "--nocapture"])
-            .env("DIGIT_CONFIG_TEST", "1").env("XDG_CONFIG_HOME", &root).output().unwrap();
+            .env("ALKYON_CONFIG_TEST", "1").env("XDG_CONFIG_HOME", &root).output().unwrap();
         std::fs::remove_dir_all(root).unwrap();
         assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     }

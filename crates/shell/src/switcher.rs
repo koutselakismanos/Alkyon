@@ -57,10 +57,10 @@ fn build(app: &Rc<App>) -> Shared {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-switcher"));
+    window.set_namespace(Some("alkyon-switcher"));
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::None);
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     window.set_default_size(W as i32, H as i32);
     let paint = Paint::new(W as i32, H as i32);
     window.set_child(Some(&paint));

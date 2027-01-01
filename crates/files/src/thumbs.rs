@@ -259,7 +259,7 @@ fn make(uri: &str, path: Option<&Path>, ct: &str, mtime: i64, size: i64, big: bo
             }
         }
     }
-    let fail = glib::user_cache_dir().join("digit/files/fail").join(&md5);
+    let fail = glib::user_cache_dir().join("alkyon/files/fail").join(&md5);
     if fresh(&fail, mtime) {
         return None;
     }
@@ -288,13 +288,13 @@ fn scale(path: &Path, n: i32, uri: &str, mtime: i64, out: &Path) -> bool {
     let Ok(pb) = gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(path, n, n, true) else { return false };
     let pb = pb.apply_embedded_orientation().unwrap_or(pb);
     let m = mtime.to_string();
-    pb.savev(out, "png", &[("tEXt::Thumb::URI", uri), ("tEXt::Thumb::MTime", m.as_str()), ("tEXt::Software", "Digit Files")]).is_ok()
+    pb.savev(out, "png", &[("tEXt::Thumb::URI", uri), ("tEXt::Thumb::MTime", m.as_str()), ("tEXt::Software", "Alkyon Files")]).is_ok()
 }
 
 fn external(path: &Path, uri: &str, ct: &str, n: i32, out: &Path) -> bool {
     let Some(t) = thumbnailers().iter().find(|t| t.mimes.iter().any(|m| m == ct)) else { return false };
     let Some(outdir) = out.parent() else { return false };
-    let work = glib::user_cache_dir().join("digit/files/work").join(format!("{}-{}", std::process::id(), glib::random_int()));
+    let work = glib::user_cache_dir().join("alkyon/files/work").join(format!("{}-{}", std::process::id(), glib::random_int()));
     if std::fs::create_dir_all(&work).is_err() {
         return false;
     }
@@ -351,7 +351,7 @@ fn external(path: &Path, uri: &str, ct: &str, n: i32, out: &Path) -> bool {
         match gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(&target, n, n, true) {
             Ok(pb) => {
                 let m = std::fs::metadata(path).ok().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0).to_string();
-                pb.savev(out, "png", &[("tEXt::Thumb::URI", uri), ("tEXt::Thumb::MTime", m.as_str()), ("tEXt::Software", "Digit Files")]).is_ok()
+                pb.savev(out, "png", &[("tEXt::Thumb::URI", uri), ("tEXt::Thumb::MTime", m.as_str()), ("tEXt::Software", "Alkyon Files")]).is_ok()
             }
             Err(_) => false,
         }

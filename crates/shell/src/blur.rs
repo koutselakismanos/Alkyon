@@ -132,9 +132,9 @@ impl Frost {
         let pane = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         pane.set_can_target(false);
         pane.set_visible(false);
-        pane.add_css_class("digit-frost");
+        pane.add_css_class("alkyon-frost");
         let css = gtk::CssProvider::new();
-        css.load_from_string(".digit-frost { backdrop-filter: blur(20px); }");
+        css.load_from_string(".alkyon-frost { backdrop-filter: blur(20px); }");
         #[allow(deprecated)]
         pane.style_context().add_provider(&css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
         under.put(&pane, 0.0, 0.0);

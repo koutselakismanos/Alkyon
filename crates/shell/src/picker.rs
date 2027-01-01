@@ -177,7 +177,7 @@ thread_local! {
 }
 
 fn source_settings(table: &toml::Table) -> (String, bool) {
-    (kit::prefs::text(table, "wall_dir", ""), kit::prefs::flag(table, "show_digit_wallpaper", true))
+    (kit::prefs::text(table, "wall_dir", ""), kit::prefs::flag(table, "show_alkyon_wallpaper", true))
 }
 
 /// The settings changed (called by the shell's watch on them): reload the selected source in
@@ -507,13 +507,13 @@ impl Picker {
         let window = gtk::Window::new();
         window.init_layer_shell();
         window.set_layer(Layer::Overlay);
-        window.set_namespace(Some("digit-wallpapers"));
+        window.set_namespace(Some("alkyon-wallpapers"));
         for e in [Edge::Left, Edge::Right] {
             window.set_anchor(e, true);
         }
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::None);
-        window.add_css_class("digit");
+        window.add_css_class("alkyon");
         let canvas: Canvas = glib::Object::new();
         window.set_child(Some(&canvas));
         let state = Rc::new(RefCell::new(State {
@@ -826,7 +826,7 @@ impl Picker {
                 app.wallpapers.unpreview(&output);
                 crate::wallpaper::history(&path);
                 if let Err(e) = kit::modes::update(&name, |m| m.wallpaper = Some(path)) {
-                    eprintln!("digit: {e}");
+                    eprintln!("alkyon: {e}");
                 }
             }
             (true, Some(path), None) => {
@@ -878,7 +878,7 @@ impl Picker {
                 if s.listing != generation || !s.open { return; }
                 let mut all = all;
                 if source == Source::Yours {
-                    let hidden = wallpaper::bundled().filter(|_| !kit::prefs::flag(&crate::config::table(), "show_digit_wallpaper", true));
+                    let hidden = wallpaper::bundled().filter(|_| !kit::prefs::flag(&crate::config::table(), "show_alkyon_wallpaper", true));
                     include_current(&mut all, &s.original, hidden.as_deref());
                 }
                 s.all = Rc::new(all);
@@ -1080,7 +1080,7 @@ impl Picker {
     }
 
     fn fetch(&self, job: Job, sf: f64) {
-        let bundled = job.path.ends_with("/digit-still.png") && wallpaper::bundled().as_ref() == Some(&job.path);
+        let bundled = job.path.ends_with("/alkyon-still.png") && wallpaper::bundled().as_ref() == Some(&job.path);
         let accent = if bundled {
             kit::style::custom_accent(&self.0.borrow().app.prefs.borrow().ui_accent).map(|a| a.0)
         } else { None };
@@ -1441,7 +1441,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Canvas {
-        const NAME: &'static str = "DigitPicker";
+        const NAME: &'static str = "AlkyonPicker";
         type Type = super::Canvas;
         type ParentType = gtk::Widget;
     }
@@ -1487,14 +1487,14 @@ mod tests {
     }
 
     #[test]
-    fn hidden_digit_wallpaper_stays_out_even_when_current_or_in_history() {
-        let mut items = vec!["/digit.png".to_owned(), "/mine/digit.png".to_owned()];
-        include_current(&mut items, "/digit.png", Some("/digit.png"));
-        assert_eq!(items, ["/mine/digit.png"]);
-        include_current(&mut items, "/digit.png", Some("/digit.png"));
-        assert_eq!(items, ["/mine/digit.png"]);
-        include_current(&mut items, "/digit.png", None);
-        assert_eq!(items, ["/digit.png", "/mine/digit.png"]);
+    fn hidden_alkyon_wallpaper_stays_out_even_when_current_or_in_history() {
+        let mut items = vec!["/alkyon.png".to_owned(), "/mine/alkyon.png".to_owned()];
+        include_current(&mut items, "/alkyon.png", Some("/alkyon.png"));
+        assert_eq!(items, ["/mine/alkyon.png"]);
+        include_current(&mut items, "/alkyon.png", Some("/alkyon.png"));
+        assert_eq!(items, ["/mine/alkyon.png"]);
+        include_current(&mut items, "/alkyon.png", None);
+        assert_eq!(items, ["/alkyon.png", "/mine/alkyon.png"]);
     }
 
     #[test]

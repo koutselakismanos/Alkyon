@@ -12,7 +12,7 @@ pub(crate) fn generate(root: &Path, login: bool, render: fn(&Path) -> Result<boo
         .open(root.join(".generation.lock")).map_err(error)?;
     lock.lock().map_err(error)?;
     if !crate::prefs::usable() {
-        return Err("No valid Digit preferences. Keeping the previous session configuration.".into());
+        return Err("No valid Alkyon preferences. Keeping the previous session configuration.".into());
     }
     if !login {
         return render(root);
@@ -29,12 +29,12 @@ pub(crate) fn generate(root: &Path, login: bool, render: fn(&Path) -> Result<boo
 // The generators replace files by rename. Hard links retain custom monitor
 // layouts, workspace overrides and unchanged includes without editing the live set.
 fn seed(root: &Path, stage: &Path, niri: bool) -> io::Result<()> {
-    let live = root.join("digit");
-    let next = stage.join("digit");
+    let live = root.join("alkyon");
+    let next = stage.join("alkyon");
     fs::create_dir(&next)?;
     if live.try_exists()? {
         if !live.symlink_metadata()?.is_dir() {
-            return Err(io::Error::other("Expected a generated digit directory"));
+            return Err(io::Error::other("Expected a generated alkyon directory"));
         }
         for item in fs::read_dir(live)? {
             let item = item?;
@@ -44,9 +44,9 @@ fn seed(root: &Path, stage: &Path, niri: bool) -> io::Result<()> {
             fs::hard_link(item.path(), next.join(item.file_name()))?;
         }
     }
-    let outputs = root.join("digit-outputs.kdl");
+    let outputs = root.join("alkyon-outputs.kdl");
     if niri && outputs.try_exists()? {
-        fs::hard_link(outputs, stage.join("digit-outputs.kdl"))?;
+        fs::hard_link(outputs, stage.join("alkyon-outputs.kdl"))?;
     }
     Ok(())
 }
@@ -64,13 +64,13 @@ fn publish(root: &Path, stage: &Path, niri: bool) -> io::Result<()> {
         other => other?,
     }
     let mut applied = Vec::new();
-    for name in ["digit", "digit-outputs.kdl", main] {
+    for name in ["alkyon", "alkyon-outputs.kdl", main] {
         let from = stage.join(name);
         let to = root.join(name);
         let result = (|| -> io::Result<()> {
             if !from.try_exists()? { return Ok(()); }
             let exists = to.try_exists()?;
-            if exists && name != "digit" {
+            if exists && name != "alkyon" {
                 if !to.symlink_metadata()?.is_file() {
                     return Err(io::Error::other(format!("Expected a regular file at {}", to.display())));
                 }

@@ -235,7 +235,7 @@ pub fn show_on(app: &Rc<App>, output: Option<String>) {
     }
 }
 
-/// Opens Control Center with its sound details shown (`digit msg control sound`).
+/// Opens Control Center with its sound details shown (`alkyon msg control sound`).
 pub fn show_sound(app: &Rc<App>) {
     show_on(app, compositor::focused_output());
     if let Some(c) = app.control.borrow().clone() && !c.0.borrow().sound.open {
@@ -244,7 +244,7 @@ pub fn show_sound(app: &Rc<App>) {
     }
 }
 
-/// Opens Control Center in its edit mode (`digit msg control edit`).
+/// Opens Control Center in its edit mode (`alkyon msg control edit`).
 pub fn show_edit(app: &Rc<App>) {
     show_on(app, compositor::focused_output());
     if let Some(c) = app.control.borrow().clone() {
@@ -252,7 +252,7 @@ pub fn show_edit(app: &Rc<App>) {
     }
 }
 
-/// Opens Control Center with the list of modes unfolded (`digit msg control modes`).
+/// Opens Control Center with the list of modes unfolded (`alkyon msg control modes`).
 pub fn show_modes(app: &Rc<App>) {
     show_on(app, compositor::focused_output());
     if let Some(c) = app.control.borrow().clone() && c.0.borrow().expand != Some(Tile::Modes) {
@@ -388,11 +388,11 @@ impl Control {
         let window = gtk::Window::new();
         window.init_layer_shell();
         window.set_layer(Layer::Overlay);
-        window.set_namespace(Some("digit-control"));
+        window.set_namespace(Some("alkyon-control"));
         panel_corner::anchor(&window, panel_corner::selected(app, Panel::Control, ""));
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::None);
-        window.add_css_class("digit");
+        window.add_css_class("alkyon");
         let canvas: Canvas = glib::Object::new();
         window.set_child(Some(&canvas));
         let state = Rc::new(RefCell::new(State {
@@ -1003,7 +1003,7 @@ impl Control {
             if let Ok(conn) = crate::bus::system().await {
                 if let Ok(p) = zbus::Proxy::new_owned(conn, dest, path, iface).await {
                     if let Err(e) = p.set_property(name, value).await {
-                        eprintln!("digit: {iface}.{name}: {e}");
+                        eprintln!("alkyon: {iface}.{name}: {e}");
                     }
                 }
             }
@@ -1040,7 +1040,7 @@ impl Control {
 }
 
 /// The tiles to show of those the computer `has`: the ones not hidden, and `open`, whose details
-/// were asked for (`digit msg control modes`).
+/// were asked for (`alkyon msg control modes`).
 fn tiles_of(order: &kit::control::Order, has: impl Fn(Tile) -> bool, open: Option<Tile>) -> Vec<Tile> {
     order.names().iter().filter(|n| order.shows(n) || open.is_some_and(|t| t.name() == **n)).filter_map(|n| Tile::of(n)).filter(|t| has(*t)).collect()
 }
@@ -1671,7 +1671,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Canvas {
-        const NAME: &'static str = "DigitControl";
+        const NAME: &'static str = "AlkyonControl";
         type Type = super::Canvas;
         type ParentType = gtk::Widget;
     }

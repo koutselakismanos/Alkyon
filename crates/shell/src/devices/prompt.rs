@@ -35,7 +35,7 @@ pub(super) fn start(app: &Rc<App>, refresh: async_channel::Sender<()>) {
                 && let Some(window) = show(&app, r)
             {
                 if let Err(e) = r.shown() {
-                    eprintln!("digit: could not save device prompt history: {e}");
+                    eprintln!("alkyon: could not save device prompt history: {e}");
                     app.request(Peek::Note { text: "Could not save device prompt history".into() });
                 }
                 visible = Some((r.clone(), window));
@@ -50,7 +50,7 @@ fn show(app: &Rc<App>, receiver: &Receiver) -> Option<gtk::Window> {
     let display = gdk::Display::default()?;
     let window = gtk::Window::new();
     window.init_layer_shell();
-    window.set_namespace(Some("digit-device-support"));
+    window.set_namespace(Some("alkyon-device-support"));
     window.set_layer(Layer::Overlay);
     window.set_keyboard_mode(KeyboardMode::Exclusive);
     window.set_exclusive_zone(-1);

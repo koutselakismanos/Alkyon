@@ -21,7 +21,7 @@ mod wallpaper;
 /// belongs to one thread and tests run on many, so each one that starts GTK does it alone.
 #[cfg(test)]
 fn alone(name: &str) -> bool {
-    const MARK: &str = "DIGIT_TEST_ALONE";
+    const MARK: &str = "ALKYON_TEST_ALONE";
     if std::env::var(MARK).is_ok_and(|v| v == name) {
         return true;
     }
@@ -36,7 +36,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
 use std::rc::Rc;
 
-pub const APP_ID: &str = "dev.digit.Files";
+pub const APP_ID: &str = "dev.alkyon.Files";
 
 struct Tab {
     pane: Rc<Pane>,
@@ -1603,8 +1603,8 @@ fn build(app: &gtk::Application, start: &gio::File) -> Rc<Files> {
     let window = gtk::ApplicationWindow::builder().application(app).title("Files").default_width(1180).default_height(760).build();
     kit::scroll::smooth(&window);
     window.set_decorated(false);
-    window.add_css_class("digit-settings");
-    window.add_css_class("digit-files");
+    window.add_css_class("alkyon-settings");
+    window.add_css_class("alkyon-files");
     actions(&window);
     let (head, crumbs, path_stack, path_entry, search, [back, forward, up, view_btn, split_btn, info_btn]) = header(&window);
     // In a narrow window the search field folds into this button.
@@ -1899,7 +1899,7 @@ fn search_files(app: &gtk::Application, query: &str, home: bool) {
     f.hold.borrow_mut().take();
 }
 
-/// Answers "Show in folder" from other apps while it runs, in a Digit session where folders open
+/// Answers "Show in folder" from other apps while it runs, in a Alkyon session where folders open
 /// in Files. It takes that over from the shell, which answers it while Files is closed and gets
 /// it back when Files quits; elsewhere the file manager there answers.
 fn serve(app: &gtk::Application) {
@@ -2009,7 +2009,7 @@ fn side_grip(wrap: &gtk::Overlay, side: &gtk::Box) {
 }
 
 fn main() -> glib::ExitCode {
-    kit::app::lean("DIGIT_FILES_RENDERER");
+    kit::app::lean("ALKYON_FILES_RENDERER");
     // GApplication forwards command lines to the primary. NON_UNIQUE would leave searches in a
     // fresh process without its windows.
     let app = gtk::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_COMMAND_LINE);
@@ -2035,7 +2035,7 @@ fn main() -> glib::ExitCode {
                 look::hand(app, cmd.clone(), files, at, from, output.as_deref());
             }
             Err(message) => {
-                eprintln!("digit-files: {message}");
+                eprintln!("alkyon-files: {message}");
                 return glib::ExitCode::FAILURE;
             }
         }

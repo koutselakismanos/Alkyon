@@ -212,7 +212,7 @@ pub fn ask(parent: Option<&gtk::Window>, title: &str, detail: &str, cancel: &str
     let window = gtk::Window::builder().modal(true).decorated(false).resizable(false).build();
     window.set_transient_for(parent);
     window.set_title(Some(title));
-    window.add_css_class("digit-dialog");
+    window.add_css_class("alkyon-dialog");
     window.set_child(Some(&content));
     float_over(&window, parent);
     let w = window.downgrade();
@@ -248,7 +248,7 @@ pub fn float_over(dialog: &gtk::Window, parent: Option<&gtk::Window>) {
         return;
     }
     dialog.init_layer_shell();
-    dialog.set_namespace(Some("digit-dialog"));
+    dialog.set_namespace(Some("alkyon-dialog"));
     dialog.set_layer(Layer::Overlay);
     dialog.set_keyboard_mode(KeyboardMode::Exclusive);
 }
@@ -262,14 +262,14 @@ pub fn step_aside(w: &gtk::Window) {
     }
     w.set_layer(Layer::Bottom);
     w.set_keyboard_mode(KeyboardMode::OnDemand);
-    if !crate::tag::has(w, "digit-aside") {
+    if !crate::tag::has(w, "alkyon-aside") {
         w.connect_is_active_notify(|w| {
             if w.is_active() && w.layer() == Layer::Bottom {
                 w.set_layer(Layer::Overlay);
                 w.set_keyboard_mode(KeyboardMode::Exclusive);
             }
         });
-        crate::tag::set(w, "digit-aside", true);
+        crate::tag::set(w, "alkyon-aside", true);
     }
 }
 

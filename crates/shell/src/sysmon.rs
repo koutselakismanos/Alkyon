@@ -224,7 +224,7 @@ thread_local! {
 /// Seconds between writes of the history, while it changes.
 const WRITE: u32 = 300;
 /// What the history's file starts with.
-const MAGIC: &[u8] = b"digit-system-history 1\n";
+const MAGIC: &[u8] = b"alkyon-system-history 1\n";
 /// A reading in the file: when (f64), then CPU, memory, memory used, memory there is,
 /// temperature and GPU (f32 each, the last two NaN when not known), then whether the readings
 /// paused after it.
@@ -273,7 +273,7 @@ pub fn save(app: &App, now: bool) {
     let bytes = HISTORY.with(|h| encode(h.borrow().iter()));
     let done = |r: std::io::Result<()>| {
         if let Err(e) = r {
-            eprintln!("digit: system history: {e}");
+            eprintln!("alkyon: system history: {e}");
         }
     };
     if now {

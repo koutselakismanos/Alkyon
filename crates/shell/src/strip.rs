@@ -887,7 +887,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Strip {
-        const NAME: &'static str = "DigitStrip";
+        const NAME: &'static str = "AlkyonStrip";
         type Type = super::Strip;
         type ParentType = gtk::Widget;
     }

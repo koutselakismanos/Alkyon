@@ -49,7 +49,7 @@ struct Handed {
 }
 
 /// How a handed-over card went, which the program that asked is told as the exit status of the
-/// `digit-files` it ran: a remote one ends with the card. This process, when the card was its own
+/// `alkyon-files` it ran: a remote one ends with the card. This process, when the card was its own
 /// command line, ends with the app (see `exit_status`), which its windows can keep open long
 /// after: it also writes the status on a line of its output as the card goes (see `take_output`).
 #[derive(Clone, Copy)]
@@ -143,7 +143,7 @@ pub fn hand(app: &gtk::Application, asker: gio::ApplicationCommandLine, files: V
     let window = gtk::Window::new();
     window.set_application(Some(app));
     window.init_layer_shell();
-    window.set_namespace(Some("digit-look"));
+    window.set_namespace(Some("alkyon-look"));
     window.set_layer(Layer::Overlay);
     window.set_keyboard_mode(KeyboardMode::Exclusive);
     window.set_exclusive_zone(-1);
@@ -369,7 +369,7 @@ fn fitted(size: Option<(i32, i32)>, room: (i32, i32)) -> (i32, i32) {
 fn quick_size(path: std::path::PathBuf, wait: std::time::Duration) -> Option<(i32, i32)> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::Builder::new()
-        .name("digit-look-size".into())
+        .name("alkyon-look-size".into())
         .spawn(move || {
             let _ = tx.send(gtk::gdk_pixbuf::Pixbuf::file_info(&path).map(|(_, w, h)| (w, h)));
         })
@@ -698,7 +698,7 @@ mod tests {
 
     #[test]
     fn a_picture_s_size_comes_from_its_header_or_not_at_all() {
-        let dir = std::env::temp_dir().join(format!("digit-look-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-look-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let png = dir.join("p.png");
         gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, false, 8, 30, 20).unwrap().savev(&png, "png", &[]).unwrap();
