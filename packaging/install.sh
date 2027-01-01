@@ -61,6 +61,10 @@ if [[ -n $fonts ]]; then
         echo "$sum  $fonts/$file" | sha256sum --check --quiet
     done < packaging/fonts.txt
 fi
+# Only a private copy of the repository has these.
+for sound in data/sounds/mac/*.aif*; do
+    if [[ -f $sound ]]; then add 644 "$sound" "$share/alkyon/sounds/${sound##*/}"; fi
+done
 if [[ ! -e $root/etc/pam.d/alkyon && ! -L $root/etc/pam.d/alkyon ]]; then
     add 644 data/pam/alkyon "$root/etc/pam.d/alkyon"
 fi
