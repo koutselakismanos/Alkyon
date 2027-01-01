@@ -285,6 +285,8 @@ impl State {
     pub(super) fn draw_body(&self, s: &gtk::Snapshot, off: f64, pal: &kit::palette::Palette, now: i64) {
         let g = self.geo;
         let (start, len) = self.drawn_span(now);
+        let (x, y, w, h) = self.map(start, LIFT + off, len, g.body());
+        draw::edge(s, &draw::round(x, y, w, h, g.radius()), None, pal.body.alpha(1.0));
         self.fill(s, start, LIFT + off, len, g.body(), g.radius(), pal.body.alpha(1.0));
         let lines = self.lines(now);
         for (line, at) in self.lively.lines.iter().zip(lines) {

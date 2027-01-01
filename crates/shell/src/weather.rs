@@ -126,6 +126,7 @@ async fn refresh(app: Rc<App>, generation: u64) -> bool {
     if let (Some(rise), Some(set)) = (first("sunrise").and_then(|v| v.as_str().and_then(minutes)), first("sunset").and_then(|v| v.as_str().and_then(minutes))) {
         crate::night::set_sun(rise, set);
         crate::night::apply(&app);
+        crate::theming::follow_mode(&app, false);
     }
     if !current() { return false; }
     if app.weather.borrow().as_ref() != Some(&w) {

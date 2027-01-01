@@ -107,6 +107,8 @@ ending it: log in on a console and set `lock_at_login = false` in
 | X11 apps on niri | `xwayland-satellite` | `xwayland-satellite` | `xwayland-satellite` |
 | Creating and extracting ZIP files | `zip unzip` | `zip unzip` | `zip unzip` |
 | 7-Zip extraction in Files | `7zip bubblewrap` | `7zip bubblewrap` | `7zip bubblewrap` |
+| 3D and CAD files in Quick Look | not checked | `f3d f3d-python3 bubblewrap` | not checked |
+| DXF drawings in Quick Look | not checked | `python3-ezdxf python3-cairo python3-pillow bubblewrap` | not checked |
 | Audio visualizer | `cava` | `cava` | `cava` |
 | Apps from Flathub | `flatpak` | `flatpak` | `flatpak` |
 | System apps in Store | `archlinux-appstream-data` | `PackageKit` | `PackageKit PackageKit-backend-zypp` |

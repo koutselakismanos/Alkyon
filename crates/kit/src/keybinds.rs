@@ -132,6 +132,8 @@ pub fn note(b: &Bind, across: bool) -> Option<String> {
         Act::Window(Win::Move(d)) if crosses(d, across) => Some(format!("Moves the window {}; at the edge, to the {} workspace", match d { Dir::Up => "up", Dir::Down => "down", Dir::Left => "left", Dir::Right => "right" }, side(d))),
         Act::Window(Win::StepWorkspace(1) | Win::MoveStepWorkspace(1)) => Some("The next one in use; after the last, a new empty one".into()),
         Act::Window(Win::StepWorkspace(_) | Win::MoveStepWorkspace(_)) => Some("The previous one in use".into()),
+        _ if b.id == "dictate" && crate::wm::which() == crate::wm::Wm::Hyprland => Some("Hold while you talk, or tap to start and again when done".into()),
+        _ if b.id == "dictate" => Some("Once to start, again when done".into()),
         _ if b.id == "dock" => Some("Does nothing while the dock is off".into()),
         _ => None,
     }
@@ -182,6 +184,9 @@ pub fn defaults() -> Vec<Bind> {
         bind("appwindows", "Shell", "This app's windows", "", ctl("key appwindows"), n, false),
         bind("show-desktop", "Shell", "Show desktop", "SUPER + D", ctl("key show-desktop"), n, false),
         bind("clipboard", "Shell", "Clipboard history", "SUPER + SHIFT + V, ALT + V", ctl("key clipboard"), n, false),
+        // Only while nothing else is on Super+T (see `IF_FREE`).
+        bind("dictate", "Shell", "Speak to type", "SUPER + T", ctl("key dictate"), n, false),
+        bind("dictate-cancel", "Shell", "Stop listening and type nothing", "", ctl("dictate cancel"), n, false),
         bind("control", "Shell", "Control Center", "ALT + C, XF86NotificationCenter", ctl("key control"), n, false),
         bind("gamebar", "Shell", "Game Bar", "ALT + Z", ctl("gamebar toggle"), n, false),
         bind("spaces", "Shell", "Workspaces", "SUPER, SUPER + O", ctl("key spaces"), n, false),
@@ -316,7 +321,7 @@ const WINDOW_KEYS: [&str; 8] = ["A", "S", "G", "H", "L", "W", "R", "U"];
 
 /// Shortcuts that came after people had put their own on the same keys: their default keys
 /// count only while no other shortcut, digit's or the user's own, is on them.
-const IF_FREE: [&str; 9] = ["shortcuts", "window-1", "window-2", "window-3", "window-4", "window-5", "window-6", "window-7", "window-8"];
+const IF_FREE: [&str; 10] = ["shortcuts", "dictate", "window-1", "window-2", "window-3", "window-4", "window-5", "window-6", "window-7", "window-8"];
 
 /// Drops the default keys of an [`IF_FREE`] shortcut the user hasn't set that another shortcut
 /// in `binds` or `custom` is already on.

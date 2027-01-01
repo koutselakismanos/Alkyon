@@ -79,7 +79,11 @@ pub fn set_sun(rise: f64, set: f64) {
     SUN.with(|s| s.set(Some((rise, set))));
 }
 
-fn clock() -> f64 {
+pub fn sun() -> Option<(f64, f64)> {
+    SUN.with(Cell::get)
+}
+
+pub fn clock() -> f64 {
     glib::DateTime::now_local().map(|d| d.hour() as f64 * 60.0 + d.minute() as f64 + d.second() as f64 / 60.0).unwrap_or(0.0)
 }
 

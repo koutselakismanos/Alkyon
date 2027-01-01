@@ -109,6 +109,8 @@ pub struct Config {
     pub lock_at_login: bool,
     /// Unlocking the screen opens the login keyring too. On unless turned off.
     pub lock_keyring: bool,
+    /// See `theme::COLOR_MODES`.
+    pub color_mode: String,
     pub night_light: String,
     pub night_temp: f64,
     pub night_from: String,
@@ -280,6 +282,7 @@ impl Default for Config {
             lock_on_sleep: true,
             lock_at_login: false,
             lock_keyring: true,
+            color_mode: "dark".into(),
             night_light: "off".into(),
             night_temp: 4200.0,
             night_from: "20:00".into(),

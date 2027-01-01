@@ -2457,6 +2457,7 @@ impl Menu {
         let (w, h) = (MENU_W, 18.0 + 30.0 + self.rows.len() as f64 * ROW);
         s.push_opacity(fade);
         draw::fill(s, &draw::round(0.0, 0.0, w, h, 18.0), pal.body.alpha(1.0));
+        draw::rim(s, &draw::round(0.0, 0.0, w, h, 18.0), pal.body);
         draw::text(s, &self.paint, cfg, &self.title, 13.0, Face::Text(600), pal.ink_meta, 16.0, 9.0 + 15.0, w - 32.0, pango::Alignment::Left);
         for (i, (label, _, danger)) in self.rows.iter().enumerate() {
             let y = 9.0 + 30.0 + i as f64 * ROW;

@@ -46,6 +46,8 @@ In the GTK apps, CSS gets the same tokens: `@d_base`, `@d_card`, `@d_raised`, `@
 
 **Surfaces** (`kit::style::base_color`): Black is pure black, Graphite a neutral dark grey (`#121214`), and Tinted a near-black base with 5 % of the accent mixed in (`BASE_TINT`). The shell's panels and the apps must give the **same** base for each choice. Tiles and chips on shell panels use the apps' card colour (`palette.tile`/`card`), so a Control Center tile and a Settings card read as one material. Don't tint at card level separately; the tint lives in the base.
 
+**Light and dark:** every surface also has a light form (White, Silver, Tinted), picked by `color_mode` and decided once in `theme.json` (`kit::theme::light()`, `app.light()`, `pal.light()`). Roles already follow it, so never write white or black for something on a panel or in an app; they are only for what sits over the wallpaper or a dimmed screen. Use `pal.green()` for green text and icons, `kit::style::shadow` for shadows, and `draw::edge`/`draw::rim` so a light panel stands out from a white window. Look at a change in both.
+
 Palette changes (new wallpaper) cross-fade over 900 ms with `IN_OUT_CUBIC` (`app.palette_at(now)`); draw with `palette_at`, not a cached palette.
 
 ## 3. Typography
