@@ -495,8 +495,9 @@ impl State {
         s.translate(&graphene::Point::new(0.0, (18.0 * (1.0 - fade)).round() as f32));
         let pill = draw::round(x, EDGE, w, H, H / 2.0);
         if !kit::effects::reduced() {
-            s.append_outset_shadow(&pill, &gdk::RGBA::new(0.0, 0.0, 0.0, 0.34), 0.0, 10.0, 0.0, 30.0);
+            s.append_outset_shadow(&pill, &gdk::RGBA::new(0.0, 0.0, 0.0, kit::style::shadow(0.34, pal.light()) as f32), 0.0, 10.0, 0.0, 30.0);
         }
+        draw::edge(s, &pill, None, pal.body);
         draw::fill(s, &pill, pal.body);
         let mid = EDGE + H / 2.0;
         let (cx, level) = (x + PAD + DISC / 2.0, self.level.value(now).clamp(0.0, 1.0));
