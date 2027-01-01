@@ -15,6 +15,7 @@ pub mod device_support;
 pub mod calc;
 pub mod calendars;
 pub mod clock;
+pub mod codes;
 pub mod color;
 pub mod control;
 pub mod corners;

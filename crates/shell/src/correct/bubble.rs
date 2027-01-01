@@ -75,7 +75,7 @@ struct Pill {
     w: f64,
     h: f64,
     spots: Vec<(f64, f64)>,
-    chips: Vec<(bool, pango::Layout, pango::Layout)>,
+    chips: Vec<(bool, pango::Layout, pango::Layout, bool, bool)>,
 }
 
 impl Look {
@@ -95,9 +95,10 @@ impl Look {
         for chip in chips {
             let key = self.text(&cr, &chip.key, "Rubik", 11.0, 500);
             let text = self.text(&cr, &chip.text, &self.font, 14.0, 420);
-            let w = 9.0 + f64::from(key.pixel_size().0) + 6.0 + f64::from(text.pixel_size().0) + 11.0;
+            let gap = if chip.key.is_empty() { 0.0 } else { 6.0 };
+            let w = 9.0 + f64::from(key.pixel_size().0) + gap + f64::from(text.pixel_size().0) + 11.0;
             spots.push((x, w));
-            laid.push((chip.sure, key, text));
+            laid.push((chip.sure, key, text, chip.filled, chip.key.is_empty()));
             x += w + 2.0;
         }
         Some(Pill { w: x - 2.0 + INSET + EDGE, h: TOP + H + BELOW, spots, chips: laid })
@@ -137,13 +138,14 @@ impl Look {
         fill(if whole { sure } else { body }, 1.0);
         paint::rounded(cr, EDGE, TOP, wide, H, r);
         let _ = cr.fill();
-        for (i, ((is_sure, key, text), (x, w))) in pill.chips.iter().zip(&pill.spots).enumerate() {
-            let over = hover == Some(i);
-            let (word, number) = if *is_sure { (on, on) } else { (ink, meta) };
+        for (i, ((is_sure, key, text, filled, label), (x, w))) in pill.chips.iter().zip(&pill.spots).enumerate() {
+            // A chip with no key only says something.
+            let over = hover == Some(i) && !label;
+            let (word, number) = if *is_sure { (on, on) } else if *label { (meta, meta) } else { (ink, meta) };
             if *is_sure && !whole {
                 fill(sure, 1.0);
             } else {
-                fill(word, if over { 0.1 } else { 0.0 });
+                fill(word, if over { 0.16 } else if *filled { 0.1 } else { 0.0 });
             }
             paint::rounded(cr, *x, TOP + INSET, *w, CHIP, (r - INSET).max(0.0));
             let _ = cr.fill();
@@ -154,7 +156,7 @@ impl Look {
             fill(number, if *is_sure { 0.75 } else { 1.0 });
             put(key, x + 9.0);
             fill(word, 1.0);
-            put(text, x + 9.0 + f64::from(key.pixel_size().0) + 6.0);
+            put(text, x + 9.0 + f64::from(key.pixel_size().0) + if *label { 0.0 } else { 6.0 });
         }
     }
 }
@@ -166,6 +168,8 @@ pub struct Chip {
     pub text: String,
     /// The space bar takes this one as well.
     pub sure: bool,
+    /// Stands on a faint pill even away from the mouse.
+    pub filled: bool,
 }
 
 enum Shown {

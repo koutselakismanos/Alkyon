@@ -6,8 +6,10 @@
 //!
 //! It reads JSON lines: `{"fix", "sentences", "layouts"}` as settings, `{"allow"}` for the app in
 //! front, `{"look"}` for colours, `{"flip"}` with the layout in use and `{"keep"}` when Esc was pressed at
-//! the words to pick from. It answers `{"flipped": layout}`, where null says the app in front doesn't
-//! tell its text, `{"offer": shown}` and `{"busy": true}` when another input method runs.
+//! the words to pick from, `{"code": {"code", "from"}}` for a login code to offer at the cursor (null
+//! takes it back) and `{"take"}` when Tab was pressed at it. It answers `{"flipped": layout}`, where
+//! null says the app in front doesn't tell its text, `{"offer": shown}`, `{"code_offer": shown}`,
+//! `{"code_taken": true}` and `{"busy": true}` when another input method runs.
 
 mod bubble;
 mod editor;
@@ -16,6 +18,7 @@ mod words;
 
 use bubble::{Bubble, Chip, Look};
 use editor::{Edit, Editor, Offer};
+use kit::wm::Wm;
 use layout::Layout;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -78,6 +81,9 @@ struct Typist {
     /// What can be picked now, and when there may be something.
     offer: Option<Offer>,
     rest: Option<Instant>,
+    /// A login code from the phone with who sent it, and whether it is at the cursor now.
+    code: Option<(String, String)>,
+    code_shown: bool,
     /// When a change that landed in the wrong place is put right.
     mend: Option<Instant>,
     /// When something was last changed, and how long the app took to do it.
@@ -136,6 +142,8 @@ fn serve() -> Result<(), String> {
         look: Look::default(),
         offer: None,
         rest: None,
+        code: None,
+        code_shown: false,
         mend: None,
         wrote: Instant::now(),
         lag: None,
@@ -209,14 +217,67 @@ impl Typist {
             && std::mem::replace(&mut self.allow, on) != on {
             self.editor.forget();
             self.close();
+            self.show_code();
+        }
+        if let Some(code) = v.get("code") {
+            self.drop_code();
+            self.code = code["code"].as_str().map(|c| (c.to_string(), code["from"].as_str().unwrap_or("iPhone").to_string()));
+            self.show_code();
+        }
+        if v["take"].as_bool() == Some(true) {
+            self.take_code();
         }
         if v["keep"].as_bool() == Some(true) {
-            self.keep();
+            // Esc puts the code away here; the island still has it.
+            if self.code_shown {
+                self.drop_code();
+            } else {
+                self.keep();
+            }
         }
         if let Some(current) = v["flip"].as_u64() {
             self.layout = current as usize;
             say(json!({ "flipped": self.flip(current as usize) }));
         }
+    }
+
+    /// Puts the login code at the cursor while there is a field to put it in, which may well be
+    /// one that isn't read. Apps left unfixed, such as terminals, are left to the island.
+    fn show_code(&mut self) {
+        let wanted = self.code.is_some() && self.field.active && self.allow && self.bubble.is_some();
+        if wanted == self.code_shown {
+            return;
+        }
+        if wanted {
+            self.close();
+            let (Some((code, from)), Some(b)) = (&self.code, &mut self.bubble) else { return };
+            // niri has no keys that come and go, so there it takes a click.
+            let key = if kit::wm::which() == Wm::Niri { "click" } else { "Tab" };
+            let code = Chip { key: key.into(), text: code.clone(), sure: false, filled: true };
+            let from = Chip { key: String::new(), text: format!("from {from}"), sure: false, filled: false };
+            b.offer(vec![code, from], &self.qh);
+        } else if let Some(b) = &mut self.bubble {
+            b.close(&self.qh);
+        }
+        self.code_shown = wanted;
+        say(json!({ "offer": wanted }));
+        say(json!({ "code_offer": wanted }));
+    }
+
+    fn drop_code(&mut self) {
+        self.code = None;
+        self.show_code();
+    }
+
+    fn take_code(&mut self) {
+        if !self.code_shown {
+            return;
+        }
+        let Some((code, _)) = self.code.clone() else { return };
+        self.drop_code();
+        self.editor.forget();
+        self.write(&Edit { delete: 0, after: 0, insert: code });
+        say(json!({ "code_taken": true }));
     }
 
     /// The word at the cursor is meant as it is.
@@ -288,12 +349,15 @@ impl Typist {
 
     /// Shows the words to pick from for the one at the cursor, if it looks wrong.
     fn offer(&mut self) {
+        if self.code_shown {
+            return;
+        }
         let Some((text, cursor, _)) = &self.field.text else { return };
         let Some(offer) = editor::offer(text, *cursor, &self.speller, &self.layouts, self.layout) else { return };
         let Some(b) = &mut self.bubble else { return };
         // The one the space bar takes says so; the others have numbers.
         let keys = offer.sure.then(|| "space".to_string()).into_iter().chain((1..).map(|n: u8| n.to_string()));
-        let chips: Vec<Chip> = offer.picks.iter().zip(keys).enumerate().map(|(i, (w, key))| Chip { key, text: w.clone(), sure: i == 0 && offer.sure }).collect();
+        let chips: Vec<Chip> = offer.picks.iter().zip(keys).enumerate().map(|(i, (w, key))| Chip { key, text: w.clone(), sure: i == 0 && offer.sure, filled: false }).collect();
         b.offer(chips, &self.qh);
         self.offer = Some(offer);
         say(json!({ "offer": true }));
@@ -304,7 +368,8 @@ impl Typist {
         if self.offer.take().is_some() {
             say(json!({ "offer": false }));
         }
-        if let Some(b) = &mut self.bubble {
+        if let Some(b) = &mut self.bubble
+            && !self.code_shown {
             b.close(&self.qh);
         }
     }
@@ -348,6 +413,12 @@ impl Typist {
             }
         }
         self.think = None;
+        // Typed by hand meanwhile: nothing left to offer.
+        if let (Some((code, _)), Some((text, _, _))) = (&self.code, &self.field.text)
+            && text.contains(code.as_str()) {
+            self.code = None;
+        }
+        self.show_code();
         let Some((text, cursor, anchor)) = self.field.text.clone() else { return self.answer() };
         if !self.fix || !self.allow || !self.field.active || self.field.secret || !self.field.plain || cursor != anchor {
             self.editor.forget();
@@ -365,7 +436,8 @@ impl Typist {
         if self.editor.open() {
             return self.answer();
         }
-        if let (Some(word), Some(b)) = (self.mark.take(), &mut self.bubble) {
+        if let (Some(word), Some(b)) = (self.mark.take(), &mut self.bubble)
+            && !self.code_shown {
             b.mark(&word, &text[..cursor], &self.qh);
         }
         if let Some(offer) = offered
@@ -453,6 +525,9 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Typist {
             wl_pointer::Event::Leave { .. } => b.point(None, qh),
             wl_pointer::Event::Button { state, .. } if matches!(state.into_result(), Ok(wl_pointer::ButtonState::Released)) => {
                 let at = b.at(t.mouse.0, t.mouse.1);
+                if t.code_shown && at.is_some() {
+                    return t.take_code();
+                }
                 let picked = t.offer.as_ref().zip(at).and_then(|(o, i)| o.take(i, false));
                 if let Some(picked) = picked {
                     t.close();
