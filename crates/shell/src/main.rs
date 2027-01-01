@@ -32,6 +32,7 @@ mod batterylog;
 mod batterywidget;
 mod desk;
 mod done;
+mod downloads;
 mod deskcards;
 mod deskicons;
 mod devices;
@@ -479,7 +480,7 @@ fn run(supervised: bool) {
         });
     }
     ipc::serve(&app);
-    done::start();
+    downloads::start();
     filemanager::start();
     if app.cfg.notifications {
         notify::start(&app);

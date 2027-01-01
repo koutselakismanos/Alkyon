@@ -95,7 +95,7 @@ async fn focused_output() -> Option<String> {
     gio::spawn_blocking(kit::wm::focused_output).await.ok().flatten()
 }
 
-const HELP: &str = "mode [list|status|set NAME [--duration 2h]|toggle [NAME]|off|wallpaper NAME] | open | close | toggle | tray | phone | notch edit | note <words> | dnd [on|off|toggle|status] | night [on|off|toggle|status] | light [on|off|toggle|status] | awake [on|off|toggle|status] | power [status|next|saver|balanced|performance] | volume [up|down|mute|<0-150>] | mic | brightness up|down | screenshot | pick | dictate [start|stop|toggle|cancel|status] | helper [show|hide|talk|say <words>|status] | lock [preview] | session | control [sound|modes] | spaces | clipboard | settings | launcher [text] | menu <logo|app|window|date|N|traymenu N> | dock show|hide|toggle | done <status> <seconds> <pid> <command> | trash-fly <pid> <x> <y> <size> [icon...] | layout <name> | wallpaper <image> | wallpaper-on <output> <image> | demo <peek> | gamebar [toggle|open|close|status] | record [panel|start|stop|toggle|pause|replay [on|off|toggle]|replay-save [seconds]|stream [on|off|toggle]|settings|status] | status | key <action>";
+const HELP: &str = "mode [list|status|set NAME [--duration 2h]|toggle [NAME]|off|wallpaper NAME] | open | close | toggle | tray | phone | notch edit | note <words> | dnd [on|off|toggle|status] | night [on|off|toggle|status] | light [on|off|toggle|status] | awake [on|off|toggle|status] | power [status|next|saver|balanced|performance] | volume [up|down|mute|<0-150>] | mic | brightness up|down | screenshot | pick | dictate [start|stop|toggle|cancel|status] | helper [show|hide|talk|say <words>|status] | lock [preview] | session | control [sound|modes] | spaces | clipboard | settings | launcher [text] | menu <logo|app|window|date|N|traymenu N> | dock show|hide|toggle | done <status> <seconds> <pid> <command> | trash-fly <pid> <x> <y> <size> [icon...] | recent-add <path> | recent-fly <x> <y> <size> <path> | layout <name> | wallpaper <image> | wallpaper-on <output> <image> | demo <peek> | gamebar [toggle|open|close|status] | record [panel|start|stop|toggle|pause|replay [on|off|toggle]|replay-save [seconds]|stream [on|off|toggle]|settings|status] | status | key <action>";
 
 async fn handle(app: &Rc<App>, words: &[String]) -> String {
     let verb = words.first().map(String::as_str).unwrap_or("");
@@ -144,6 +144,16 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
             let Some(at) = at else { return "no".into() };
             let icon = words.get(5..).filter(|w| !w.is_empty()).and_then(|w| flight_icon(&w.join(" "), size));
             if crate::dock::fly_to_trash(app, at, size, icon) { "ok".into() } else { "no".into() }
+        }
+        "recent-add" => {
+            crate::downloads::remember(std::path::Path::new(&words[1..].join(" ")));
+            "ok".into()
+        }
+        "recent-fly" => {
+            let number = |i: usize| words.get(i).and_then(|w| w.parse::<f64>().ok()).filter(|v| v.is_finite());
+            let (Some(x), Some(y), Some(size)) = (number(1), number(2), number(3)) else { return "recent-fly <x> <y> <size> <path>".into() };
+            let Some(picture) = crate::sni::file_icon(words[4..].join(" "), 480).await else { return "no".into() };
+            if crate::dock::arrive(Some((x, y)), size, Some(picture.upcast())) { "ok".into() } else { "no".into() }
         }
         "done" => crate::done::command(app, &words[1..]).await,
         "dock" => {
