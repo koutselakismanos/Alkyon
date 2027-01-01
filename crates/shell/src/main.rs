@@ -110,6 +110,7 @@ mod sysmon;
 mod theming;
 mod tray;
 mod typing;
+mod update;
 mod wallpaper;
 mod weather;
 mod winshot;
@@ -159,10 +160,21 @@ fn main() {
             eprintln!("alkyon supervise: {err}");
             std::process::exit(1);
         }
+        Some(command @ ("update" | "downgrade")) => {
+            // The engine installed beside this binary does both.
+            use std::os::unix::process::CommandExt;
+            let Some(engine) = kit::update::engine() else {
+                eprintln!("alkyon {command}: alkyon-update isn't installed");
+                std::process::exit(1);
+            };
+            let err = std::process::Command::new(engine).args(&args).exec();
+            eprintln!("alkyon {command}: {err}");
+            std::process::exit(1);
+        }
         Some("--supervised") if args.len() == 1 => run(true),
         None => run(false),
         Some(other) => {
-            eprintln!("alkyon: unknown command {other}\nusage: alkyon [--version | doctor [--json] | lock | supervise | release | key ACTION | theme [--scheme NAME] [IMAGE] | wallpaper IMAGE | msg open|close|toggle|note <words>]");
+            eprintln!("alkyon: unknown command {other}\nusage: alkyon [--version | doctor [--json] | lock | supervise | release | update [--check | --sign-in] | downgrade [--list | VERSION] | key ACTION | theme [--scheme NAME] [IMAGE] | wallpaper IMAGE | msg open|close|toggle|restart|note <words>]");
             std::process::exit(2);
         }
     }
@@ -483,6 +495,7 @@ fn run(supervised: bool) {
         });
     }
     ipc::serve(&app);
+    update::start(&app);
     downloads::start();
     filemanager::start();
     if app.cfg.notifications {

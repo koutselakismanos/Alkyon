@@ -46,6 +46,8 @@ for b in $BINS; do add 755 "target/release/$b" "$bin/$b"; done
 add 755 target/release/alkyon-device-support "$root/usr/lib/alkyon/device-support"
 add 755 data/session/alkyon-session "$bin/alkyon-session"
 add 755 data/session/alkyon-migrate "$bin/alkyon-migrate"
+# A package is updated by its package manager.
+if [[ $prefix != /usr ]]; then add 755 data/session/alkyon-update "$bin/alkyon-update"; fi
 add 644 data/wallpapers/Still.png "$share/backgrounds/alkyon-still.png"
 for app in $APPS; do
     add 644 "data/applications/dev.alkyon.$app.desktop" "$share/applications/dev.alkyon.$app.desktop"
@@ -61,6 +63,10 @@ if [[ -n $fonts ]]; then
         echo "$sum  $fonts/$file" | sha256sum --check --quiet
     done < packaging/fonts.txt
 fi
+# Only a private copy of the repository has these.
+for sound in data/sounds/mac/*.aif*; do
+    if [[ -f $sound ]]; then add 644 "$sound" "$share/alkyon/sounds/${sound##*/}"; fi
+done
 if [[ ! -e $root/etc/pam.d/alkyon && ! -L $root/etc/pam.d/alkyon ]]; then
     add 644 data/pam/alkyon "$root/etc/pam.d/alkyon"
 fi

@@ -27,7 +27,7 @@ fn page_words(page: &str) -> &'static str {
         "calendars" => "calendar events agenda subscribe subscription ics ical webcal caldav radicale nextcloud google outlook",
         "displays" => "monitor screen resolution refresh rate hz scale rotation arrange",
         "apps" => "default startup autostart browser mail",
-        "updates" => "upgrade update security packages patch",
+        "updates" => "upgrade update security packages patch alkyon downgrade go back version",
         "drivers" => "nvidia amd intel gpu firmware graphics sound audio speakers microphone",
         "overview" => "about system hardware memory disk processor version built commit copy diagnostics doctor",
         "keyboard" => "shortcuts keybinds hotkeys keys typing layout repeat caps dictation dictate voice speech microphone speak talk mistakes typos spelling autocorrect correct fix language greek capital",
