@@ -152,7 +152,7 @@ impl Receiver {
                 return Ok(if enable { "Battery support enabled" } else { "Battery support disabled" });
             }
             if !Path::new(HELPER).is_file() {
-                return Err("Reinstall Digit to add the device support helper".into());
+                return Err("Reinstall Alkyon to add the device support helper".into());
             }
             let status = Command::new("/usr/bin/pkexec").args(["--disable-internal-agent", HELPER, if enable { "enable" } else { "disable" }, model.key()])
                 .status().map_err(|e| e.to_string())?;

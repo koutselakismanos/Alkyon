@@ -82,10 +82,10 @@ fn draw_notch(cr: &Cr, w: f64, style: &str) {
     }
 }
 
-/// Digit's mark: the pixel "d" on an accent tile, then "Digit" in the same pixels.
+/// Alkyon's mark: the pixel "a" on an accent tile, then "Alkyon" in the same pixels.
 pub fn brand(cell: f64, tile: f64) -> gtk::DrawingArea {
-    let (_, ww, _) = crate::pixel::cells("Digit");
-    let (_, mw, mh) = crate::pixel::cells("d");
+    let (_, ww, _) = crate::pixel::cells("Alkyon");
+    let (_, mw, mh) = crate::pixel::cells("a");
     let area = gtk::DrawingArea::new();
     area.set_content_width((tile + 4.0 * cell + ww as f64 * cell) as i32);
     area.set_content_height(tile as i32);
@@ -97,10 +97,10 @@ pub fn brand(cell: f64, tile: f64) -> gtk::DrawingArea {
         set(color("accent_bg_color"));
         let _ = cr.fill();
         set(color("accent_fg_color"));
-        crate::pixel::trace(cr, "d", cell, ((tile - mw as f64 * cell) / 2.0).round(), ((tile - mh as f64 * cell) / 2.0).round());
+        crate::pixel::trace(cr, "a", cell, ((tile - mw as f64 * cell) / 2.0).round(), ((tile - mh as f64 * cell) / 2.0).round());
         let _ = cr.fill();
         set(color("d_ink_main"));
-        crate::pixel::trace(cr, "Digit", cell, tile + 4.0 * cell, ((tile - 7.0 * cell) / 2.0).round());
+        crate::pixel::trace(cr, "Alkyon", cell, tile + 4.0 * cell, ((tile - 7.0 * cell) / 2.0).round());
         let _ = cr.fill();
     });
     area

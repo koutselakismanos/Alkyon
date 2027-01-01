@@ -1,3 +1,26 @@
+# <img src="docs/alkyon.svg" width="220" alt="Alkyon">
+
+Our version of [Digit](https://github.com/altugcetin/digit) by altugcetin, under its MIT [licence](LICENSE).
+The commands, settings folder and app ids are still called `digit`, so Digit's updates fit and settings carry over.
+
+**What is different:** four hot corners, recent files that can be dragged out of the dock, a full-screen Workspaces
+view with window pictures, a key on every window while Super is held, macOS-style default shortcuts, app switching,
+a kingfisher at login,
+and [Tether](https://github.com/zackb/tether) for the iPhone in place of KDE Connect.
+
+**Install or update** on Fedora 44 or newer, with Hyprland already installed:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/koutselakismanos/Alkyon/main/install.sh && bash install.sh
+```
+
+`bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
+
+**Bring in a newer Digit:** `git pull --no-rebase https://github.com/altugcetin/digit main`. Git keeps our changes and
+names the files where the two clash. Digit's own README follows.
+
+---
+
 <div align="center">
 
 <a href="https://digit.rocks/"><img src="docs/wordmark.svg" width="152" alt="digit"></a>
@@ -23,7 +46,7 @@ Modes can also start on a schedule, on a Wi-Fi network or while an app is open.
 ### [Send files from the notch](https://digit.rocks/#tray)
 
 Drag a file to the notch and drop it on a nearby phone or computer to send it
-via LocalSend or KDE Connect. You can also leave files in the tray, switch
+via LocalSend or, for an iPhone, [Tether](https://github.com/zackb/tether). You can also leave files in the tray, switch
 windows and drag them into another app.
 
 ![A file is dragged onto a phone in the notch and the transfer completes](docs/assets/notch.webp)
@@ -155,10 +178,13 @@ Log out and select **Hyprland with Digit** or **niri with Digit** on the login s
 
 | Shortcut | Action |
 | --- | --- |
-| `Alt+Space` | Search apps, windows and files with Spotlight |
-| `Super+Space` | Open the notch |
+| `Super+Space` or `Alt+Space` | Search apps, windows and files with Spotlight |
+| `Super` | Tap for workspaces; hold for a key on every window |
+| `Super+Tab` | Switch apps |
+| ``Super+` `` | Switch this app's windows |
+| `Super+N` | Open the notch |
 | `Alt+C` | Open Control Center to switch modes |
-| `Super+W` | Choose a wallpaper |
+| `Super+Shift+W` | Choose a wallpaper |
 | `Alt+,` | Open Settings |
 | `Super+K` | Show your shortcuts |
 

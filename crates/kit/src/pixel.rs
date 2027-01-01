@@ -190,8 +190,8 @@ mod tests {
 
     #[test]
     fn measures_words() {
-        let (dots, w, h) = cells("Digit");
-        assert_eq!(w, 5 + 1 + 1 + 1 + 4 + 1 + 1 + 1 + 3);
+        let (dots, w, h) = cells("Alkyon");
+        assert_eq!(w, 5 + 1 + 2 + 1 + 4 + 1 + 4 + 1 + 5 + 1 + 5);
         assert_eq!(h, 9);
         assert!(dots.iter().all(|(x, y)| *x < w && *y < h));
         assert_eq!(cells("I").1, 3);

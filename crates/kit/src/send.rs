@@ -14,7 +14,7 @@ const PORT: u16 = 53317;
 #[derive(Clone, PartialEq, Debug)]
 pub enum Via {
     LocalSend { ip: String, port: u16, https: bool, fingerprint: String },
-    KdeConnect { id: String },
+    Tether { fingerprint: String },
 }
 
 #[derive(Clone, Debug)]
@@ -37,7 +37,7 @@ impl Peer {
     pub fn service(&self) -> &'static str {
         match self.via {
             Via::LocalSend { .. } => "LocalSend",
-            Via::KdeConnect { .. } => "KDE Connect",
+            Via::Tether { .. } => "Tether",
         }
     }
 }
@@ -60,7 +60,7 @@ pub fn identity() -> String {
 
 fn alias() -> String {
     let host = std::fs::read_to_string("/etc/hostname").ok().map(|h| h.trim().to_string()).filter(|h| !h.is_empty());
-    format!("digit · {}", host.unwrap_or_else(|| "linux".into()))
+    format!("Alkyon · {}", host.unwrap_or_else(|| "linux".into()))
 }
 
 pub fn info(fingerprint: &str) -> Value {
@@ -135,41 +135,6 @@ pub fn discover() -> Vec<Peer> {
         });
     }
     found
-}
-
-pub async fn kde() -> Vec<Peer> {
-    let Ok(conn) = gio::bus_get_future(gio::BusType::Session).await else { return Vec::new() };
-    let call = |path: String, iface: &str, method: &str, args: Option<glib::Variant>| {
-        let conn = conn.clone();
-        let iface = iface.to_string();
-        let method = method.to_string();
-        async move { conn.call_future(Some("org.kde.kdeconnect"), &path, &iface, &method, args.as_ref(), None, gio::DBusCallFlags::NONE, 3000).await.ok() }
-    };
-    let Some(ids) = call("/modules/kdeconnect".into(), "org.kde.kdeconnect.daemon", "devices", Some((true, true).to_variant())).await else { return Vec::new() };
-    let ids: Vec<String> = ids.child_value(0).get().unwrap_or_default();
-    let mut out = Vec::new();
-    for id in ids {
-        let path = format!("/modules/kdeconnect/devices/{id}");
-        let prop = |name: &'static str| call(path.clone(), "org.freedesktop.DBus.Properties", "Get", Some(("org.kde.kdeconnect.device", name).to_variant()));
-        let get = |v: Option<glib::Variant>| v.and_then(|v| v.child_value(0).as_variant()).and_then(|v| v.get::<String>());
-        let name = get(prop("name").await).unwrap_or_else(|| id.clone());
-        let kind = get(prop("type").await).unwrap_or_else(|| "phone".into());
-        out.push(Peer { name, kind, via: Via::KdeConnect { id } });
-    }
-    out
-}
-
-pub async fn kde_send(id: &str, files: &[PathBuf]) -> bool {
-    let Ok(conn) = gio::bus_get_future(gio::BusType::Session).await else { return false };
-    let path = format!("/modules/kdeconnect/devices/{id}/share");
-    for f in files {
-        let uri = gio::File::for_path(f).uri().to_string();
-        let r = conn.call_future(Some("org.kde.kdeconnect"), &path, "org.kde.kdeconnect.device.share", "shareUrl", Some(&(uri,).to_variant()), None, gio::DBusCallFlags::NONE, 10_000).await;
-        if r.is_err() {
-            return false;
-        }
-    }
-    true
 }
 
 fn curl() -> Command {
@@ -366,8 +331,6 @@ pub const APPS: &[(&str, &str)] = &[
     ("rquickshare", "RQuickShare"),
     ("quickshare", "Quick Share"),
     ("drey.warp", "Warp"),
-    ("kdeconnect.handler", "KDE Connect"),
-    ("kdeconnect-handler", "KDE Connect"),
     ("blueman-sendto", "Bluetooth"),
     ("bluetooth-sendto", "Bluetooth"),
     ("telegram", "Telegram"),

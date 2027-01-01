@@ -176,17 +176,21 @@ pub fn defaults() -> Vec<Bind> {
     let run = |a: &str| Act::Run(a.into());
     let n = Opts::default();
     let mut out = vec![
-        bind("notch", "Shell", "Open the notch", "SUPER + SPACE", ctl("key notch"), n, false),
-        bind("launcher", "Shell", "Spotlight", "ALT + SPACE", ctl("key launcher"), n, false),
-        bind("appgrid", "Shell", "All apps", "SUPER + A", ctl("key appgrid"), n, false),
-        bind("clipboard", "Shell", "Clipboard history", "ALT + V", ctl("key clipboard"), n, false),
+        bind("notch", "Shell", "Open the notch", "SUPER + N", ctl("key notch"), n, false),
+        bind("launcher", "Shell", "Spotlight", "SUPER + SPACE, ALT + SPACE", ctl("key launcher"), n, false),
+        bind("appgrid", "Shell", "All apps", "SUPER + SHIFT + A", ctl("key appgrid"), n, false),
+        bind("appwindows", "Shell", "This app's windows", "", ctl("key appwindows"), n, false),
+        bind("show-desktop", "Shell", "Show desktop", "SUPER + D", ctl("key show-desktop"), n, false),
+        bind("clipboard", "Shell", "Clipboard history", "SUPER + SHIFT + V, ALT + V", ctl("key clipboard"), n, false),
         bind("control", "Shell", "Control Center", "ALT + C, XF86NotificationCenter", ctl("key control"), n, false),
         bind("gamebar", "Shell", "Game Bar", "ALT + Z", ctl("gamebar toggle"), n, false),
-        bind("spaces", "Shell", "Workspaces", "SUPER + TAB", ctl("key spaces"), n, false),
-        bind("windows", "Shell", "Switch windows", "ALT + TAB", ctl("key windows"), n, false),
-        bind("windows-back", "Shell", "Switch windows backwards", "ALT + SHIFT + TAB", ctl("key windows-back"), n, false),
+        bind("spaces", "Shell", "Workspaces", "SUPER, SUPER + O", ctl("key spaces"), n, false),
+        bind("windows", "Shell", "Switch apps", "SUPER + TAB, ALT + TAB", ctl("key windows"), n, false),
+        bind("windows-back", "Shell", "Switch apps backwards", "SUPER + SHIFT + TAB, ALT + SHIFT + TAB", ctl("key windows-back"), n, false),
+        bind("app-windows", "Shell", "Switch this app's windows", "SUPER + GRAVE, ALT + GRAVE", ctl("key app-windows"), n, false),
+        bind("app-windows-back", "Shell", "Switch this app's windows backwards", "SUPER + SHIFT + GRAVE, ALT + SHIFT + GRAVE", ctl("key app-windows-back"), n, false),
         bind("dock", "Shell", "Show or hide the dock", "", ctl("key dock"), n, false),
-        bind("wallpaper", "Shell", "Wallpapers", "SUPER + W", ctl("key wallpaper"), n, false),
+        bind("wallpaper", "Shell", "Wallpapers", "SUPER + SHIFT + W", ctl("key wallpaper"), n, false),
         bind("settings", "Shell", "Settings", "ALT + COMMA", ctl("key settings"), n, false),
         // Only while nothing else is on Super+K (see `IF_FREE`).
         bind("shortcuts", "Shell", "Shortcut cheat sheet", "SUPER + K", run("digit-settings shortcuts"), n, false),
@@ -199,7 +203,7 @@ pub fn defaults() -> Vec<Bind> {
         bind("awake", "Shell", "Keep awake", "", ctl("awake toggle"), n, false),
         bind("pick", "Shell", "Color picker", "", ctl("pick"), n, false),
         bind("hide-share", "Shell", "Hide the window from screen sharing", "", ctl("key hide-share"), n, false),
-        bind("lock", "Session", "Lock the screen", "SUPER + L", ctl("key lock"), n, false),
+        bind("lock", "Session", "Lock the screen", "SUPER + ESCAPE", ctl("key lock"), n, false),
         bind("session", "Session", "Lock, sleep, restart or shut down", "SUPER + SHIFT + E", ctl("key session"), n, false),
         bind("snap", "Screenshots", "Screenshot of an area", "PRINT, SUPER + SHIFT + S", run("digit-snap"), n, false),
         bind("snap-screen", "Screenshots", "Screenshot of the screen", "CTRL + PRINT", run("digit-snap screen"), n, false),
@@ -221,16 +225,16 @@ pub fn defaults() -> Vec<Bind> {
         bind("close", "Windows", "Close the window", "SUPER + Q", Act::Window(Win::Close), n, true),
         bind("minimize", "Windows", "Minimize window", "SUPER + M", Act::Window(Win::Minimize), n, true),
         bind("float", "Windows", "Float or tile the window", "SUPER + V", Act::Window(Win::Float), n, true),
-        bind("pseudo", "Windows", "Pseudotile the window", "SUPER + SHIFT + V", Act::Window(Win::Pseudo), n, true),
+        bind("pseudo", "Windows", "Pseudotile the window", "", Act::Window(Win::Pseudo), n, true),
         bind("maximize", "Windows", "Maximize", "SUPER + F", Act::Window(Win::Maximize), n, true),
         bind("fullscreen", "Windows", "Fullscreen", "SUPER + SHIFT + F", Act::Window(Win::Fullscreen), n, true),
         bind("drag", "Windows", "Move a window with the mouse", "SUPER + mouse:272", Act::Window(Win::Drag), MOUSE, true),
         bind("resize", "Windows", "Resize a window with the mouse", "SUPER + mouse:273", Act::Window(Win::Resize), MOUSE, true),
         bind("pin", "Windows", "Keep a floating window on every workspace", "SUPER + P", Act::Window(Win::Pin), n, true),
-        bind("group", "Windows", "Group windows into tabs", "SUPER + G", Act::Window(Win::Group), n, true),
-        bind("scratchpad", "Workspaces", "Show or hide the scratchpad", "SUPER + GRAVE", Act::Window(Win::Scratchpad), n, true),
-        bind("to-scratchpad", "Workspaces", "Move window to the scratchpad", "SUPER + SHIFT + GRAVE", Act::Window(Win::ToScratchpad), n, true),
-        bind("column-width", "Windows", "Cycle the column width", "SUPER + R", Act::Window(Win::PresetWidth), n, true),
+        bind("group", "Windows", "Group windows into tabs", "SUPER + SHIFT + G", Act::Window(Win::Group), n, true),
+        bind("scratchpad", "Workspaces", "Show or hide the scratchpad", "SUPER + MINUS", Act::Window(Win::Scratchpad), n, true),
+        bind("to-scratchpad", "Workspaces", "Move window to the scratchpad", "SUPER + SHIFT + MINUS", Act::Window(Win::ToScratchpad), n, true),
+        bind("column-width", "Windows", "Cycle the column width", "SUPER + SHIFT + R", Act::Window(Win::PresetWidth), n, true),
         bind("overview", "Workspaces", "Overview of all workspaces", "SUPER + O", Act::Window(Win::Overview), n, true),
         bind("center", "Windows", "Center the column", "", Act::Window(Win::Center), n, true),
         bind("window-next", "Windows", "Next window", "SUPER + SHIFT + mouse_down", Act::Window(Win::StepWindow(1)), n, true),
@@ -257,6 +261,10 @@ pub fn defaults() -> Vec<Bind> {
     }
     out.push(bind("hypr-monitor-next", "Windows", "Move window to the next monitor", "SUPER + ALT + PERIOD", Act::Window(Win::ToMonitor(1)), n, true));
     out.push(bind("hypr-monitor-prev", "Windows", "Move window to the previous monitor", "SUPER + ALT + COMMA", Act::Window(Win::ToMonitor(-1)), n, true));
+    for (i, key) in WINDOW_KEYS.iter().enumerate() {
+        let n_ = i + 1;
+        out.push(bind(&format!("window-{n_}"), "Windows", &format!("Go to window {n_}"), &format!("SUPER + {key}"), ctl(&format!("key window-{n_}")), n, true));
+    }
     // Settings shows these as two modifiers and a key per workspace (see [`Spaces`]).
     let spaces = Spaces::default();
     for i in 1..=SPACES as u8 {
@@ -303,9 +311,12 @@ pub fn expand(binds: &[Bind]) -> Vec<Bind> {
     binds.iter().flat_map(|b| combos(&b.keys).into_iter().map(move |keys| Bind { keys, ..b.clone() })).collect()
 }
 
+/// The letters of the shortcuts that go to the windows in view, in their order.
+const WINDOW_KEYS: [&str; 8] = ["A", "S", "G", "H", "L", "W", "R", "U"];
+
 /// Shortcuts that came after people had put their own on the same keys: their default keys
 /// count only while no other shortcut, digit's or the user's own, is on them.
-const IF_FREE: [&str; 1] = ["shortcuts"];
+const IF_FREE: [&str; 9] = ["shortcuts", "window-1", "window-2", "window-3", "window-4", "window-5", "window-6", "window-7", "window-8"];
 
 /// Drops the default keys of an [`IF_FREE`] shortcut the user hasn't set that another shortcut
 /// in `binds` or `custom` is already on.
@@ -818,9 +829,17 @@ mod tests {
         assert_eq!(get("to-workspace-next").act, Act::Window(Win::MoveStepWorkspace(1)));
         assert_eq!(get("to-workspace-prev").keys, "SUPER + SHIFT + PAGE_UP");
         let mut seen = std::collections::HashSet::new();
-        for k in expand(&binds).iter().map(|b| normalize(&b.keys)) {
+        // niri's overview shares Super+O with Workspaces; only one of them is bound anywhere.
+        for k in expand(&binds).iter().filter(|b| b.id != "overview").map(|b| normalize(&b.keys)) {
             assert!(seen.insert(k.clone()), "{k} is on two defaults");
         }
+    }
+
+    #[test]
+    fn niri_keeps_its_overview_keys_and_has_no_window_keys() {
+        let rendered = crate::niriconf::render_keybinds(&defaults());
+        assert!(rendered.lines().any(|l| l.trim_start().starts_with("Super+O ") && l.contains("toggle-overview")), "{rendered}");
+        assert!(!rendered.contains("window-1"));
     }
 
     #[test]

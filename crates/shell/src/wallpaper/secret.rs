@@ -107,25 +107,6 @@ impl Reveal {
         s.save();
         s.translate(&graphene::Point::new(ox as f32, oy as f32));
         s.scale(scale as f32, scale as f32);
-        if !self.still && time < 0.72 {
-            // The dots of the two i's in Still.svg.
-            for (cx, delay) in [(967.625, 0.18), (1055.125, 0.37)] {
-                let blink = (1.0 - ((time - delay) / 0.16).abs()).max(0.);
-                if blink <= 0. {
-                    continue;
-                }
-                let ry = 6.78 - 5.4 * motion::STANDARD.at(blink);
-                s.append_color(
-                    &self.base.rgba(),
-                    &graphene::Rect::new(cx as f32 - 8., 517.8, 16., 16.),
-                );
-                crate::draw::fill(
-                    s,
-                    &crate::draw::round(cx - 6.78, 526.19 - ry, 13.56, ry * 2., ry),
-                    self.ink,
-                );
-            }
-        }
         let fade = if self.still {
             1.
         } else {
@@ -137,24 +118,24 @@ impl Reveal {
             s.push_opacity(fade);
             s.append_color(
                 &self.base.rgba(),
-                &graphene::Rect::new(889., 496., 222., 132.),
+                &graphene::Rect::new(856., 480., 288., 148.),
             );
-            let (cells, cols, rows) = kit::pixel::cells("digit");
+            let (cells, cols, rows) = kit::pixel::cells("alkyon");
             for (col, row) in cells {
-                let x = 1000. + (col as f64 - cols as f64 / 2.) * 11.;
-                let y = 562.5 + (row as f64 - rows as f64 / 2.) * 11.;
-                if row == 0 && matches!(col, 6 | 13) {
+                let x = 1000. + (col as f64 - cols as f64 / 2.) * CELL;
+                let y = 562.5 + (row as f64 - rows as f64 / 2.) * CELL;
+                if row == 0 && matches!(col, 6 | 9) {
                     let (dx, dy, squash) = if self.still {
                         (0., 0., 0.)
                     } else {
                         hop(time, if col == 6 { 1. } else { -1. })
                     };
-                    let (width, height) = (11. * (1. + squash), 11. / (1. + squash));
+                    let (width, height) = (CELL * (1. + squash), CELL / (1. + squash));
                     s.append_color(
                         &self.ink.rgba(),
                         &graphene::Rect::new(
-                            (x + dx + (11. - width) / 2.) as f32,
-                            (y + dy + 11. - height) as f32,
+                            (x + dx + (CELL - width) / 2.) as f32,
+                            (y + dy + CELL - height) as f32,
                             width as f32,
                             height as f32,
                         ),
@@ -162,7 +143,7 @@ impl Reveal {
                 } else {
                     s.append_color(
                         &Rgb::new(0.94, 0.95, 0.97).rgba(),
-                        &graphene::Rect::new(x as f32, y as f32, 11., 11.),
+                        &graphene::Rect::new(x as f32, y as f32, CELL as f32, CELL as f32),
                     );
                 }
             }
@@ -175,7 +156,10 @@ impl Reveal {
     }
 }
 
-// The two dots wind up, collide halfway, then bounce home. Coordinates are
+/// The pixels of the word, in the wallpaper's units.
+const CELL: f64 = 9.;
+
+// The tops of the l and the k wind up, collide halfway, then bounce home. Coordinates are
 // relative to their resting pixels. Squash preserves each dot's area.
 fn hop(time: f64, direction: f64) -> (f64, f64, f64) {
     let t = time - 1.05;
@@ -187,12 +171,12 @@ fn hop(time: f64, direction: f64) -> (f64, f64, f64) {
     }
     if t < 0.6 {
         let u = (t - 0.2) / 0.4;
-        return (direction * 33. * u, -58. * u * (2. - u), 0.);
+        return (direction * CELL * u, -58. * u * (2. - u), 0.);
     }
     let u = ((t - 0.6) / 0.42).min(1.);
     if u < 1. {
         return (
-            direction * 33. * (1. - u),
+            direction * CELL * (1. - u),
             -58. * (1. - u * u),
             -0.35 * (1. - u * 5.).max(0.),
         );
@@ -218,10 +202,10 @@ fn sparks(s: &gtk::Snapshot, time: f64, ink: Rgb) {
         return;
     }
     let reach = 1. - (1. - u).powi(3);
-    // The i dots occupy columns 6 and 13 of the 18-column pixel wordmark.
+    // The l and the k stand in columns 6 and 9 of the 30-column pixel wordmark.
     for (dx, dy) in [(-50., -32.), (-14., -64.), (34., -50.), (58., -5.)] {
-        let x = 1011. + dx * reach;
-        let y = 460.5 + dy * reach + 16. * u * u;
+        let x = 937. + dx * reach;
+        let y = 468.5 + dy * reach + 16. * u * u;
         let r = (5. * (1. - u)).ceil() as f32;
         for (i, j) in [(0., 0.), (0., 1.), (0., -1.), (1., 0.), (-1., 0.)] {
             s.append_color(
@@ -237,12 +221,12 @@ mod tests {
     use super::*;
     #[test]
     fn dots_meet_edge_to_edge_and_land_before_the_logo_returns() {
-        let (cells, width, _) = kit::pixel::cells("digit");
-        assert_eq!(width, 18);
-        assert!(cells.contains(&(6, 0)) && cells.contains(&(13, 0)));
+        let (cells, width, _) = kit::pixel::cells("alkyon");
+        assert_eq!(width, 30);
+        assert!(cells.contains(&(6, 0)) && cells.contains(&(9, 0)));
         let left = hop(1.65, 1.);
         let right = hop(1.65, -1.);
-        assert!((77. + right.0 - left.0 - 11.).abs() < 1e-6);
+        assert!((3. * CELL + right.0 - left.0 - CELL).abs() < 1e-6);
         assert_eq!(left.1, right.1);
         for side in [-1., 1.] {
             assert_eq!(hop(0.9, side), (0., 0., 0.));

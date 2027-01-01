@@ -450,7 +450,7 @@ pub fn send(files: Vec<gio::File>) {
         return;
     }
     let n = paths.len();
-    let (w, body, buttons) = ops::dialog(&format!("Send {}", if n == 1 { paths[0].file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default() } else { format!("{n} files") }), "Nearby devices with LocalSend or KDE Connect, and apps on this computer");
+    let (w, body, buttons) = ops::dialog(&format!("Send {}", if n == 1 { paths[0].file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default() } else { format!("{n} files") }), "Nearby devices with LocalSend or Tether, and apps on this computer");
     let list = gtk::ListBox::new();
     list.add_css_class("picker");
     list.set_selection_mode(gtk::SelectionMode::None);
@@ -509,18 +509,18 @@ pub fn send(files: Vec<gio::File>) {
     w.present();
     let held = w.clone();
     glib::spawn_future_local(async move {
-        let (local, kde) = (gio::spawn_blocking(kit::send::discover).await.unwrap_or_default(), kit::send::kde().await);
+        let (local, phones) = (gio::spawn_blocking(kit::send::discover).await.unwrap_or_default(), gio::spawn_blocking(kit::tether::peers).await.unwrap_or_default());
         let w = held;
         if !w.is_shown() {
             return;
         }
         list.remove(&searching);
-        let peers: Vec<kit::send::Peer> = kde.into_iter().chain(local).collect();
+        let peers: Vec<kit::send::Peer> = phones.into_iter().chain(local).collect();
         if peers.is_empty() {
             let hint = gtk::Box::new(gtk::Orientation::Vertical, 4);
             hint.add_css_class("row");
             hint.append(&kit::ui::text("No devices found", "name"));
-            let t = kit::ui::text("Open LocalSend or KDE Connect on the other device. Both need to be on the same network.", "sub");
+            let t = kit::ui::text("Open LocalSend or Tether on the other device. Both need to be on the same network.", "sub");
             t.set_wrap(true);
             hint.append(&t);
             list.prepend(&hint);
@@ -548,11 +548,15 @@ fn deliver(peer: kit::send::Peer, paths: Vec<PathBuf>) {
     let cancel = gio::Cancellable::new();
     let row = crate::jobs_row(&format!("Sending to {}", peer.name), &cancel);
     match peer.via.clone() {
-        kit::send::Via::KdeConnect { id } => {
+        kit::send::Via::Tether { fingerprint } => {
             glib::spawn_future_local(async move {
-                let ok = kit::send::kde_send(&id, &paths).await;
+                let result = gio::spawn_blocking(move || kit::tether::send(&fingerprint, &paths, &|_| {})).await;
                 crate::jobs_done(&row.0);
-                crate::toast(&if ok { format!("Sent to {}", peer.name) } else { "KDE Connect couldn't send the files".to_string() });
+                crate::toast(&match result.unwrap_or_else(|_| Err("Tether couldn't send".into())) {
+                    Ok(None) => format!("Sent to {}", peer.name),
+                    Ok(Some(queued)) => queued,
+                    Err(e) => format!("{}: {e}", peer.name),
+                });
             });
         }
         kit::send::Via::LocalSend { ip, port, https, fingerprint } => {

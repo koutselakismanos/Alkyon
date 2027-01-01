@@ -235,6 +235,17 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
                     crate::appgrid::toggle(app);
                     "ok".into()
                 }
+                "appwindows" => {
+                    crate::appwindows::toggle(app);
+                    "ok".into()
+                }
+                "show-desktop" => match focused_output().await {
+                    Some(output) if kit::wm::which() == kit::wm::Wm::Hyprland => {
+                        crate::panel_corner::show_desktop(output);
+                        "ok".into()
+                    }
+                    _ => "show-desktop needs Hyprland".into(),
+                },
                 "control" => {
                     crate::control::toggle(app);
                     "ok".into()
@@ -248,11 +259,39 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
                     "ok".into()
                 }
                 "windows" => {
-                    crate::switcher::key(app, 1);
+                    crate::switcher::key(app, 1, false);
+                    "ok".into()
+                }
+                "hints-on" => {
+                    crate::hints::show(app);
+                    "ok".into()
+                }
+                "hints-off" => {
+                    crate::hints::hide();
                     "ok".into()
                 }
                 "windows-back" => {
-                    crate::switcher::key(app, -1);
+                    crate::switcher::key(app, -1, false);
+                    "ok".into()
+                }
+                "app-windows" => {
+                    crate::switcher::key(app, 1, true);
+                    "ok".into()
+                }
+                "app-windows-back" => {
+                    crate::switcher::key(app, -1, true);
+                    "ok".into()
+                }
+                // The window whose key, as the hints show it, is this number.
+                _ if action.starts_with("window-") => {
+                    let Some(n) = action[7..].parse::<usize>().ok().filter(|n| *n >= 1) else { return "unhandled".into() };
+                    gio::spawn_blocking(move || {
+                        let found = kit::wm::focused_output().and_then(|o| kit::wm::in_view(&o).get(n - 1).map(|w| w.id));
+                        if let Some(id) = found {
+                            crate::compositor::hold_focus();
+                            crate::compositor::focus(id);
+                        }
+                    });
                     "ok".into()
                 }
                 "settings" => {

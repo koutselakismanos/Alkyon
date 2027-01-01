@@ -167,7 +167,7 @@ fn step(index: usize, t: &toml::Table) -> gtk::Widget {
             let logo = kit::ui::distro_logo(72, false);
             logo.set_halign(gtk::Align::Center);
             page.append(&logo);
-            let title = ui::text("Welcome to Digit", "welcome-hero");
+            let title = ui::text("Welcome to Alkyon", "welcome-hero");
             title.set_xalign(0.5);
             page.append(&title);
             let lead = ui::text(&format!("A calm, fast shell for {}. Let's make it yours: every choice here applies instantly, and you can change all of it later in Settings.", kit::distro::name()), "lead");
@@ -192,7 +192,7 @@ fn step(index: usize, t: &toml::Table) -> gtk::Widget {
             page.append(&card);
         }
         2 => {
-            page.append(&header("palette", "Look and feel", "Choose surfaces and corners for Digit apps."));
+            page.append(&header("palette", "Look and feel", "Choose surfaces and corners for Alkyon apps."));
             let card = ui::card();
             surfaces(&card, "layers", "App surfaces", "", &prefs::get_str(t, "ui_surface", "black"));
             corners(&card, "rounded_corner", "Corners", "", "ui_round", prefs::get_f64(t, "ui_round", 1.0));
@@ -263,7 +263,7 @@ pub fn open(app: &gtk::Application) {
     let t = prefs::read();
     let window = gtk::ApplicationWindow::new(app);
     kit::scroll::smooth(&window);
-    window.set_title(Some("Welcome to Digit"));
+    window.set_title(Some("Welcome to Alkyon"));
     window.add_css_class("digit-dialog");
     window.add_css_class("welcome");
     // A full-screen overlay rather than a window: it stays on top and only Skip or Get started closes it.

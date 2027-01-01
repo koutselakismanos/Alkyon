@@ -81,7 +81,9 @@ fn action(b: &Bind) -> Option<String> {
     };
     Some(match &b.act {
         // niri has no per-workspace layouts, and hides windows from sharing only by rule.
-        Act::Ctl(args) if matches!(args.as_str(), "key workspace-layout" | "key hide-share") => return None,
+        Act::Ctl(args) if matches!(args.as_str(), "key workspace-layout" | "key hide-share" | "key show-desktop") => return None,
+        // niri doesn't say where windows are, so none can be picked by its place.
+        Act::Ctl(args) if args.starts_with("key window-") => return None,
         Act::Ctl(args) => spawn(program("digitctl", args)),
         Act::Run(cmd) => {
             let (name, rest) = cmd.split_once(' ').unwrap_or((cmd, ""));
@@ -148,6 +150,8 @@ pub fn render_keybinds(binds: &[Bind]) -> String {
         .filter(|b| action(b).is_some())
         .map(|b| keybinds::normalize(&b.keys))
         .collect();
+    // niri's own overview keeps its keys from a default of digit's on the same ones.
+    let overview: Vec<String> = binds.iter().filter(|b| matches!(b.act, Act::Window(Win::Overview))).map(|b| keybinds::normalize(&b.keys)).collect();
     let mut placed: Vec<String> = Vec::new();
     let mut group = "";
     for b in binds {
@@ -156,7 +160,8 @@ pub fn render_keybinds(binds: &[Bind]) -> String {
         let Some(act) = action(b) else { continue };
         let k = keybinds::normalize(&b.keys);
         let own = keybinds::changed(&b.id) || b.id.starts_with("custom-");
-        if placed.contains(&k) || (!own && taken.contains(&k)) {
+        let overviews = !matches!(b.act, Act::Window(Win::Overview)) && overview.contains(&k);
+        if placed.contains(&k) || (!own && (taken.contains(&k) || overviews)) {
             continue;
         }
         placed.push(k.clone());
@@ -433,7 +438,7 @@ fn generate(root: &std::path::Path) -> Result<bool, String> {
     let gpu = crate::hyprconf::NVIDIA_ENV.iter().filter(|_| enabled).map(|(k, v)| format!("    {k} \"{v}\"\n")).collect::<String>();
     changed |= write_if_changed(&d.join("digit-base.kdl"), &base_with(&crate::prefs::read(), &gpu)).map_err(e)?;
     // niri wants one layout or input block per file, so the settings get their own.
-    let settings = format!("// Settings > Compositor. Written by digit; change them in digit Settings.\n// niri can't switch a setting like tap-to-click off from here; turn those off in user.kdl.\n\n{}", compositor());
+    let settings = format!("// Settings > Compositor. Written by Alkyon; change them in Alkyon Settings.\n// niri can't switch a setting like tap-to-click off from here; turn those off in user.kdl.\n\n{}", compositor());
     changed |= write_if_changed(&d.join("digit-compositor.kdl"), &settings).map_err(e)?;
     changed |= write_if_changed(&d.join("digit-decorations.kdl"), &decorations()).map_err(e)?;
     let outputs_path = root.join("digit-outputs.kdl");

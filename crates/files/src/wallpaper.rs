@@ -66,7 +66,7 @@ pub fn set(path: String) {
         match reply {
             Ok(Ok(s)) if s == "ok" => {}
             Ok(Ok(s)) if !s.is_empty() => crate::toast(&s),
-            _ => crate::toast("Could not reach Digit"),
+            _ => crate::toast("Could not reach Alkyon"),
         }
     });
 }

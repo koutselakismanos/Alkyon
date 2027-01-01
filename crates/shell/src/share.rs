@@ -71,10 +71,10 @@ pub fn scan(app: &Rc<App>) {
     STATE.with(|s| s.borrow_mut().scanning = true);
     let weak = Rc::downgrade(app);
     glib::spawn_future_local(async move {
-        let (local, kde) = futures_util::join!(async { gtk::gio::spawn_blocking(kit::send::discover).await.unwrap_or_default() }, kit::send::kde());
+        let (local, phones) = futures_util::join!(async { gtk::gio::spawn_blocking(kit::send::discover).await.unwrap_or_default() }, async { gtk::gio::spawn_blocking(kit::tether::peers).await.unwrap_or_default() });
         STATE.with(|s| {
             let mut s = s.borrow_mut();
-            s.devices = kde.into_iter().chain(local).collect();
+            s.devices = phones.into_iter().chain(local).collect();
             s.scanning = false;
             s.scanned = Some(Instant::now());
         });
@@ -122,12 +122,24 @@ pub fn send(app: &Rc<App>, device: &Device, files: Vec<PathBuf>) {
     let weak = Rc::downgrade(app);
     let to = To::Device(device.via.clone());
     match device.via.clone() {
-        Via::KdeConnect { id } => {
-            // It takes the files over and tells nothing of how far they are.
+        Via::Tether { fingerprint } => {
             set_status(&weak, &to, Some(Status::Sending(0.0)));
+            let (tx, rx) = async_channel::unbounded::<Status>();
+            let work = gtk::gio::spawn_blocking(move || {
+                kit::tether::send(&fingerprint, &files, &|part| {
+                    let _ = tx.send_blocking(Status::Sending(part));
+                })
+            });
             glib::spawn_future_local(async move {
-                let ok = kit::send::kde_send(&id, &files).await;
-                finish(weak, to, if ok { Status::Sent } else { Status::Failed("KDE Connect couldn't send".into()) });
+                while let Ok(status) = rx.recv().await {
+                    set_status(&weak, &to, Some(status));
+                }
+                let result = work.await.unwrap_or_else(|_| Err("Tether couldn't send".into()));
+                // A file held for a sleeping phone counts as sent, and says when it arrives.
+                if let (Ok(Some(said)), Some(app)) = (&result, weak.upgrade()) {
+                    app.request(crate::app::Peek::Note { text: said.clone() });
+                }
+                finish(weak, to, result.map_or_else(Status::Failed, |_| Status::Sent));
             });
         }
         Via::LocalSend { ip, port, https, fingerprint } => {
@@ -164,7 +176,7 @@ pub struct Sender {
     pub icon: Option<gtk::gdk::Paintable>,
 }
 
-/// Apps that send files their own way. LocalSend and KDE Connect devices are found directly.
+/// Apps that send files their own way. LocalSend and Tether devices are found directly.
 const KNOWN: &[(&str, &str)] = &[
     ("blip", "Blip"),
     ("warpinator", "Warpinator"),

@@ -79,6 +79,9 @@ fn cheat_sheet(body: &gtk::Box) {
     end.append(&open);
     card.append(&row);
     crate::desktop::toggle(&card, "select_window", "Open it as a window", "", crate::cheatsheet::AS_WINDOW, crate::prefs::get_bool(&crate::prefs::read(), crate::cheatsheet::AS_WINDOW, false));
+    if kit::setup::kind() == Some(kit::setup::Kind::Hyprland) {
+        crate::desktop::toggle(&card, "keyboard_command_key", "Hold Super for hints", "Shows what the keys do while Super is held", "hold_hints", crate::prefs::get_bool(&crate::prefs::read(), "hold_hints", true));
+    }
     body.append(&card);
 }
 

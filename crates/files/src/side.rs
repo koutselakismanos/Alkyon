@@ -15,16 +15,8 @@ enum Target {
     Mount(gio::Mount),
     Volume(gio::Volume),
     Connect,
-    /// A device KDE Connect reaches, by its id and name.
-    Phone(String, String),
     /// A phone plugged in that GVfs can't read yet: the packages that teach it.
     Install(&'static [&'static str]),
-}
-
-/// What a row's eject button takes out: a mount, or a KDE Connect device's files.
-enum Eject {
-    Mount(gio::Mount),
-    Phone(String),
 }
 
 pub struct Side {
@@ -38,8 +30,7 @@ pub struct Side {
     refresh_pending: Cell<bool>,
     mounting: Rc<RefCell<HashSet<gio::Volume>>>,
     marking: Cell<bool>,
-    /// The devices KDE Connect reaches, as last asked, and those being opened.
-    phones: RefCell<Vec<phones::Kde>>,
+    /// What is being opened or installed.
     opening: Rc<RefCell<HashSet<String>>>,
     /// The USB buses, watched for a phone plugged in that needs GVfs taught first.
     usb: RefCell<Vec<gio::FileMonitor>>,
@@ -102,7 +93,7 @@ impl Side {
         let side = Rc::new(Side {
             root, list, targets: RefCell::new(Vec::new()), monitor: gio::VolumeMonitor::get(), mount_monitor: gio_unix::MountMonitor::get(),
             device_start: Cell::new(0), device_count: Cell::new(0), refresh_pending: Cell::new(false), mounting: Rc::new(RefCell::new(HashSet::new())), marking: Cell::new(false),
-            phones: RefCell::new(Vec::new()), opening: Rc::default(), usb: RefCell::new(Vec::new()),
+            opening: Rc::default(), usb: RefCell::new(Vec::new()),
         });
         let me = Rc::downgrade(&side);
         side.list.connect_row_activated(move |_, row| {
@@ -138,13 +129,6 @@ impl Side {
                 None
             });
         }
-        let me = Rc::downgrade(&side);
-        phones::watch(move || {
-            if let Some(s) = me.upgrade() {
-                s.load_phones();
-            }
-        });
-        side.load_phones();
         for bus in phones::usb_buses() {
             let Ok(m) = gio::File::for_path(bus).monitor_directory(gio::FileMonitorFlags::NONE, None::<&gio::Cancellable>) else { continue };
             let me = Rc::downgrade(&side);
@@ -159,29 +143,11 @@ impl Side {
         side
     }
 
-    /// Asks KDE Connect again which devices it reaches, and shows them once that changed.
-    fn load_phones(self: &Rc<Self>) {
-        let me = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
-            let list = phones::kde().await;
-            let Some(s) = me.upgrade() else { return };
-            if *s.phones.borrow() != list {
-                *s.phones.borrow_mut() = list;
-                s.queue_devices();
-            }
-        });
-    }
-
-    /// The rows under Devices after Computer: drives and volumes, phones over USB, and the
-    /// devices KDE Connect reaches.
-    fn device_rows(&self) -> Vec<(&'static str, String, Option<Eject>, Target)> {
-        let mut rows: Vec<(&'static str, String, Option<Eject>, Target)> = devices::rows(&self.monitor).into_iter().map(|d| (d.icon, d.name, d.eject.map(Eject::Mount), d.target)).collect();
+    /// The rows under Devices after Computer: drives and volumes, and phones over USB.
+    fn device_rows(&self) -> Vec<(&'static str, String, Option<gio::Mount>, Target)> {
+        let mut rows: Vec<(&'static str, String, Option<gio::Mount>, Target)> = devices::rows(&self.monitor).into_iter().map(|d| (d.icon, d.name, d.eject, d.target)).collect();
         if let Some((name, packages)) = phones::waiting() {
             rows.push(("smartphone", name.to_string(), None, Target::Install(packages)));
-        }
-        for p in self.phones.borrow().iter() {
-            let icon = if p.tablet { "tablet" } else { "smartphone" };
-            rows.push((icon, p.name.clone(), p.mounted.then(|| Eject::Phone(p.id.clone())), Target::Phone(p.id.clone(), p.name.clone())));
         }
         rows
     }
@@ -293,14 +259,14 @@ impl Side {
         targets.push(None);
     }
 
-    fn row(&self, icon: &str, label: &str, eject: Option<Eject>, targets: &mut Vec<Option<Target>>, target: Target) {
+    fn row(&self, icon: &str, label: &str, eject: Option<gio::Mount>, targets: &mut Vec<Option<Target>>, target: Target) {
         let row = self.row_widget(icon, label, eject, &target, false);
         self.list.append(&row);
         targets.push(Some(target));
     }
 
     /// A row of the sidebar. A `device` has its icon in a ring, which shows how full a drive is.
-    fn row_widget(&self, icon: &str, label: &str, eject: Option<Eject>, target: &Target, device: bool) -> gtk::ListBoxRow {
+    fn row_widget(&self, icon: &str, label: &str, eject: Option<gio::Mount>, target: &Target, device: bool) -> gtk::ListBoxRow {
         let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         let l = kit::ui::text(label, "");
         l.set_hexpand(true);
@@ -311,7 +277,7 @@ impl Side {
             Target::File(f) => Some(f.clone()),
             Target::Mount(m) => Some(m.root()),
             Target::Volume(v) => v.get_mount().map(|m| m.root()),
-            Target::Connect | Target::Phone(..) | Target::Install(_) => None,
+            Target::Connect | Target::Install(_) => None,
         };
         if device {
             let free = kit::ui::text("", "drive-free");
@@ -331,15 +297,7 @@ impl Side {
             b.append(&s);
             b.append(&l);
         }
-        if let Some(Eject::Phone(id)) = eject {
-            let e = kit::app::control("eject", "");
-            e.set_tooltip_text(Some("Disconnect"));
-            e.connect_clicked(move |_| {
-                let id = id.clone();
-                glib::spawn_future_local(async move { phones::close(&id).await });
-            });
-            b.append(&e);
-        } else if let Some(Eject::Mount(m)) = eject {
+        if let Some(m) = eject {
             let e = kit::app::control("eject", "");
             e.set_tooltip_text(Some(if m.can_eject() { "Eject" } else { "Unmount" }));
             e.connect_clicked(move |_| {
@@ -369,7 +327,7 @@ impl Side {
             let to = dest.clone();
             drop.connect_drop(move |t, v, _, _| {
                 let Ok(list) = v.get::<gdk::FileList>() else { return false };
-                crate::ops::dropped(list.files(), &to, t.current_event_state().contains(gdk::ModifierType::CONTROL_MASK));
+                crate::ops::dropped(list.files(), &to, t.current_event_state().contains(gdk::ModifierType::CONTROL_MASK) || kit::drag::keeps(t.current_drop()));
                 true
             });
             row.add_controller(drop);
@@ -419,22 +377,6 @@ impl Side {
                 });
             }
             Target::Connect => connect(),
-            Target::Phone(id, name) => {
-                // Selection and row activation can both fire for one click.
-                if !self.opening.borrow_mut().insert(id.clone()) {
-                    return;
-                }
-                let opening = self.opening.clone();
-                crate::toast(&format!("Opening {name}…"));
-                glib::spawn_future_local(async move {
-                    let r = phones::open(&id).await;
-                    opening.borrow_mut().remove(&id);
-                    match r {
-                        Ok(f) => crate::go(&f),
-                        Err(e) => crate::toast(&format!("Couldn't open {name}: {e}")),
-                    }
-                });
-            }
             Target::Install(packages) => {
                 if !self.opening.borrow_mut().insert("install".into()) {
                     return;

@@ -154,7 +154,7 @@ pub fn run() -> Result<(), String> {
         .mode(0o600).custom_flags(libc::O_NOFOLLOW).open(super::socket().with_file_name("digit-watch.guard"))
         .map_err(|e| e.to_string())?;
     guard.try_lock().map_err(|e| format!("Cannot supervise another shell: {e}"))?;
-    if UnixStream::connect(super::socket()).is_ok() { return Err("Digit is already running".into()); }
+    if UnixStream::connect(super::socket()).is_ok() { return Err("Alkyon is already running".into()); }
     let signals = Signals::block().map_err(|e| e.to_string())?;
     watch(&program, &display, &signals).map_err(|e| e.to_string())
 }

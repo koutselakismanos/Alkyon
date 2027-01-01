@@ -65,7 +65,7 @@ pub async fn start_server() -> Result<(), String> {
     if server_running() { return Ok(()) }
     let program = glib::find_program_in_path(crate::optional::OPENRGB.program).ok_or("OpenRGB isn't installed")?;
     let program = program.to_str().ok_or("OpenRGB's path isn't valid")?;
-    systemd(&["systemd-run", "--user", "--quiet", "--collect", "--unit", UNIT, "--description", "OpenRGB server started by Digit",
+    systemd(&["systemd-run", "--user", "--quiet", "--collect", "--unit", UNIT, "--description", "OpenRGB server started by Alkyon",
         "--", program, "--server", "--server-host", "127.0.0.1"]).await
 }
 

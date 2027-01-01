@@ -31,9 +31,9 @@ complete_session() {
 
 if ! "$prepare" --prepare-session "$wm"; then
     if complete_session; then
-        echo "Digit session preparation failed; using the previous configuration." >&2
+        echo "Alkyon session preparation failed; using the previous configuration." >&2
     else
-        echo "No complete Digit configuration; starting the normal $wm session." >&2
+        echo "No complete Alkyon configuration; starting the normal $wm session." >&2
         unset DIGIT_SESSION
         if [ "$wm" = niri ]; then unset NIRI_CONFIG; fi
         config=

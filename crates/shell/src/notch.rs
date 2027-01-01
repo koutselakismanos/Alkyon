@@ -89,8 +89,9 @@ enum Hot {
     CallOpen,
     CallSwitch,
     PhoneAction(usize),
-    PhoneSwitch,
     PhoneDismiss(usize),
+    /// A button of the call in this row: answer, or else end it.
+    PhoneCall(usize, bool),
     Action(usize),
     Lights,
     Edit,
@@ -116,7 +117,7 @@ impl Hot {
             Hot::Volume => 4,
             Hot::Tab(i) => if i < 2 { 5 + i } else { 11 },
             Hot::Gear => 7,
-            Hot::Day(_) | Hot::Tile(_) | Hot::Remove(_) | Hot::Clear | Hot::Device(_) | Hot::Tool(_) | Hot::Sender(_) | Hot::PhoneAction(_) | Hot::PhoneSwitch | Hot::PhoneDismiss(_) | Hot::Lights | Hot::Edit | Hot::Done | Hot::Reset | Hot::Item(_) | Hot::Held(_) | Hot::Live(_) | Hot::Hide(_) => 9,
+            Hot::Day(_) | Hot::Tile(_) | Hot::Remove(_) | Hot::Clear | Hot::Device(_) | Hot::Tool(_) | Hot::Sender(_) | Hot::PhoneAction(_) | Hot::PhoneDismiss(_) | Hot::PhoneCall(..) | Hot::Lights | Hot::Edit | Hot::Done | Hot::Reset | Hot::Item(_) | Hot::Held(_) | Hot::Live(_) | Hot::Hide(_) => 9,
         }
     }
 }
@@ -683,6 +684,12 @@ impl Notch {
                     // A dot in the workspace pill switches to its workspace.
                     let picked = target.hovered_space().and_then(|i| v.borrow().spaces().0.get(i).cloned());
                     if let Some(space) = picked {
+                        // The dot of the workspace you're on opens the overview.
+                        if space.active && kit::wm::which() == kit::wm::Wm::Hyprland {
+                            let (app, output) = { let v = v.borrow(); (v.app.clone(), v.output.clone()) };
+                            crate::spaces::show_on(&app, Some(output));
+                            return;
+                        }
                         glib::spawn_future_local(async move {
                             // The empty one after the last may not exist yet: make it on this screen.
                             let _ = gtk::gio::spawn_blocking(move || if space.filled || space.active { kit::wm::focus_space(space.id) } else { kit::wm::focus_space_index(space.idx, &space.output) }).await;
@@ -1276,21 +1283,23 @@ impl View {
                 (p.seek.contains(x, y) && m.timing == Timing::Timed && m.can_seek).then_some(Hot::Seek)
             }
             Tab::Phone => {
-                let phone = crate::phone::phone()?;
-                if crate::phone::next().is_some() && self.phone_switch_rect().contains(x, y) {
-                    return Some(Hot::PhoneSwitch);
-                }
-                if !phone.reachable {
-                    return None;
-                }
-                if let Some(i) = (0..crate::phone::actions().len()).find(|&i| self.phone_action_rect(i).contains(x, y)) {
+                let phone = crate::phone::phone();
+                if let Some(i) = (0..crate::phone::actions().len()).find(|&i| self.phone_button(phone.as_ref(), i).is_some_and(|r| r.contains(x, y))) {
                     return Some(Hot::PhoneAction(i));
                 }
+                let phone = phone?;
                 if !self.phone_section_rect().contains(x, y) {
                     return None;
                 }
-                let first = crate::phone::call().is_some() as usize;
-                (0..phone.notes.len()).find(|&i| phone.notes[i].dismissable && self.dismiss_rect(first + i).contains(x, y)).map(Hot::PhoneDismiss)
+                let calls = crate::phone::calls();
+                for (i, call) in calls.iter().enumerate() {
+                    for yes in [true, false] {
+                        if (call.ringing || !yes) && self.call_rect(i, yes).contains(x, y) {
+                            return Some(Hot::PhoneCall(i, yes));
+                        }
+                    }
+                }
+                (0..phone.notes.len()).find(|&i| phone.notes[i].dismissable && self.dismiss_rect(calls.len() + i).contains(x, y)).map(Hot::PhoneDismiss)
             }
             Tab::Tray => {
                 if self.tiles_rect().contains(x, y) {
@@ -1416,7 +1425,8 @@ impl View {
     fn spaces(&self) -> (Vec<crate::compositor::Space>, usize) {
         let all = self.app.spaces.borrow();
         let list: Vec<_> = all.iter().filter(|s| s.output == self.output && (s.filled || s.active)).cloned().collect();
-        let active = list.iter().position(|s| s.active).unwrap_or(0);
+        // None is while the desktop shows: past the end, so no dot is marked.
+        let active = list.iter().position(|s| s.active).unwrap_or(list.len());
         (with_next(list, &all, &self.output), active)
     }
 

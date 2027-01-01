@@ -1376,12 +1376,12 @@ pub fn install(file: &gio::File) {
     let beside = std::fs::read_link("/proc/self/exe").ok().and_then(|e| Some(e.parent()?.join("digit-store"))).filter(|p| p.is_file());
     let store = beside.or_else(|| glib::find_program_in_path("digit-store"));
     let Some(store) = store else {
-        crate::toast("Digit Store isn't installed");
+        crate::toast("Alkyon Store isn't installed");
         return;
     };
     let argv: [&std::ffi::OsStr; 2] = [store.as_os_str(), path.as_os_str()];
     if gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE).is_err() {
-        crate::toast("Digit Store isn't installed");
+        crate::toast("Alkyon Store isn't installed");
     }
 }
 

@@ -11,8 +11,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub fn version() -> String {
     match COMMIT {
-        Some(hash) => format!("digit {VERSION} ({hash})"),
-        None => format!("digit {VERSION}"),
+        Some(hash) => format!("Alkyon {VERSION} ({hash})"),
+        None => format!("Alkyon {VERSION}"),
     }
 }
 
@@ -143,7 +143,7 @@ pub fn collect() -> Report {
         configuration: crate::prefs::diagnostics().into_iter().collect(),
         services: checks,
         tools: tools(&["digitctl", "digit-settings", "digit-files", "digit-snap", "digit-store", "curl", "slurp", "wtype", "playerctl"]),
-        optional: tools(&["7z", "adb", "bwrap", "cava", "flatpak", "gpu-screen-recorder", "kdeconnect-cli", "openrgb", "pw-dump", "scrcpy", "tesseract", "unsquashfs", "unzip", "wl-copy", "xwayland-satellite", "zip"]),
+        optional: tools(&["7z", "bwrap", "cava", "flatpak", "gpu-screen-recorder", "openrgb", "pw-dump", "tesseract", "tetherd", "unsquashfs", "unzip", "wl-copy", "xwayland-satellite", "zip"]),
     }
 }
 

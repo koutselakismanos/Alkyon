@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=niri with Digit
-Comment=niri with the Digit desktop
+Name=niri with Alkyon
+Comment=niri with the Alkyon desktop
 TryExec=niri
 Exec=digit-session niri
 Type=Application

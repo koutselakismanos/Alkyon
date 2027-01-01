@@ -11,7 +11,7 @@ use kit::batterylog::{self as log, DAY, Point};
 /// Whether a device's history opens on the week: this computer and the phone charge every day
 /// or so, the rest last longer.
 pub(crate) fn weekly(g: &Gadget) -> bool {
-    !g.own && !g.path.starts_with("kdeconnect:")
+    !g.own && !g.path.starts_with("tether:")
 }
 
 /// The line under the chart: charging, or when the device was last charged, when known.

@@ -43,7 +43,7 @@ pub(crate) fn save_many(values: &[(&str, toml::Value)]) -> bool {
     }
     // Compositor settings (and the accent, which colors niri's window border) go straight into
     // digit's part of the compositor config.
-    if values.iter().any(|(key, _)| key.starts_with("hypr_") || key.starts_with("niri_") || matches!(*key, "spaces_always" | "window_rules" | "ui_accent" | "border_color" | "reduce_motion" | "reduced_effects" | "compositor_motion" | "terminal" | "theme_qt" | "nvidia_env" | "cursor_theme" | "cursor_size" | "hdr_fullscreen")) {
+    if values.iter().any(|(key, _)| key.starts_with("hypr_") || key.starts_with("niri_") || matches!(*key, "spaces_always" | "window_rules" | "ui_accent" | "border_color" | "reduce_motion" | "reduced_effects" | "compositor_motion" | "terminal" | "theme_qt" | "nvidia_env" | "cursor_theme" | "cursor_size" | "hdr_fullscreen" | "hold_hints")) {
         apply_compositor();
     }
     if values.iter().any(|(key, _)| matches!(*key, "button_maximize" | "button_close")) {
@@ -674,7 +674,7 @@ fn set_windows(free: bool) -> bool {
         return false;
     }
     if !kit::niriconf::installed() {
-        ui::done("Saved for your next niri with Digit session");
+        ui::done("Saved for your next niri with Alkyon session");
         return true;
     }
     glib::spawn_future_local(async move {
@@ -997,7 +997,7 @@ fn cursor(card: &gtk::Box, t: &toml::Table) {
 
 fn app_look(body: &gtk::Box, t: &toml::Table) {
     let apps = section(body, "Apps");
-    surfaces(&apps, "layers", "App surfaces", "Digit apps and the Game Bar", &prefs::get_str(&t, "ui_surface", "black"));
+    surfaces(&apps, "layers", "App surfaces", "Alkyon apps and the Game Bar", &prefs::get_str(&t, "ui_surface", "black"));
     accent(&apps, &t);
     choice(&apps, "density_medium", "Density", "", "ui_density", &[("comfortable", "Comfortable"), ("compact", "Compact")], &prefs::get_str(&t, "ui_density", "comfortable"));
     toggle(&apps, "select_window", "Open Settings as a window", "Takes effect the next time Settings opens", "settings_window", prefs::get_bool(&t, "settings_window", false));
@@ -1007,13 +1007,13 @@ fn app_themes(body: &gtk::Box, t: &toml::Table) {
     let card = section(body, "App themes");
     let gtk = toggle(&card, "palette", "Theme GTK apps", "", "theme_gtk", prefs::get_bool(t, "theme_gtk", false));
     // Build searchable rows immediately; discover packages and themes without blocking GTK.
-    let gtk_choice = choice(&card, "palette", "GTK theme", "Digit follows your wallpaper and accent", "gtk_theme", &[("digit", "Digit")], "digit");
+    let gtk_choice = choice(&card, "palette", "GTK theme", "Alkyon follows your wallpaper and accent", "gtk_theme", &[("digit", "Alkyon")], "digit");
     show_when_on(&gtk, &gtk_choice.row);
     let qt = toggle(&card, "palette", "Theme Qt apps", "Needs qt6ct", "theme_qt", false);
     qt.set_sensitive(false);
     let qt_choice = choice(&card, "palette", "Qt theme", "", "qt_theme", &[], "Fusion");
     show_when_on(&qt, &qt_choice.row);
-    let colors_choice = choice(&card, "palette", "Qt colors", "Digit follows your wallpaper and accent", "qt_colors", &[("digit", "Digit"), ("style", "Style default")], "digit");
+    let colors_choice = choice(&card, "palette", "Qt colors", "Alkyon follows your wallpaper and accent", "qt_colors", &[("digit", "Alkyon"), ("style", "Style default")], "digit");
     show_when_on(&qt, &colors_choice.row);
     let t = t.clone();
     glib::spawn_future_local(async move {
@@ -1023,7 +1023,7 @@ fn app_themes(body: &gtk::Box, t: &toml::Table) {
         }).await else { return };
         let replace = |old: &gtk::Box, key, title, detail, names: Vec<String>, default: &str, digit: bool, source: &gtk::Box| {
             let mut options = Vec::new();
-            if digit { options.push(("digit", "Digit")); }
+            if digit { options.push(("digit", "Alkyon")); }
             options.extend(names.iter().map(|n| (n.as_str(), n.as_str())));
             let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
             let selected = if digit { prefs::get_str(&t, key, default) } else { kit::app_themes::effective_qt_style(t.get(key).and_then(toml::Value::as_str), &names) };
@@ -1033,7 +1033,7 @@ fn app_themes(body: &gtk::Box, t: &toml::Table) {
             card.remove(old);
             show_when_on(source, &next.row);
         };
-        replace(&gtk_choice.row, "gtk_theme", "GTK theme", "Digit follows your wallpaper and accent", themes, "digit", true, &gtk);
+        replace(&gtk_choice.row, "gtk_theme", "GTK theme", "Alkyon follows your wallpaper and accent", themes, "digit", true, &gtk);
         use kit::distro::QtPlatform;
         let detail = match platform { QtPlatform::Kde => "Includes KDE apps", QtPlatform::Qt6ct => "Install qt6ct-kde to include KDE apps", QtPlatform::Missing => "Needs qt6ct" };
         let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -1043,10 +1043,10 @@ fn app_themes(body: &gtk::Box, t: &toml::Table) {
         card.remove(&qt);
         next.set_sensitive(platform != QtPlatform::Missing);
         replace(&qt_choice.row, "qt_theme", "Qt theme", "", styles, "Fusion", false, &next);
-        let mut options = vec![("digit", "Digit"), ("style", "Style default")];
+        let mut options = vec![("digit", "Alkyon"), ("style", "Style default")];
         options.extend(schemes.iter().map(|s| (s.id.as_str(), s.name.as_str())));
         let selected = kit::qt_colors::effective(t.get("qt_colors").and_then(toml::Value::as_str), &schemes);
-        let colors = choice(&holder, "palette", "Qt colors", "Digit follows your wallpaper and accent", "qt_colors", &options, selected);
+        let colors = choice(&holder, "palette", "Qt colors", "Alkyon follows your wallpaper and accent", "qt_colors", &options, selected);
         holder.remove(&colors.row);
         card.insert_child_after(&colors.row, colors_choice.row.prev_sibling().as_ref());
         card.remove(&colors_choice.row);
@@ -1198,9 +1198,9 @@ fn dock_icons(style: &'static str, apps: &[(String, gio::Icon)]) -> gtk::Widget 
 
 fn window_buttons(body: &gtk::Box, t: &toml::Table) {
     let win = section(body, "Window buttons");
-    toggle(&win, "remove", "Minimize button", "In Digit's own apps", "button_minimize", prefs::get_bool(t, "button_minimize", false));
-    toggle(&win, "crop_square", "Maximize button", "In Digit's apps and other GTK apps", "button_maximize", prefs::get_bool(t, "button_maximize", false));
-    toggle(&win, "close", "Close button", "In Digit's apps and other GTK apps", "button_close", prefs::get_bool(t, "button_close", true));
+    toggle(&win, "remove", "Minimize button", "In Alkyon's own apps", "button_minimize", prefs::get_bool(t, "button_minimize", false));
+    toggle(&win, "crop_square", "Maximize button", "In Alkyon's apps and other GTK apps", "button_maximize", prefs::get_bool(t, "button_maximize", false));
+    toggle(&win, "close", "Close button", "In Alkyon's apps and other GTK apps", "button_close", prefs::get_bool(t, "button_close", true));
 }
 
 pub fn session(body: &gtk::Box, _: &toml::Table) {
@@ -1213,7 +1213,7 @@ pub fn session(body: &gtk::Box, _: &toml::Table) {
             kit::setup::Kind::Hyprland => "~/.config/digit/hyprland/user.lua",
             kit::setup::Kind::Niri => "~/.config/digit/niri/user.kdl",
         };
-        let (row, _) = ui::row(Some("tune"), &format!("{} with Digit", kind.name()), &format!("Your additions in {user} load last"));
+        let (row, _) = ui::row(Some("tune"), &format!("{} with Alkyon", kind.name()), &format!("Your additions in {user} load last"));
         win.append(&row);
     }
     if kind == kit::setup::Kind::Niri {
@@ -1342,7 +1342,7 @@ fn menu_bar(body: &gtk::Box, t: &toml::Table) {
 
 /// The mark at the top left: the distribution's, Digit's, or the user's own SVG or PNG.
 fn logo(card: &gtk::Box, t: &toml::Table) {
-    let mark = choice(card, "deployed_code", "Menu bar logo", "", kit::logo::KEY, &[("distro", "Distribution"), ("digit", "Digit"), ("custom", "Your own")], &prefs::get_str(t, kit::logo::KEY, "distro"));
+    let mark = choice(card, "deployed_code", "Menu bar logo", "", kit::logo::KEY, &[("distro", "Distribution"), ("digit", "Alkyon"), ("custom", "Your own")], &prefs::get_str(t, kit::logo::KEY, "distro"));
     let (row, end) = ui::row(Some("image"), "Your logo", "SVG or PNG with a clear background, best square");
     let pick = ui::button(if kit::logo::file().is_some() { "Change…" } else { "Choose…" }, "");
     pick.set_valign(gtk::Align::Center);
@@ -1384,8 +1384,8 @@ fn workspaces(body: &gtk::Box, t: &toml::Table) {
 /// each has corners of its own, picked above the picture.
 fn corners_picker(card: &gtk::Box, t: &toml::Table) {
     use kit::corners::{self, Corner, Panel};
-    const PANELS: [(Panel, &str); 3] = [(Panel::None, "Nothing"), (Panel::Workspaces, "Workspaces"), (Panel::Control, "Control Center")];
-    let name_of = |panel: Panel| PANELS.iter().find(|p| p.0 == panel).map_or("Nothing", |p| p.1);
+    // niri has no desktop to show.
+    let niri = kit::wm::which() == kit::wm::Wm::Niri;
     let screens: Vec<String> = kit::screens::all().iter().filter_map(|m| m.connector().map(|c| c.to_string())).collect();
     // One screen keeps the shared corners; with more, the one being set, the main one first.
     let picked: Rc<std::cell::RefCell<Option<String>>> = Rc::default();
@@ -1430,15 +1430,15 @@ fn corners_picker(card: &gtk::Box, t: &toml::Table) {
         button.set_margin_end(10);
         button.set_margin_top(10);
         button.set_margin_bottom(10);
-        let label = gtk::Label::new(Some(name_of(now[slot])));
+        let label = gtk::Label::new(Some(now[slot].label()));
         button.set_child(Some(&label));
         buttons.borrow_mut().push(label);
         let pop = gtk::Popover::new();
         pop.add_css_class("menu-pop");
         let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
         list.add_css_class("pop-menu");
-        for (panel, name) in PANELS {
-            let item = gtk::Button::with_label(name);
+        for panel in Panel::ALL.into_iter().filter(|&p| !(niri && p == Panel::Desktop)) {
+            let item = gtk::Button::with_label(panel.label());
             item.add_css_class("pop-item");
             if let Some(l) = item.child().and_downcast::<gtk::Label>() { l.set_xalign(0.0); }
             let (buttons, pop, picked, read_now) = (buttons.clone(), pop.downgrade(), picked.clone(), read_now.clone());
@@ -1452,7 +1452,7 @@ fn corners_picker(card: &gtk::Box, t: &toml::Table) {
                 // A failed save shows what is really stored again.
                 let shown = if saved { next } else { read_now(&prefs::read()) };
                 for (label, panel) in buttons.borrow().iter().zip(shown) {
-                    label.set_text(name_of(panel));
+                    label.set_text(panel.label());
                 }
                 if let Some(pop) = pop.upgrade() { pop.popdown(); }
             });
@@ -1470,7 +1470,7 @@ fn corners_picker(card: &gtk::Box, t: &toml::Table) {
             *picked.borrow_mut() = Some(screens[i].clone());
             let now = read_now(&prefs::read());
             for (label, panel) in buttons.borrow().iter().zip(now) {
-                label.set_text(name_of(panel));
+                label.set_text(panel.label());
             }
             true
         }));
@@ -1817,7 +1817,7 @@ fn font_picker(widget: &'static str, current: &str) -> gtk::DropDown {
     if !current.is_empty() && !families.iter().any(|f| f == current) {
         families.insert(0, current.to_string());
     }
-    let mut labels = vec!["Digit's own"];
+    let mut labels = vec!["Alkyon's own"];
     labels.extend(families.iter().map(String::as_str));
     let at = families.iter().position(|f| f == current).map_or(0, |i| i + 1);
     let pick = kit::ui::dropdown(&labels, at as u32);
@@ -2514,7 +2514,7 @@ const SCOPES: [(&str, &str, &str, &str); 9] = [
     ("dc", "Discord", "forum", "When Discord is installed"),
     ("sp", "Spotify", "music_note", "When Spotify is installed"),
     ("st", "Steam store", "sports_esports", "When Steam is installed"),
-    ("app", "Digit Store", "storefront", ""),
+    ("app", "Alkyon Store", "storefront", ""),
     ("yt", "YouTube", "smart_display", ""),
     ("gh", "GitHub", "code", ""),
     ("w", "Wikipedia", "menu_book", ""),
@@ -2605,7 +2605,7 @@ fn screenshots(body: &gtk::Box, t: &toml::Table) {
 pub(crate) fn needs(body: &gtk::Box, need: &kit::optional::Need, what_for: &str) -> bool {
     if kit::optional::present(need) { return true; }
     let card = ui::card();
-    let sub = format!("{what_for} needs it. Get it from Digit Store.");
+    let sub = format!("{what_for} needs it. Get it from Alkyon Store.");
     card.append(&ui::get(&kit::optional::absent(need.name), &sub, need.store_query));
     body.append(&card);
     false

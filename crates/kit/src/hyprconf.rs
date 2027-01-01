@@ -149,10 +149,40 @@ fn action(b: &Bind, across: bool) -> Option<String> {
 /// digit-keybinds.lua: every shortcut in effect, each unbinding its keys first so digit's
 /// binding replaces whatever the user's config put there.
 pub fn render_keybinds(binds: &[Bind]) -> String {
-    render_keybinds_with(binds, keybinds::spaces_across())
+    render_keybinds_with(binds, keybinds::spaces_across(), crate::prefs::flag(&crate::prefs::read(), "hold_hints", true))
 }
 
-fn render_keybinds_with(binds: &[Bind], across: bool) -> String {
+/// Follows the Super keys (133 and 134). `super_spent` says Super was used for more than a tap,
+/// so a shortcut on Super alone stays quiet; Hyprland itself drops it after another key, a bound
+/// mouse button or the wheel. With `hints`, holding Super for a moment shows the shell's hints,
+/// and another key or letting go takes them away.
+fn follow_super(hints: bool) -> String {
+    let exec = |arg: &str| format!("hl.exec_cmd({})", lua_str(&format!("{} key {arg}", bin().join("digitctl").display())));
+    let (off, on) = if hints {
+        (
+            format!("        if hinting then\n            hinting = false\n            {}\n        end\n", exec("hints-off")),
+            format!("                timer = hl.timer(function()\n                    if held then\n                        hinting, super_spent = true, true\n                        {}\n                    end\n                end, {{ timeout = 380, type = \"oneshot\" }})\n", exec("hints-on")),
+        )
+    } else {
+        (String::new(), String::new())
+    };
+    format!(
+        "-- Holding Super alone for a moment shows what the keys do (Settings > Keyboard).\n\
+         local super_spent = false\n\
+         local function tap(action)\n    return function()\n        if not super_spent then\n            run(action)\n        end\n    end\nend\n\
+         do\n    local held, hinting, timer = false, false, nil\n    \
+         local function stop()\n        if timer then\n            timer:set_enabled(false)\n            timer = nil\n        end\n\
+         {off}    end\n    \
+         hl.on(\"input.keyboard.key\", function(code, _, state)\n        \
+         if code == 133 or code == 134 then\n            \
+         if state == 1 then\n                stop()\n                held, super_spent = true, false\n\
+         {on}            \
+         elseif state == 0 and held then\n                held = false\n                stop()\n            end\n        \
+         elseif held and state == 1 then\n            held, super_spent = false, true\n            stop()\n        end\n    end)\nend\n\n"
+    )
+}
+
+fn render_keybinds_with(binds: &[Bind], across: bool, hints: bool) -> String {
     // A shortcut on several combinations is bound once for each.
     let binds = &keybinds::expand(binds);
     let mut out = String::from(
@@ -201,6 +231,10 @@ fn render_keybinds_with(binds: &[Bind], across: bool) -> String {
          -- Settings lets keys through to itself while you record a new shortcut; Escape leaves.\n\
          hl.define_submap(\"digit-capture\", function()\n    hl.bind(\"ESCAPE\", hl.dsp.submap(\"reset\"))\nend)\n\n",
     );
+    let tapped = binds.iter().any(|b| keybinds::super_alone(&b.keys));
+    if hints || tapped {
+        out.push_str(&follow_super(hints));
+    }
     // A saved override keeps its keys if a new default lands on the same combination.
     let taken: Vec<_> = binds.iter().filter(|b| supports(b) && (keybinds::changed(&b.id) || b.id.starts_with("custom-"))).map(|b| keybinds::normalize(&b.keys)).collect();
     let mut placed = Vec::new();
@@ -232,7 +266,10 @@ fn render_keybinds_with(binds: &[Bind], across: bool) -> String {
             opts.push("release = true");
         }
         let opts = if opts.is_empty() { String::new() } else { format!(", {{ {} }}", opts.join(", ")) };
-        let act = action(b, across).unwrap();
+        let mut act = action(b, across).unwrap();
+        if keybinds::super_alone(&b.keys) {
+            act = format!("tap({act})");
+        }
         let keys: &[&str] = if keybinds::super_alone(&b.keys) { &["Super_L", "Super_R"] } else { &[b.keys.as_str()] };
         for keys in keys {
             out.push_str(&format!("bind({}, {act}{opts}) -- {}\n", lua_str(keys), b.label.replace(['\r', '\n'], " ")));
@@ -324,7 +361,7 @@ fn workspaces(prefs: &toml::Table) -> String {
 
 fn primary(prefs: &toml::Table) -> String {
     let name = crate::prefs::text(prefs, "primary_monitor", "");
-    let mut text = String::from("-- Primary XWayland output from Digit Settings. Requires xrandr.\n");
+    let mut text = String::from("-- Primary XWayland output from Alkyon Settings. Requires xrandr.\n");
     if prefs.contains_key("primary_monitor") {
         // hl.exec_cmd uses a shell. Quote independently of the Lua string literal.
         let quoted = format!("'{}'", name.replace('\'', "'\\''"));
@@ -655,11 +692,19 @@ mod tests {
     }
 
     #[test]
+    fn holding_super_for_hints_is_written_only_while_on() {
+        let on = render_keybinds_with(&[], false, true);
+        assert!(on.contains("key hints-on\")") && on.contains("key hints-off\")") && on.contains("timeout = 380"));
+        let off = render_keybinds_with(&[], false, false);
+        assert!(!off.contains("hints-") && !off.contains("input.keyboard.key"));
+    }
+
+    #[test]
     fn super_alone_binds_either_super_key_on_release_and_niri_leaves_it_out() {
         let mut launcher = keybinds::defaults().into_iter().find(|b| b.id == "launcher").unwrap();
         launcher.id = "custom-0".into();
         launcher.keys = "SUPER".into();
-        let rendered = render_keybinds_with(std::slice::from_ref(&launcher), false);
+        let rendered = render_keybinds_with(std::slice::from_ref(&launcher), false, false);
         let lines: Vec<&str> = rendered.lines().filter(|l| l.starts_with("bind(")).collect();
         assert_eq!(lines.len(), 2);
         for (line, key) in lines.iter().zip(["Super_L", "Super_R"]) {
@@ -801,6 +846,72 @@ mod tests {
     }
 
     #[test]
+    fn no_two_hyprland_defaults_share_keys() {
+        let mut seen = std::collections::HashMap::new();
+        for b in keybinds::expand(&keybinds::defaults()).iter().filter(|b| supports(b)) {
+            let keys = keybinds::normalize(&b.keys);
+            if let Some(other) = seen.insert(keys.clone(), b.id.clone()) {
+                panic!("{keys} is both {other} and {}", b.id);
+            }
+        }
+    }
+
+    #[test]
+    fn a_tap_of_super_opens_workspaces_only_if_it_did_nothing_else() {
+        use std::process::Command;
+        if !Command::new("lua").arg("-v").output().is_ok_and(|o| o.status.success()) {
+            eprintln!("Skipping the Super key check: lua is not installed");
+            return;
+        }
+        // A stand-in for Hyprland that drops the release bind after another key or mouse
+        // button, as Hyprland does.
+        let mock = r#"
+            local binds, handler, timer, ran, shadowed = {}, nil, nil, {}, false
+            hl = {
+                unbind = function() end,
+                bind = function(keys, action) binds[keys] = action end,
+                on = function(_, f) handler = f end,
+                define_submap = function() end,
+                exec_cmd = function(c) ran[#ran + 1] = c:match("key (.*)$") end,
+                timer = function(f) timer = { f = f, set_enabled = function(t, on) t.off = not on end } return timer end,
+                dsp = { exec_cmd = function(c) return c end, submap = function() end },
+            }
+            hl.dispatch = function(d) hl.exec_cmd(d) end
+            dofile(arg[1])
+            local function super(down)
+                if down then shadowed = false end
+                handler(133, 0, down and 1 or 0)
+                if not down and not shadowed then binds.Super_L() end
+            end
+            local function hold() if timer and not timer.off then timer.f() end end
+            local function letter() handler(38, 0, 1) hl.dispatch(binds["SUPER + A"]) handler(38, 0, 0) shadowed = true end
+            local function mouse() shadowed = true end
+            local function case(steps) ran = {} super(true) steps() super(false) print(table.concat(ran, " ")) end
+            case(function() end)
+            case(hold)
+            case(function() hold() letter() end)
+            case(letter)
+            case(mouse)
+            case(function() hold() mouse() end)
+            case(function() end)
+        "#;
+        let root = std::env::temp_dir().join(format!("digit-super-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let binds: Vec<Bind> = keybinds::defaults().into_iter().filter(|b| b.id == "spaces" || b.id == "window-1").collect();
+        for (hints, expected) in [
+            (true, ["spaces", "hints-on hints-off", "hints-on hints-off window-1", "window-1", "", "hints-on hints-off", "spaces"]),
+            (false, ["spaces", "spaces", "window-1", "window-1", "", "", "spaces"]),
+        ] {
+            std::fs::write(root.join("keys.lua"), render_keybinds_with(&binds, false, hints)).unwrap();
+            std::fs::write(root.join("mock.lua"), mock).unwrap();
+            let out = Command::new("lua").arg(root.join("mock.lua")).arg(root.join("keys.lua")).output().unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            assert_eq!(String::from_utf8_lossy(&out.stdout).lines().collect::<Vec<_>>(), expected, "hints {hints}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn generated_lua_syntax() {
         use std::process::Command;
         let root = std::env::temp_dir().join(format!("digit-hypr-lua-{}", std::process::id()));
@@ -827,10 +938,10 @@ mod tests {
         let pseudo = binds.iter().find(|b| b.id == "pseudo").unwrap();
         assert_eq!(pseudo.group, "Windows");
         assert_eq!(pseudo.label, "Pseudotile the window");
-        assert_eq!(pseudo.keys, "SUPER + SHIFT + V");
+        assert_eq!(pseudo.keys, "");
         assert_eq!(pseudo.act, Act::Window(Win::Pseudo));
-        assert_eq!(binds.iter().filter(|b| keybinds::normalize(&b.keys) == keybinds::normalize(&pseudo.keys)).count(), 1);
         assert!(supports(pseudo));
+        let pseudo = &Bind { keys: "SUPER + SHIFT + V".into(), ..pseudo.clone() };
         let rendered = render_keybinds(std::slice::from_ref(pseudo));
         assert!(rendered.lines().any(|line| line == "bind(\"SUPER + SHIFT + V\", hl.dsp.window.pseudo()) -- Pseudotile the window"));
         assert!(!crate::niriconf::supports(pseudo));
@@ -894,13 +1005,13 @@ mod tests {
     #[test]
     fn workspaces_are_reached_the_way_they_lie() {
         let binds: Vec<_> = keybinds::defaults().into_iter().filter(|b| b.id.starts_with("focus-") || b.id.starts_with("move-") || b.id.starts_with("workspace-") || b.id.starts_with("to-workspace-")).collect();
-        let stacked = render_keybinds_with(&binds, false);
+        let stacked = render_keybinds_with(&binds, false, false);
         assert!(stacked.contains("bind(\"SUPER + SHIFT + DOWN\", move_toward(\"down\", 1))"));
         assert!(stacked.contains("bind(\"SUPER + LEFT\", per_layout({ default = focus_toward(\"left\"), scrolling = hl.dsp.layout(\"focus l\") }))"));
         assert!(stacked.contains("bind(\"SUPER + SHIFT + LEFT\", per_layout({ default = hl.dsp.window.move({ direction = \"left\" }), scrolling = hl.dsp.layout(\"swapcol l\") }))"));
         assert!(stacked.contains("bind(\"SUPER + PAGE_DOWN\", step_workspace(1))"));
         assert!(stacked.contains("bind(\"SUPER + SHIFT + PAGE_UP\", move_step_workspace(-1))"));
-        let across = render_keybinds_with(&binds, true);
+        let across = render_keybinds_with(&binds, true, false);
         assert!(across.contains("bind(\"SUPER + LEFT\", per_layout({ default = focus_toward(\"left\", -1), scrolling = focus_or_workspace(hl.dsp.layout(\"focus l\"), -1) }))"));
         assert!(across.contains("bind(\"SUPER + SHIFT + RIGHT\", per_layout({ default = move_toward(\"right\", 1), scrolling = move_or_workspace(hl.dsp.layout(\"swapcol r\"), 1) }))"));
         assert!(across.contains("bind(\"SUPER + UP\", focus_toward(\"up\"))"));
@@ -916,7 +1027,7 @@ mod tests {
     #[test]
     fn wheel_focus_and_window_defaults_render_to_hyprland_actions() {
         let binds: Vec<_> = keybinds::defaults().into_iter().filter(|b| matches!(b.id.as_str(), "focus-up" | "workspace-next" | "workspace-prev") || b.id.starts_with("window-")).collect();
-        let rendered = render_keybinds_with(&binds, false);
+        let rendered = render_keybinds_with(&binds, false, false);
         // The arrows focus, on to the workspace past the last window; the wheel steps workspaces.
         assert!(rendered.contains("bind(\"SUPER + UP\", focus_toward(\"up\", -1))"));
         assert!(rendered.contains("bind(\"SUPER + mouse_up\", step_workspace(-1))"));

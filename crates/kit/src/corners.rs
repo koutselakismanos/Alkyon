@@ -34,14 +34,34 @@ pub enum Panel {
     None,
     Workspaces,
     Control,
+    Apps,
+    Windows,
+    Desktop,
 }
 
 impl Panel {
+    pub const ALL: [Self; 6] = [Self::None, Self::Workspaces, Self::Control, Self::Apps, Self::Windows, Self::Desktop];
+
+    /// What the panel is called, as people read it.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::None => "Nothing",
+            Self::Workspaces => "Workspaces",
+            Self::Control => "Control Center",
+            Self::Apps => "All apps",
+            Self::Windows => "This app's windows",
+            Self::Desktop => "Show desktop",
+        }
+    }
+
     pub const fn value(self) -> &'static str {
         match self {
             Self::None => "none",
             Self::Workspaces => "workspaces",
             Self::Control => "control",
+            Self::Apps => "apps",
+            Self::Windows => "windows",
+            Self::Desktop => "desktop",
         }
     }
 
@@ -49,13 +69,16 @@ impl Panel {
         match value {
             "workspaces" => Self::Workspaces,
             "control" => Self::Control,
+            "apps" => Self::Apps,
+            "windows" => Self::Windows,
+            "desktop" => Self::Desktop,
             _ => Self::None,
         }
     }
 }
 
 pub fn read(prefs: &toml::Table) -> [Panel; 4] {
-    let defaults = [Panel::Workspaces, Panel::None, Panel::None, Panel::Control];
+    let defaults = [Panel::Workspaces, Panel::Windows, Panel::Apps, Panel::Desktop];
     let mut assignment = [Panel::None; 4];
     for (i, corner) in Corner::ALL.into_iter().enumerate() {
         let panel = prefs.get(corner.key()).map_or(defaults[i], |v| v.as_str().map_or(Panel::None, Panel::parse));
@@ -135,7 +158,7 @@ mod tests {
 
     #[test]
     fn defaults_and_corner_properties() {
-        assert_eq!(read(&toml::Table::new()), [Workspaces, None, None, Control]);
+        assert_eq!(read(&toml::Table::new()), [Workspaces, Windows, Apps, Desktop]);
         assert_eq!(Corner::ALL.map(Corner::key), ["corner_top_left", "corner_top_right", "corner_bottom_left", "corner_bottom_right"]);
         assert_eq!(Corner::ALL.map(Corner::is_top), [true, true, false, false]);
         assert_eq!(Corner::ALL.map(Corner::is_left), [true, false, true, false]);
@@ -147,19 +170,19 @@ mod tests {
     #[test]
     fn first_duplicate_wins_including_defaults() {
         let prefs = "corner_top_right = 'workspaces'\ncorner_bottom_left = 'control'".parse().unwrap();
-        assert_eq!(read(&prefs), [Workspaces, None, Control, None]);
+        assert_eq!(read(&prefs), [Workspaces, None, Control, Desktop]);
         let prefs = "corner_top_left = 'control'\ncorner_top_right = 'control'\ncorner_bottom_left = 'workspaces'".parse().unwrap();
-        assert_eq!(read(&prefs), [Control, None, Workspaces, None]);
+        assert_eq!(read(&prefs), [Control, None, Workspaces, Desktop]);
     }
 
     #[test]
     fn a_screen_keeps_corners_of_its_own_and_the_rest_share_theirs() {
         let shared: toml::Table = "corner_top_left = 'control'\ncorner_bottom_right = 'none'".parse().unwrap();
-        assert_eq!(read_on(&shared, "HDMI-A-1"), [Control, None, None, None]);
+        assert_eq!(read_on(&shared, "HDMI-A-1"), [Control, Windows, Apps, None]);
         let mut prefs = shared.clone();
         prefs.insert(MONITORS.into(), with_monitor(&prefs, "HDMI-A-1", &[None, Workspaces, None, Control]));
         assert_eq!(read_on(&prefs, "HDMI-A-1"), [None, Workspaces, None, Control]);
-        assert_eq!(read_on(&prefs, "DP-2"), [Control, None, None, None]);
+        assert_eq!(read_on(&prefs, "DP-2"), [Control, Windows, Apps, None]);
         prefs.insert(MONITORS.into(), with_monitor(&prefs, "DP-2", &[Workspaces, None, None, None]));
         assert_eq!(read_on(&prefs, "HDMI-A-1"), [None, Workspaces, None, Control], "another screen's corners stay");
         assert_eq!(monitors(&prefs).len(), 2);
@@ -202,12 +225,11 @@ mod tests {
 
     #[test]
     fn invalid_values_disable_a_corner() {
-        for p in [None, Workspaces, Control] {
+        for p in Panel::ALL {
             assert_eq!(Panel::parse(p.value()), p);
         }
         assert_eq!(Panel::parse("unknown"), None);
-        assert_eq!(read(&toml::Table::new()), [Workspaces, None, None, Control]);
-        let prefs = "corner_top_left = false\ncorner_bottom_right = 'unknown'".parse().unwrap();
+        let prefs = "corner_top_right = false\ncorner_bottom_left = false\ncorner_top_left = false\ncorner_bottom_right = 'unknown'".parse().unwrap();
         assert_eq!(read(&prefs), [None; 4]);
     }
 }
