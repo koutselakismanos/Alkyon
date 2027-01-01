@@ -206,6 +206,10 @@ pub fn start(app: &Rc<App>) -> async_channel::Sender<()> {
         let mut warned: HashMap<String, u8> = HashMap::new();
         while let Ok((source, devices)) = rx.recv().await {
             let Some(app) = weak.upgrade() else { break };
+            // UPower speaks up at once when the charger goes in or out.
+            if matches!(source, Source::UPower) {
+                crate::power::refresh(&app);
+            }
             let list = sources.update(source, devices);
             if *app.gadgets.borrow() == list {
                 continue;

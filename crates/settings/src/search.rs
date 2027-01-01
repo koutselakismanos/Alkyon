@@ -61,6 +61,7 @@ fn row_words(title: &str) -> &'static str {
         "Reduce motion" => "animations off",
         "Compositor animations" => "opening closing switching",
         "Dock movement" | "App grid pages" | "Notification list" | "Screenshot selection" => "animation glide motion",
+        "Small sounds" => "sound effects noise click screenshot trash volume charger chime mute silent folder",
         "Startup sound" => "notes music chime",
         "Trash" => "deleted files recycle bin",
         "Recent files" => "stack last used",

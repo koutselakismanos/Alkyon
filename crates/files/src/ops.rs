@@ -248,6 +248,9 @@ fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box
             let summary = if errors.is_empty() { "Finished" } else { "Finished with problems" };
             kit::done::notify("Files", "dev.alkyon.Files", summary, &what);
         }
+        if matches!(undo, Some(Undo::Trashed(_))) {
+            kit::sounds::play(kit::sounds::TRASH);
+        }
         if let Some(u) = undo {
             if select && let Undo::Created(files) = &u && let Some(file) = files.first() {
                 crate::select_later(file);
@@ -782,6 +785,7 @@ pub fn empty_trash() {
             }
         }
         if !items.is_empty() {
+            kit::sounds::play(kit::sounds::EMPTY_TRASH);
             run("Emptying trash", Plan::Delete(items));
         }
     });

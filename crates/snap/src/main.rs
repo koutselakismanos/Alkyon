@@ -154,6 +154,7 @@ fn shoot(app: &gtk::Application, mode: Mode) {
 
 fn finish(app: &gtk::Application, shot: capture::Shot, r: windows::Rect) {
     let Some(base) = draw::Base::new(shot.data, shot.pw, shot.ph, shot.stride) else { return };
+    kit::sounds::play(kit::sounds::SCREENSHOT);
     let k = shot.pw as f64 / shot.w.max(1) as f64;
     let (px, py, pw, ph) = ((r.0 * k).round(), (r.1 * k).round(), (r.2 * k).round(), (r.3 * k).round());
     let Ok(surface) = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, pw.max(1.0) as i32, ph.max(1.0) as i32) else { return };
