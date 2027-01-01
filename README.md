@@ -16,6 +16,8 @@ curl -fsSLO https://raw.githubusercontent.com/koutselakismanos/Alkyon/main/insta
 
 `bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
 
+**3D and CAD files:** press Space on a STEP, IGES, STL, 3MF, OBJ, GLB or DXF file, then drag to turn it.
+
 **Bring in a newer Digit:** `git pull --no-rebase https://github.com/altugcetin/digit main`. Git keeps our changes and
 names the files where the two clash. Digit's own README follows.
 

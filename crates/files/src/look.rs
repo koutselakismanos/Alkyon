@@ -1,4 +1,5 @@
 mod markdown;
+pub mod model;
 
 use crate::moved::Moved;
 use crate::pane::{is_dir, kind, size_text, target_of};
@@ -507,6 +508,11 @@ pub fn update() {
         look.stage.append(&l);
         let stop = crate::ops::sizes(file, move |bytes, count| l.set_text(&format!("{count} items · {}", size_text(bytes))));
         *look.busy.borrow_mut() = Some(stop);
+        return;
+    }
+    if let Some(path) = file.path().filter(|p| model::matches(p)) {
+        look.sub.set_text(&format!("{} · {}", look.sub.text(), model::hint(&path)));
+        model::show(&look.stage, &look.tools, path, (maxw.min(900), maxh.min(580)));
         return;
     }
     if ct.starts_with("image/") && file.is_native() {
