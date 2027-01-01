@@ -256,6 +256,8 @@ pub struct Channel {
     pub binary: String,
     pub level: f64,
     pub muted: bool,
+    /// The process playing or recording; 0 for a device or when it doesn't say.
+    pub pid: u32,
     channels: usize,
 }
 
@@ -276,6 +278,10 @@ fn even(channels: usize, level: f64) -> ChannelVolume {
         volume.push(Volume::from_u32_clamped(raw));
     }
     volume
+}
+
+fn process(props: &protocol::Props) -> u32 {
+    String::from_utf8_lossy(props.get(protocol::Prop::ApplicationProcessId).unwrap_or_default()).trim_end_matches('\0').parse().unwrap_or(0)
 }
 
 /// The app behind a stream as (name, binary). Streams no app owns, like loopbacks, have none.
@@ -307,23 +313,24 @@ impl Link {
                 binary: String::new(),
                 level: loudest(&s.cvolume),
                 muted: s.muted,
+                pid: 0,
                 channels: s.cvolume.channels().len(),
             });
             for o in outputs.iter().filter(|o| !monitors.contains(&o.source_index)) {
                 if let Some((name, binary)) = owner(&o.props) {
-                    mix.apps.push(Channel { index: o.index, name, binary, level: loudest(&o.cvolume), muted: o.muted, channels: o.cvolume.channels().len() });
+                    mix.apps.push(Channel { index: o.index, pid: process(&o.props), name, binary, level: loudest(&o.cvolume), muted: o.muted, channels: o.cvolume.channels().len() });
                 }
             }
         } else {
             let (_, sink) = self.sink()?;
             self.send(protocol::Command::GetSinkInfo(protocol::GetSinkInfo { index: None, name: Some(CString::new(sink.name.clone()).ok()?) }))?;
             let (_, info) = protocol::read_reply_message::<protocol::SinkInfo>(&mut self.sock, self.version).ok()?;
-            mix.device = Some(Channel { index: info.index, name: if sink.desc.is_empty() { sink.name } else { sink.desc }, binary: String::new(), level: sink.level, muted: sink.muted, channels: info.cvolume.channels().len() });
+            mix.device = Some(Channel { index: info.index, name: if sink.desc.is_empty() { sink.name } else { sink.desc }, binary: String::new(), level: sink.level, muted: sink.muted, pid: 0, channels: info.cvolume.channels().len() });
             self.send(protocol::Command::GetSinkInputInfoList)?;
             let (_, plays) = protocol::read_reply_message::<protocol::SinkInputInfoList>(&mut self.sock, self.version).ok()?;
             for p in plays.iter().filter(|p| p.has_volume) {
                 if let Some((name, binary)) = owner(&p.props) {
-                    mix.apps.push(Channel { index: p.index, name, binary, level: loudest(&p.cvolume), muted: p.muted, channels: p.cvolume.channels().len() });
+                    mix.apps.push(Channel { index: p.index, pid: process(&p.props), name, binary, level: loudest(&p.cvolume), muted: p.muted, channels: p.cvolume.channels().len() });
                 }
             }
         }

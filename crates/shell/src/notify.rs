@@ -41,7 +41,7 @@ struct Look {
 }
 
 enum Event {
-    Notify { id: u32, app: String, summary: String, body: String, default: bool, urgent: bool, timeout: Option<u64>, look: Look, transient: bool, actions: Vec<(String, String)> },
+    Notify { id: u32, app: String, summary: String, body: String, default: bool, urgent: bool, timeout: Option<u64>, look: Look, transient: bool, done: bool, actions: Vec<(String, String)> },
     Close(u32),
 }
 
@@ -90,7 +90,9 @@ impl Server {
                 .or_else(|| hint_str(&hints, &["image-path", "image_path"]).and_then(|p| icon_from_str(&p))),
         };
         let transient = hints.get("transient").and_then(|v| bool::try_from(v.try_clone().ok()?).ok().or_else(|| u8::try_from(v.try_clone().ok()?).ok().map(|x| x != 0))).unwrap_or(false);
+        let done = hint_str(&hints, &["sound-name"]).is_some_and(|s| s == "complete") || hint_str(&hints, &["category"]).is_some_and(|c| c == "transfer.complete");
         let event = Event::Notify {
+            done,
             transient,
             timeout: timeout_ms(expire_timeout),
             id,
@@ -538,7 +540,7 @@ pub fn start(app: &Rc<App>) {
             };
             let Some(app) = weak.upgrade() else { break };
             match event {
-                Event::Notify { id, app: source, summary, body, default, urgent, timeout, look, transient, actions } => {
+                Event::Notify { id, app: source, summary, body, default, urgent, timeout, look, transient, done, actions } => {
                     // Resolve in one serial consumer so slow file loads cannot reorder arrivals.
                     let look = load_files(look, image_px).await;
                     let handle = app.notify.borrow().clone();
@@ -581,6 +583,9 @@ pub fn start(app: &Rc<App>) {
                         prefs.modes.allows_notification(id, app.dnd.get(), urgent)
                     };
                     if allowed {
+                        if done {
+                            crate::done::chime();
+                        }
                         app.request(Peek::Notification { id, summary, body: line, app: name, urgent, icon: badge, avatar: face, actions });
                     }
                 }

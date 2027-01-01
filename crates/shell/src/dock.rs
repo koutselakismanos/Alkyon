@@ -1,4 +1,5 @@
 use crate::app::App;
+use crate::audio::Channel;
 use crate::compositor;
 use crate::draw::{self, Face};
 use crate::feel::{self, Feel};
@@ -763,13 +764,18 @@ pub fn badges(app: &App) {
     let counts = counts(app);
     let mut dirty = false;
     for it in s.items.iter_mut() {
-        let n = counts.get(&it.name).copied().unwrap_or(0);
+        let n = counts.get(mark_name(it.kind, &it.name)).copied().unwrap_or(0);
         dirty |= it.badge != n;
         it.badge = n;
     }
     if dirty {
         s.paint.queue_draw();
     }
+}
+
+/// The notification name whose arrivals mark an item: Recent Files stands for downloads.
+fn mark_name(kind: Kind, name: &str) -> &str {
+    if kind == Kind::Recent { crate::done::DOWNLOADS } else { name }
 }
 
 fn counts(app: &App) -> HashMap<String, usize> {
@@ -1203,7 +1209,8 @@ fn rebuild(st: &Shared) {
     }
     for (on, kind, key, name) in [(s.recent, Kind::Recent, RECENT, "Recent Files"), (s.trash, Kind::Trash, TRASH, "Trash")] {
         if on {
-            items.push(Item { kind, key: key.into(), name: name.into(), entry: None, pinned: false, windows: Vec::new(), badge: 0 });
+            let badge = badges.get(mark_name(kind, name)).copied().unwrap_or(0);
+            items.push(Item { kind, key: key.into(), name: name.into(), entry: None, pinned: false, windows: Vec::new(), badge });
         }
     }
     // Resolve through GTK only after releasing the state borrow: lookups and
@@ -2187,6 +2194,11 @@ enum Act {
     Launch,
     Pin,
     Quit(Vec<u64>),
+    /// Asks once, like emptying the trash: unsaved work is lost.
+    ForceQuit(Vec<u64>, bool),
+    /// The app's own volume, dragged along the row.
+    Volume,
+    Mute,
     OpenTrash,
     /// Asks once: the first click turns the row into a confirmation.
     EmptyTrash(bool),
@@ -2202,6 +2214,11 @@ struct Menu {
     title: String,
     key: String,
     rows: Vec<(String, Act, bool)>,
+    /// The sound streams this app is playing; the volume rows act on all of them.
+    sound: Vec<Channel>,
+    /// A level waiting to be sent, and whether one is on its way.
+    level: Rc<std::cell::Cell<Option<f64>>>,
+    sending: Rc<std::cell::Cell<bool>>,
     hover: Option<usize>,
     feel: Feel<usize>,
     ticking: Rc<std::cell::Cell<bool>>,
@@ -2222,7 +2239,28 @@ fn close_menu() {
     }
 }
 
+/// Opens the menu of item `i`, asking first what the app is playing.
 fn open_menu(st: &Shared, i: usize) {
+    close_menu();
+    let ask = {
+        let s = st.borrow();
+        let Some(item) = s.items.get(i) else { return };
+        (item.kind == Kind::App).then(|| (item.key.clone(), crate::quit::heard(&s.app, &item.key, item.windows.iter().map(|w| w.id).collect())))
+    };
+    let Some((key, heard)) = ask else { return show_menu(st, i, Vec::new()) };
+    let weak = Rc::downgrade(st);
+    glib::spawn_future_local(async move {
+        let sound = gio::spawn_blocking(heard).await.unwrap_or_default();
+        let Some(st) = weak.upgrade() else { return };
+        // The dock may have changed while the sound server answered.
+        let at = st.borrow().items.iter().position(|it| it.key == key);
+        if let Some(i) = at {
+            show_menu(&st, i, sound);
+        }
+    });
+}
+
+fn show_menu(st: &Shared, i: usize, sound: Vec<Channel>) {
     close_menu();
     let titles: HashMap<u64, String> = compositor::windows().into_iter().map(|w| (w.id, w.title)).collect();
     let (rows, title, key, monitor, anchor, margin_side, margin_main, h) = {
@@ -2248,14 +2286,18 @@ fn open_menu(st: &Shared, i: usize) {
             let t = titles.get(&window.id).cloned().filter(|t| !t.is_empty()).unwrap_or_else(|| item.name.clone());
             rows.push((if window.focused { format!("● {t}") } else { t }, Act::Focus(*window), false));
         }
+        if !sound.is_empty() {
+            rows.push(("Volume".into(), Act::Volume, false));
+            rows.push((if sound.iter().all(|c| c.muted) { "Unmute".into() } else { "Mute".into() }, Act::Mute, false));
+        }
         if item.entry.is_some() {
             rows.push((if item.windows.is_empty() { "Open".into() } else { "New Window".into() }, Act::Launch, false));
             rows.push((if item.pinned { "Remove from Dock".into() } else { "Keep in Dock".into() }, Act::Pin, false));
         }
-        if !item.windows.is_empty() {
-            rows.push(("Quit".into(), Act::Quit(item.windows.iter().map(|w| w.id).collect()), true));
-        } else if item.entry.is_some() && crate::quit::running(&s.app, &item.key) {
-            rows.push(("Quit".into(), Act::Quit(Vec::new()), true));
+        let open: Vec<u64> = item.windows.iter().map(|w| w.id).collect();
+        if !open.is_empty() || item.entry.is_some() && crate::quit::running(&s.app, &item.key) {
+            rows.push(("Quit".into(), Act::Quit(open.clone()), true));
+            rows.push(("Force Quit".into(), Act::ForceQuit(open, false), true));
         }
         let h = 18.0 + 30.0 + rows.len() as f64 * ROW;
         let now = glib::monotonic_time();
@@ -2289,7 +2331,7 @@ fn open_menu(st: &Shared, i: usize) {
     let mut fade = Tween::still(0.0);
     fade.go(1.0, glib::monotonic_time(), 160, motion::STANDARD);
     let scrim = crate::paint::scrim(monitor.as_ref(), close_menu);
-    let menu = Rc::new(RefCell::new(Menu { dock: Rc::downgrade(st), window: window.clone(), scrim, paint: paint.clone(), title, key, rows, hover: None, feel: Feel::default(), ticking: Rc::default(), fade }));
+    let menu = Rc::new(RefCell::new(Menu { dock: Rc::downgrade(st), window: window.clone(), scrim, paint: paint.clone(), title, key, rows, sound, level: Rc::default(), sending: Rc::default(), hover: None, feel: Feel::default(), ticking: Rc::default(), fade }));
     let weak = Rc::downgrade(&menu);
     paint.on_draw(move |s| {
         if let Some(m) = weak.upgrade() {
@@ -2300,9 +2342,13 @@ fn open_menu(st: &Shared, i: usize) {
     });
     let motion = gtk::EventControllerMotion::new();
     let weak = Rc::downgrade(&menu);
-    motion.connect_motion(move |_, _, y| {
+    motion.connect_motion(move |c, x, y| {
         if let Some(m) = weak.upgrade() {
             let at = m.borrow().row_at(y);
+            let held = c.current_event_state().contains(gdk::ModifierType::BUTTON1_MASK);
+            if held && at.is_some_and(|r| matches!(m.borrow().rows[r].1, Act::Volume)) {
+                slide(&m, slider_level(x));
+            }
             if at != m.borrow().hover {
                 m.borrow().paint.set_cursor_from_name(at.map(|_| "pointer"));
                 aim_menu(&m, at);
@@ -2318,10 +2364,14 @@ fn open_menu(st: &Shared, i: usize) {
     paint.add_controller(motion);
     let click = gtk::GestureClick::new();
     let weak = Rc::downgrade(&menu);
-    click.connect_pressed(move |_, _, _, y| {
+    click.connect_pressed(move |_, _, x, y| {
         if let Some(m) = weak.upgrade() {
-            if let Some(i) = m.borrow().row_at(y) {
+            let at = m.borrow().row_at(y);
+            if let Some(i) = at {
                 m.borrow().feel.press(i, glib::monotonic_time());
+                if matches!(m.borrow().rows[i].1, Act::Volume) {
+                    slide(&m, slider_level(x));
+                }
             }
             kick_menu(&m);
         }
@@ -2350,6 +2400,11 @@ fn open_menu(st: &Shared, i: usize) {
         let n = m.borrow().rows.len();
         match key {
             gdk::Key::Escape => close_menu(),
+            gdk::Key::Left | gdk::Key::Right => {
+                let step = if key == gdk::Key::Left { -0.05 } else { 0.05 };
+                let level = m.borrow().sound.iter().map(|c| c.level).fold(0.0, f64::max);
+                slide(&m, (level + step).clamp(0.0, 1.0));
+            }
             gdk::Key::Down | gdk::Key::Up => {
                 let cur = m.borrow().hover.map_or(if key == gdk::Key::Down { n - 1 } else { 0 }, |h| h);
                 aim_menu(&m, Some(if key == gdk::Key::Down { (cur + 1) % n } else { (cur + n - 1) % n }));
@@ -2365,6 +2420,16 @@ fn open_menu(st: &Shared, i: usize) {
         glib::Propagation::Stop
     });
     window.add_controller(keys);
+    let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+    let weak = Rc::downgrade(&menu);
+    wheel.connect_scroll(move |_, _, dy| {
+        if let Some(m) = weak.upgrade() {
+            let level = m.borrow().sound.iter().map(|c| c.level).fold(0.0, f64::max);
+            slide(&m, (level - dy.signum() * 0.05).clamp(0.0, 1.0));
+        }
+        glib::Propagation::Stop
+    });
+    paint.add_controller(wheel);
     MENU.with(|slot| *slot.borrow_mut() = Some(menu.clone()));
     st.borrow_mut().menu = true;
     {
@@ -2379,6 +2444,42 @@ fn open_menu(st: &Shared, i: usize) {
         let Some(m) = weak.upgrade() else { return glib::ControlFlow::Break };
         w.queue_draw();
         if m.borrow().fade.settled(clock.frame_time()) { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+    });
+}
+
+/// Where a press at `x` puts the slider; the track is the row's own width.
+fn slider_level(x: f64) -> f64 {
+    ((x - 16.0) / (MENU_W - 32.0)).clamp(0.0, 1.0)
+}
+
+/// Sets the app's volume, one request at a time, always ending on the latest level.
+fn slide(m: &Rc<RefCell<Menu>>, level: f64) {
+    let (streams, next, sending) = {
+        let mut m = m.borrow_mut();
+        if m.sound.is_empty() {
+            return;
+        }
+        for c in &mut m.sound {
+            c.level = level;
+        }
+        m.paint.queue_draw();
+        (m.sound.clone(), m.level.clone(), m.sending.clone())
+    };
+    next.set(Some(level));
+    if sending.replace(true) {
+        return;
+    }
+    glib::spawn_future_local(async move {
+        while let Some(level) = next.take() {
+            let streams = streams.clone();
+            let _ = gio::spawn_blocking(move || {
+                for c in &streams {
+                    crate::audio::set_channel(false, false, c, Some(level), None);
+                }
+            })
+            .await;
+        }
+        sending.set(false);
     });
 }
 
@@ -2407,10 +2508,41 @@ fn run(m: &Rc<RefCell<Menu>>, r: usize) {
         let Some(row) = m.rows.get(r) else { return };
         (m.dock.upgrade(), row.1.clone(), m.key.clone())
     };
-    if matches!(act, Act::EmptyTrash(false)) {
+    let confirm = match &act {
+        Act::EmptyTrash(false) => Some(("Empty Trash? Click to confirm", Act::EmptyTrash(true))),
+        Act::ForceQuit(ids, false) => Some(("Click again to force quit", Act::ForceQuit(ids.clone(), true))),
+        _ => None,
+    };
+    if let Some((label, act)) = confirm {
         let mut m = m.borrow_mut();
-        m.rows[r] = ("Empty Trash? Click to confirm".into(), Act::EmptyTrash(true), true);
+        m.rows[r] = (label.into(), act, true);
         m.paint.queue_draw();
+        return;
+    }
+    // The slider is set by the press and drag; letting go keeps the menu.
+    if matches!(act, Act::Volume) {
+        return;
+    }
+    if matches!(act, Act::Mute) {
+        let mute = {
+            let mut m = m.borrow_mut();
+            let mute = !m.sound.iter().all(|c| c.muted);
+            for c in &mut m.sound {
+                c.muted = mute;
+            }
+            m.rows[r].0 = if mute { "Unmute".into() } else { "Mute".into() };
+            m.paint.queue_draw();
+            mute
+        };
+        let streams = m.borrow().sound.clone();
+        glib::spawn_future_local(async move {
+            let _ = gio::spawn_blocking(move || {
+                for c in &streams {
+                    crate::audio::set_channel(false, false, c, None, Some(mute));
+                }
+            })
+            .await;
+        });
         return;
     }
     close_menu();
@@ -2423,6 +2555,11 @@ fn run(m: &Rc<RefCell<Menu>>, r: usize) {
             let app = st.borrow().app.clone();
             crate::quit::quit(&app, &key, ids);
         }
+        Act::ForceQuit(ids, _) => {
+            let app = st.borrow().app.clone();
+            crate::quit::force(&app, &key, ids);
+        }
+        Act::Volume | Act::Mute => {}
         Act::OpenTrash => kit::trash::open(),
         Act::EmptyTrash(_) => kit::trash::empty(),
         Act::Stack => {
@@ -2458,7 +2595,7 @@ impl Menu {
         s.push_opacity(fade);
         draw::fill(s, &draw::round(0.0, 0.0, w, h, 18.0), pal.body.alpha(1.0));
         draw::text(s, &self.paint, cfg, &self.title, 13.0, Face::Text(600), pal.ink_meta, 16.0, 9.0 + 15.0, w - 32.0, pango::Alignment::Left);
-        for (i, (label, _, danger)) in self.rows.iter().enumerate() {
+        for (i, (label, act, danger)) in self.rows.iter().enumerate() {
             let y = 9.0 + 30.0 + i as f64 * ROW;
             let lit = self.feel.glow(i, now);
             if lit > 0.01 {
@@ -2466,6 +2603,19 @@ impl Menu {
                 feel::scaled(s, self.feel.scale(i, feel::ROW, now), w / 2.0, y + ROW / 2.0, || draw::fill(s, &draw::round(6.0, y + 1.0, w - 12.0, ROW - 2.0, 11.0), feel::faint(tint, lit)));
             }
             let ink = if *danger { pal.risk } else { pal.ink_main };
+            if matches!(act, Act::Volume) {
+                let level = self.sound.iter().map(|c| c.level).fold(0.0, f64::max).clamp(0.0, 1.0);
+                let muted = self.sound.iter().all(|c| c.muted);
+                let value = if muted { "Muted".to_string() } else { format!("{:.0}%", level * 100.0) };
+                draw::text(s, &self.paint, cfg, label, 14.0, Face::Text(450), ink, 16.0, y + ROW / 2.0 - 5.0, w - 32.0, pango::Alignment::Left);
+                draw::text(s, &self.paint, cfg, &value, 12.0, Face::Text(450), pal.ink_meta, 16.0, y + ROW / 2.0 - 5.0, w - 32.0, pango::Alignment::Right);
+                let (track, top) = (w - 32.0, y + ROW - 9.0);
+                draw::fill(s, &draw::round(16.0, top, track, 4.0, 2.0), pal.ink_main.alpha(0.14));
+                if level > 0.005 {
+                    draw::fill(s, &draw::round(16.0, top, track * level, 4.0, 2.0), if muted { pal.ink_meta } else { pal.ink_main });
+                }
+                continue;
+            }
             draw::text(s, &self.paint, cfg, label, 14.0, Face::Text(450), ink, 16.0, y + ROW / 2.0, w - 32.0, pango::Alignment::Left);
         }
         s.pop();

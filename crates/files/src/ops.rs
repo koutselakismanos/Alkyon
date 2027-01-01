@@ -193,6 +193,7 @@ fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box
     let state: State = Arc::new((Mutex::new(Shared::default()), Condvar::new()));
     let cancel = gio::Cancellable::new();
     let row = crate::jobs_row(label, &cancel);
+    let (what, began, stopped) = (label.to_string(), std::time::Instant::now(), cancel.clone());
     let st = state.clone();
     let c = cancel.clone();
     std::thread::spawn(move || {
@@ -237,6 +238,10 @@ fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box
         let wrong = s.wrong;
         drop(s);
         crate::jobs_done(&row.0);
+        if began.elapsed() >= kit::done::LONG && !stopped.is_cancelled() && !crate::looking() {
+            let summary = if errors.is_empty() { "Finished" } else { "Finished with problems" };
+            kit::done::notify("Files", "dev.digit.Files", summary, &what);
+        }
         if let Some(u) = undo {
             if extracting && let Undo::Created(files) = &u && let Some(file) = files.first() {
                 crate::select_later(file);

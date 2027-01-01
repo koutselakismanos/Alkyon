@@ -41,6 +41,7 @@ install:
 uninstall:
 	rm -f "$(SHARE)/backgrounds/digit-still.png"
 	for b in $(BINS) digit-session; do rm -f "$(BIN)/$$b"; done
+	rm -f "$(SHARE)/fish/vendor_conf.d/alkyon-done.fish"
 	for f in $(APPS); do rm -f "$(SHARE)/applications/dev.digit.$$f.desktop"; done
 	for f in $(ICONS); do rm -f "$(SHARE)/icons/hicolor/scalable/apps/$$f"; done
 	for f in $(FONT_FILES) 'ReadexPro[HEXP,wght].ttf' 'Rubik[wght].ttf'; do rm -f "$(SHARE)/fonts/digit/$$f"; done
@@ -51,6 +52,7 @@ uninstall:
 uninstall-system:
 	rm -f "$(SESSIONS)/digit-hyprland.desktop" "$(SESSIONS)/digit-niri.desktop" "$(DESTDIR)/usr/lib/digit/device-support"
 	if [ -d "$(DESTDIR)/usr/lib/digit" ]; then rmdir --ignore-fail-on-non-empty "$(DESTDIR)/usr/lib/digit"; fi
+	@t="$(DESTDIR)/etc/profile.d/alkyon-done.sh"; if [ -f "$$t" ] && [ ! -L "$$t" ] && cmp -s data/shell/alkyon-done.sh "$$t"; then rm -f "$$t"; fi
 	@t="$(DESTDIR)/etc/pam.d/digit"; if [ -f "$$t" ] && [ ! -L "$$t" ] && cmp -s data/pam/digit "$$t"; then rm -f "$$t"; fi
 	@changed=no; for f in data/udev/*.rules; do \
 		t="$(DESTDIR)/etc/udev/rules.d/$${f##*/}"; \
