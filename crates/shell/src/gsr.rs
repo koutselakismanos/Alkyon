@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-const APP_ID: &str = "dev.digit.Settings";
+const APP_ID: &str = "dev.alkyon.Settings";
 
 /// What gpu-screen-recorder runs as. A regular recording can also run on top of a replay buffer
 /// or a stream (`-ro`); `Run::taping` tracks that one.
@@ -64,15 +64,15 @@ fn runtime(name: &str) -> PathBuf {
 }
 
 fn state_file() -> PathBuf {
-    runtime("digit-rec.json")
+    runtime("alkyon-rec.json")
 }
 
 fn socket() -> PathBuf {
-    runtime("digit-rec.sock")
+    runtime("alkyon-rec.sock")
 }
 
 fn log_file() -> PathBuf {
-    runtime("digit-rec.log")
+    runtime("alkyon-rec.log")
 }
 
 pub fn installed() -> bool {
@@ -89,7 +89,7 @@ pub fn folder() -> PathBuf {
 
 /// The stream address holds the stream key, so it lives in its own private file, not in config.toml.
 pub fn stream_url() -> String {
-    std::fs::read_to_string(glib::user_config_dir().join("digit/rec-stream")).map(|s| s.trim().to_string()).unwrap_or_default()
+    std::fs::read_to_string(glib::user_config_dir().join("alkyon/rec-stream")).map(|s| s.trim().to_string()).unwrap_or_default()
 }
 
 pub fn status() -> Option<Status> {
@@ -108,7 +108,7 @@ pub fn casting() -> bool {
     ENGINE.with(|e| e.borrow().run.as_ref().is_some_and(|r| r.portal))
 }
 
-/// Whether `pid` is digit's own recorder.
+/// Whether `pid` is alkyon's own recorder.
 pub fn owns(pid: i32) -> bool {
     ENGINE.with(|e| e.borrow().run.as_ref().is_some_and(|r| r.pid == pid))
 }
@@ -137,7 +137,7 @@ pub fn notify(summary: &str, body: &str) {
         let actions: Vec<String> = Vec::new();
         let args = ("Recorder", 0u32, APP_ID, summary.as_str(), body.as_str(), actions, hints, 5000i32).to_variant();
         if let Err(e) = conn.call_future(Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify", Some(&args), None, gio::DBusCallFlags::NONE, 3000).await {
-            eprintln!("digit recorder: could not send notification: {e}");
+            eprintln!("alkyon recorder: could not send notification: {e}");
         }
     });
 }
@@ -554,7 +554,7 @@ pub fn switch(app: &Rc<App>, mode: Mode, want: Option<bool>) -> Result<(), Strin
 }
 
 pub fn settings() {
-    let argv: [&OsStr; 2] = ["digit-settings".as_ref(), "recording".as_ref()];
+    let argv: [&OsStr; 2] = ["alkyon-settings".as_ref(), "recording".as_ref()];
     let _ = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE);
 }
 

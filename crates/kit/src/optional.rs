@@ -49,7 +49,7 @@ mod tests {
         // As it comes from the bus itself.
         gtk::glib::MainContext::new().block_on(async {
             let Ok(conn) = zbus::Connection::session().await else { return };
-            let gone = zbus::Proxy::new(&conn, "dev.digit.NotInstalled", "/", "dev.digit.NotInstalled").await.unwrap();
+            let gone = zbus::Proxy::new(&conn, "dev.alkyon.NotInstalled", "/", "dev.alkyon.NotInstalled").await.unwrap();
             assert_eq!(said(gone.call_method("Ask", &()).await.unwrap_err(), "fwupd"), "fwupd isn't installed");
         });
     }

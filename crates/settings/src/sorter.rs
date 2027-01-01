@@ -38,12 +38,12 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Sorter {
-        const NAME: &'static str = "DigitSorter";
+        const NAME: &'static str = "AlkyonSorter";
         type Type = super::Sorter;
         type ParentType = gtk::Widget;
 
         fn class_init(klass: &mut Self::Class) {
-            klass.set_css_name("digit-sorter");
+            klass.set_css_name("alkyon-sorter");
         }
     }
 

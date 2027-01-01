@@ -117,14 +117,14 @@ pub(super) fn rename(d: &Rc<RefCell<Desktop>>) {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-desktop-rename"));
+    window.set_namespace(Some("alkyon-desktop-rename"));
     window.set_monitor(Some(&monitor));
     window.set_keyboard_mode(KeyboardMode::Exclusive);
     window.set_exclusive_zone(-1);
     for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(edge, true);
     }
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     let fixed = gtk::Fixed::new();
     fixed.set_hexpand(true);
     fixed.set_vexpand(true);

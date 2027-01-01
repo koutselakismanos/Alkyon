@@ -20,7 +20,7 @@ pub fn notify(app: &str, entry: &str, summary: &str, body: &str) {
         let args = (app.as_str(), 0u32, "", summary.as_str(), body.as_str(), actions, hints, -1i32).to_variant();
         let name = "org.freedesktop.Notifications";
         if let Err(e) = conn.call_future(Some(name), "/org/freedesktop/Notifications", name, "Notify", Some(&args), None, gio::DBusCallFlags::NONE, 3000).await {
-            eprintln!("digit: could not say that it finished: {e}");
+            eprintln!("alkyon: could not say that it finished: {e}");
         }
     });
 }

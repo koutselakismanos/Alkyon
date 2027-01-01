@@ -428,13 +428,13 @@ impl Helper {
         let window = gtk::Window::new();
         window.init_layer_shell();
         window.set_layer(Layer::Top);
-        window.set_namespace(Some("digit-helper-bird"));
+        window.set_namespace(Some("alkyon-helper-bird"));
         window.set_anchor(Edge::Left, true);
         window.set_anchor(Edge::Bottom, true);
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::None);
         window.set_monitor(Some(&monitor));
-        window.add_css_class("digit");
+        window.add_css_class("alkyon");
         let paint = Paint::new(NEST, NEST);
         paint.set_cursor_from_name(Some("pointer"));
         window.set_child(Some(&paint));
@@ -765,12 +765,12 @@ impl Helper {
         let window = gtk::Window::new();
         window.init_layer_shell();
         window.set_layer(Layer::Top);
-        window.set_namespace(Some("digit-helper"));
+        window.set_namespace(Some("alkyon-helper"));
         window.set_anchor(Edge::Left, true);
         window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::OnDemand);
         window.set_monitor(crate::screens::for_output(None).as_ref());
-        window.add_css_class("digit");
+        window.add_css_class("alkyon");
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.set_opacity(0.0);
         let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -1355,7 +1355,7 @@ impl Helper {
                     t.at = At::Done;
                 }
                 Err(why) if t.parts.is_empty() => {
-                    eprintln!("digit: helper: {why}");
+                    eprintln!("alkyon: helper: {why}");
                     let (text, list) = (t.said.clone(), t.projects.clone());
                     tasks.retain(|t| t.id != id);
                     drop(tasks);
@@ -1705,7 +1705,7 @@ fn sign_in(tool: Tool) {
     };
     let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
     if let Err(e) = gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE) {
-        eprintln!("digit: helper: {e}");
+        eprintln!("alkyon: helper: {e}");
     }
 }
 

@@ -370,7 +370,7 @@ mod tests {
     }
 
     fn swaps_in_one_go() {
-        let root = std::env::temp_dir().join(format!("digit-swap-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-swap-{}", std::process::id()));
         for (dir, n) in [("a", 3), ("b", 300)] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
             for i in 0..n {
@@ -402,7 +402,7 @@ mod tests {
     }
 
     fn saved_and_moved() {
-        let dir = std::env::temp_dir().join(format!("digit-listing-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-listing-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("kept.txt"), "x").unwrap();
         let away = dir.with_extension("away");

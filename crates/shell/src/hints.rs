@@ -164,14 +164,14 @@ fn open(app: &Rc<App>, seen: Seen, asked: u64) {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-hints"));
+    window.set_namespace(Some("alkyon-hints"));
     for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(edge, true);
     }
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::None);
     window.set_monitor(Some(&monitor));
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     window.connect_map(|w| {
         if let Some(surface) = w.surface() {
             surface.set_input_region(Some(&cairo::Region::create()));

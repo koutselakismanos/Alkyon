@@ -1,11 +1,11 @@
 ---
-name: digit-design-principles
-description: Digit's design language — the calm, dark, rounded look and motion of the digit desktop shell (notch, dock, Spotlight, Control Center, Game Bar) and its companion apps (Settings, Store, Files, Screenshot, Recorder). Use before designing, changing or reviewing any UI in this repo: new panels, rows, buttons, cards, settings, animations, colors, spacing, copy, or when the user says something looks off, inconsistent, "slop", or "not like the rest of the shell".
+name: alkyon-design-principles
+description: Alkyon's design language — the calm, dark, rounded look and motion of the alkyon desktop shell (notch, dock, Spotlight, Control Center, Game Bar) and its companion apps (Settings, Store, Files, Screenshot, Recorder). Use before designing, changing or reviewing any UI in this repo: new panels, rows, buttons, cards, settings, animations, colors, spacing, copy, or when the user says something looks off, inconsistent, "slop", or "not like the rest of the shell".
 ---
 
-# Digit design principles
+# Alkyon design principles
 
-Digit is a calm, fast Wayland shell. Everything should feel like one product: dark and quiet surfaces, one accent color pulled from the wallpaper, soft round shapes that hug the screen edges, and motion that settles rather than bounces. When in doubt, **copy the nearest existing component exactly** instead of inventing a new look.
+Alkyon is a calm, fast Wayland shell. Everything should feel like one product: dark and quiet surfaces, one accent color pulled from the wallpaper, soft round shapes that hug the screen edges, and motion that settles rather than bounces. When in doubt, **copy the nearest existing component exactly** instead of inventing a new look.
 
 ## 1. The rules that matter most
 
@@ -103,7 +103,7 @@ Use `kit::motion::{Tween, Curve}`; drive animations from the frame clock (`add_t
 
 - **Shell panels** are `gtk4-layer-shell` surfaces drawn by hand with `gtk::Snapshot` (`Paint`, custom canvases) — not GTK widgets. They follow fullscreen rules (`edges_live`) and the per-panel close mode (leave / click elsewhere with a `paint::scrim`).
 - **Full-screen modal UIs** (Settings by default, setup, screenshot editor) are layer-shell overlays: dimmed backdrop (`rgba(0,0,0,0.5)`) + centred `overlay-card` via `kit::ui::overlay_card`, resizable from edges and closing on a click beside them or Esc (setup closes only via Skip / Get started). Dialogs inside them go into the same surface (`kit::ui::ask` with `SHEET_LAYER`), never a separate toplevel that would open underneath.
-- **Companion apps** are borderless GTK windows with digit's own controls (`button.ctl`, round, 32 px; close hover tints `risk`), a `.side` sidebar and `.card` groups of `.row`s.
+- **Companion apps** are borderless GTK windows with alkyon's own controls (`button.ctl`, round, 32 px; close hover tints `risk`), a `.side` sidebar and `.card` groups of `.row`s.
 
 ## 7. Components to reuse (don't rebuild)
 

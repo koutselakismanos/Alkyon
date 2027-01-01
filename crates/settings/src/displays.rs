@@ -275,9 +275,9 @@ fn hypr_reload_if_needed() {
     }
 }
 
-/// Display settings belong to the Digit session.
+/// Display settings belong to the Alkyon session.
 fn monitors_path() -> std::path::PathBuf {
-    kit::hyprconf::dir().join("digit-monitors.lua")
+    kit::hyprconf::dir().join("alkyon-monitors.lua")
 }
 
 /// Returns the old contents for Revert.
@@ -305,7 +305,7 @@ fn hypr_restore(old: Option<String>) -> Result<(), String> {
 
 fn hypr_check() -> Result<(), String> {
     let errors = run(&["hyprctl", "configerrors"]).ok_or("Couldn't verify the Hyprland configuration")?;
-    if let Some(error) = errors.lines().map(str::trim).find(|l| ["monitors.lua", "workspaces.lua", "digit-monitors", "hl.monitor", "\"monitors\"", "\"workspaces\""].iter().any(|k| l.contains(k))) {
+    if let Some(error) = errors.lines().map(str::trim).find(|l| ["monitors.lua", "workspaces.lua", "alkyon-monitors", "hl.monitor", "\"monitors\"", "\"workspaces\""].iter().any(|k| l.contains(k))) {
         return Err(error.to_string());
     }
     Ok(())
@@ -340,7 +340,7 @@ fn persist(wm: Wm, outs: &[Out]) -> Result<String, String> {
                     text.push_str(&format!("output {} {{\n    off\n}}\n\n", kit::niriconf::kdl_str(&o.name)));
                 }
             }
-            let test = glib::user_cache_dir().join("digit").join("niri-check");
+            let test = glib::user_cache_dir().join("alkyon").join("niri-check");
             std::fs::create_dir_all(&test).map_err(|e| e.to_string())?;
             // Validate the output declarations without rewriting the session entry file.
             std::fs::write(test.join("config.kdl"), &text).map_err(|e| e.to_string())?;
@@ -349,7 +349,7 @@ fn persist(wm: Wm, outs: &[Out]) -> Result<String, String> {
             if !ok {
                 return Err("niri did not accept these display settings".into());
             }
-            save_atomic(&dir.join("digit-outputs.kdl"), &text).map_err(|e| e.to_string())?;
+            save_atomic(&dir.join("alkyon-outputs.kdl"), &text).map_err(|e| e.to_string())?;
             kit::niriconf::sync()?;
             Ok("Saved to Alkyon's niri display config".into())
         }

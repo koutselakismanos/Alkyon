@@ -58,7 +58,7 @@ if [ "${1:-}" = --glass ]; then
     version=$(Hyprland --version 2>/dev/null | sed -n '1s/[^0-9]*\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' || true)
     [ -n "$version" ] || { echo "Hyprland isn't installed, so there is nothing to build Liquid glass for." >&2; exit 1; }
     sudo dnf -y install git make gcc-c++ hyprland-devel pixman-devel libdrm-devel wayland-devel
-    src=${XDG_CACHE_HOME:-$HOME/.cache}/zen-digit-glass
+    src=${XDG_CACHE_HOME:-$HOME/.cache}/alkyon-glass
     mkdir -p "$src"
     cd "$src"
     git init -q
@@ -66,7 +66,7 @@ if [ "${1:-}" = --glass ]; then
     # A plugin only fits the Hyprland it was made for: HyprGlass lists which of its versions goes with which.
     commit=$(git show FETCH_HEAD:hyprpm.toml | sed -n "s/.*\"\([0-9a-f]\{40\}\)\"\], # hyprland ${version//./\\.} -> .*/\1/p" | tail -n 1)
     [ -n "$commit" ] || { echo "HyprGlass has no version for Hyprland $version yet. Panels stay Frosted until it does." >&2; exit 1; }
-    lib=/usr/local/lib/digit
+    lib=/usr/local/lib/alkyon
     made="$commit for $(Hyprland --version 2>/dev/null | sha256sum | cut -c1-16)"
     if [ -f $lib/hyprglass.so ] && [ "$(cat $lib/hyprglass.version 2>/dev/null)" = "$made" ]; then
         echo "HyprGlass is already built for this Hyprland."
@@ -97,7 +97,7 @@ if [ "${1:-}" != --original ] && [ -f "$here/crates/shell/Cargo.toml" ]; then
     cd "$here"
 else
     # What was compiled before stays in target/, so an update builds faster.
-    src=${XDG_CACHE_HOME:-$HOME/.cache}/zen-digit
+    src=${XDG_CACHE_HOME:-$HOME/.cache}/alkyon-src
     mkdir -p "$src"
     cd "$src"
     git init -q
@@ -109,9 +109,10 @@ echo "3/4  Building $(git log -1 --format='%h, %cs' 2>/dev/null || true) (the fi
 CARGO_BUILD_JOBS=$jobs make
 echo "4/4  Installing"
 sudo make install
+if [ "${1:-}" != --original ]; then sudo bash packaging/remove-digit.sh; fi
 # Other apps use the same icons, unless another set was chosen.
 if [ "${1:-}" != --original ] && [ "$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null)" = "'Adwaita'" ] \
-    && ! grep -qs '^icon_theme' "${XDG_CONFIG_HOME:-$HOME/.config}/digit/config.toml"; then
+    && ! grep -qs '^icon_theme' "${XDG_CONFIG_HOME:-$HOME/.config}/alkyon/config.toml" "${XDG_CONFIG_HOME:-$HOME/.config}/digit/config.toml"; then
     gsettings set org.gnome.desktop.interface icon-theme Alkyon || true
 fi
 if [ "${1:-}" != --original ]; then
@@ -119,4 +120,6 @@ if [ "${1:-}" != --original ]; then
     bash "$self" --convert || echo "Not every format can be converted yet. Try again with: bash install.sh --convert"
     bash "$self" --glass || echo "Liquid glass isn't there this time. Everything else is, with Frosted panels."
 fi
-echo "Done. Log out and back in, and choose \"Hyprland with Alkyon\"."
+name=Alkyon
+if [ "${1:-}" = --original ]; then name=Digit; fi
+echo "Done. Log out and back in, and choose \"Hyprland with $name\"."

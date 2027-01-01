@@ -61,7 +61,7 @@ pub(super) fn display() -> Option<u64> {
 }
 
 fn path() -> PathBuf {
-    glib::user_runtime_dir().join(format!("digit-lock-{}.sock", display().unwrap_or(0)))
+    glib::user_runtime_dir().join(format!("alkyon-lock-{}.sock", display().unwrap_or(0)))
 }
 
 struct Server {
@@ -135,10 +135,10 @@ pub(super) fn worker() -> bool {
 }
 
 pub fn run() -> Result<(), String> {
-    // Keep shell restarts (pkill -x digit) and terminal group signals away from the owner.
+    // Keep shell restarts (pkill -x alkyon) and terminal group signals away from the owner.
     // SAFETY: setsid affects only this process and the kernel copies the static C string.
     unsafe {
-        libc::prctl(libc::PR_SET_NAME, c"digit-lock".as_ptr());
+        libc::prctl(libc::PR_SET_NAME, c"alkyon-lock".as_ptr());
         libc::setsid();
     }
     // Never fall back to X11. Only Wayland can grant the session lock.
@@ -238,7 +238,7 @@ fn update(app: &Rc<App>, phase: Phase) {
             crate::desk::show();
             crate::sysmon::wake(app);
             if phase == Phase::Failed {
-                eprintln!("digit: locker unavailable or disconnected; lock state unknown");
+                eprintln!("alkyon: locker unavailable or disconnected; lock state unknown");
                 app.request(crate::app::Peek::Note { text: "Screen lock failed".into() });
             }
         }
@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn one_owner_reconnects_without_accepting_commands() {
-        let dir = std::env::temp_dir().join(format!("digit-lock-{}", glib::uuid_string_random()));
+        let dir = std::env::temp_dir().join(format!("alkyon-lock-{}", glib::uuid_string_random()));
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("status.sock");
         drop(UnixListener::bind(&path).unwrap()); // stale socket from a crash

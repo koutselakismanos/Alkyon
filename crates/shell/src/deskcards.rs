@@ -437,7 +437,7 @@ pub(crate) fn named_rects(app: &App, output: &str, screen: (i32, i32)) -> Vec<(&
 
 /// Opens the settings of the desktop widget `name` ("clock", "system"…) in Settings.
 pub(crate) fn open_settings(name: &str) {
-    let _ = crate::child::spawn(&["digit-settings".as_ref(), format!("widget:{name}").as_ref()], gtk::gio::SubprocessFlags::NONE);
+    let _ = crate::child::spawn(&["alkyon-settings".as_ref(), format!("widget:{name}").as_ref()], gtk::gio::SubprocessFlags::NONE);
 }
 
 /// A right click on what a widget takes clicks on (its buttons, its rings) opens the desktop's
@@ -560,11 +560,11 @@ pub fn apply(app: &Rc<App>) {
         let window = gtk::Window::new();
         window.init_layer_shell();
         window.set_layer(Layer::Bottom);
-        window.set_namespace(Some("digit-desktop"));
+        window.set_namespace(Some("alkyon-desktop"));
         window.set_keyboard_mode(KeyboardMode::None);
         window.set_exclusive_zone(-1);
         window.set_monitor(Some(&m));
-        window.add_css_class("digit");
+        window.add_css_class("alkyon");
         window.set_anchor(if top { Edge::Top } else { Edge::Bottom }, true);
         window.set_anchor(if left { Edge::Left } else { Edge::Right }, true);
         let (side, bottom) = dock_margins(&output, top, left);

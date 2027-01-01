@@ -117,7 +117,7 @@ fn push(data: Data) {
 
 pub fn start(app: &Rc<App>) {
     let (tx, rx) = async_channel::bounded::<Data>(16);
-    let spawned = std::thread::Builder::new().name("digit-clip".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("alkyon-clip".into()).spawn(move || {
         let mut delay = 2u64;
         loop {
             let started = Instant::now();

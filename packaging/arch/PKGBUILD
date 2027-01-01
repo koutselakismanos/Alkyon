@@ -3,12 +3,12 @@
 # Installed from source before? Uninstall that first (docs/install.md): its login sessions are
 # in the way of this package's.
 
-pkgname=digit-git
+pkgname=alkyon-git
 pkgver=r0.0000000
 pkgrel=1
 pkgdesc='A calm GTK4 desktop for Hyprland and niri'
 arch=(x86_64)
-url='https://github.com/altugcetin/digit'
+url='https://github.com/koutselakismanos/Alkyon'
 license=(MIT)
 depends=(
   'gtk4>=1:4.18' 'gtk4-layer-shell>=1.2' hicolor-icon-theme glib2 cairo pango gdk-pixbuf2 graphene wayland libxkbcommon pam
@@ -19,10 +19,10 @@ makedepends=(cargo git)
 optdepends=(
   'hunspell-en_us: fixing small mistakes in English'
   'hunspell-el: fixing small mistakes in Greek'
-  'hyprland: compositor for the "Hyprland with Digit" session'
+  'hyprland: compositor for the "Hyprland with Alkyon" session'
   'xdg-desktop-portal-hyprland: screen sharing on Hyprland'
   'xwayland-satellite: X11 applications on niri'
-  'niri: compositor for the "niri with Digit" session'
+  'niri: compositor for the "niri with Alkyon" session'
   'xdg-desktop-portal-gnome: screen sharing on niri'
   'kitty: terminal for Super+Return when no other is installed'
   'pipewire-pulse: volume and the sound mixer'
@@ -39,55 +39,55 @@ optdepends=(
   'poppler: convert PDF files'
   'pandoc-cli: convert Markdown, web pages and e-books'
   'libreoffice-fresh: convert documents, sheets and slides, and make PDFs'
-  'bubblewrap: sandboxed thumbnails and 7-Zip extraction in Digit Files'
-  'tar: create and extract tar archives in Digit Files'
-  'zip: create ZIP archives in Digit Files'
-  'unzip: extract ZIP archives in Digit Files'
-  '7zip: 7z, RAR and password-protected archives in Digit Files'
-  'libjxl: JPEG XL app icons in Digit Store'
-  'flatpak: apps from Flathub in Digit Store'
-  'archlinux-appstream-data: system apps in Digit Store'
+  'bubblewrap: sandboxed thumbnails and 7-Zip extraction in Alkyon Files'
+  'tar: create and extract tar archives in Alkyon Files'
+  'zip: create ZIP archives in Alkyon Files'
+  'unzip: extract ZIP archives in Alkyon Files'
+  '7zip: 7z, RAR and password-protected archives in Alkyon Files'
+  'libjxl: JPEG XL app icons in Alkyon Store'
+  'flatpak: apps from Flathub in Alkyon Store'
+  'archlinux-appstream-data: system apps in Alkyon Store'
   'packagekit: installing drivers and packages from Settings and Files'
-  'gvfs-mtp: phones plugged in over USB in Digit Files'
-  'gvfs-afc: iPhones plugged in over USB in Digit Files'
+  'gvfs-mtp: phones plugged in over USB in Alkyon Files'
+  'gvfs-afc: iPhones plugged in over USB in Alkyon Files'
   'tether: iPhone notifications, calls and file sending'
-  'gst-plugins-good: video and audio previews in Digit Files'
-  'gst-libav: more video formats in Digit Files'
+  'gst-plugins-good: video and audio previews in Alkyon Files'
+  'gst-libav: more video formats in Alkyon Files'
   'gpu-screen-recorder: screen recording'
   'openrgb: device lighting in Settings'
   'cava: the audio visualizer'
-  'squashfs-tools: opening AppImages in Digit Store'
+  'squashfs-tools: opening AppImages in Alkyon Store'
   'fuse2: running AppImages'
-  'adw-gtk-theme: GTK 3 apps in the Digit look'
-  'breeze: Qt apps in the Digit look'
-  'qt6ct: Qt apps following Digit colors'
+  'adw-gtk-theme: GTK 3 apps in the Alkyon look'
+  'breeze: Qt apps in the Alkyon look'
+  'qt6ct: Qt apps following Alkyon colors'
 )
-provides=(digit)
-conflicts=(digit)
-backup=(etc/pam.d/digit)
-install=digit.install
-source=("digit::git+$url.git")
+provides=(alkyon)
+conflicts=(alkyon)
+backup=(etc/pam.d/alkyon)
+install=alkyon.install
+source=("alkyon::git+$url.git")
 sha256sums=(SKIP)
 
 pkgver() {
-  cd digit
+  cd alkyon
   printf 'r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
 prepare() {
-  cd digit
+  cd alkyon
   export RUSTUP_TOOLCHAIN=stable
   cargo fetch --locked --target "$(rustc --print host-tuple)"
 }
 
 build() {
-  cd digit
+  cd alkyon
   export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
-  DIGIT_BUILD_SOURCE=Arch make build CARGO_FLAGS=--frozen
+  ALKYON_BUILD_SOURCE=Arch make build CARGO_FLAGS=--frozen
 }
 
 package() {
-  cd digit
+  cd alkyon
   # The fonts are packages of their own here.
   make install DESTDIR="$pkgdir" PREFIX=/usr FONTS=
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

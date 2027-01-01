@@ -1,5 +1,5 @@
-//! "Show in folder" from other apps (org.freedesktop.FileManager1), answered only while Digit
-//! runs: Digit Files opens, or the file manager the user picked for folders. Files takes the
+//! "Show in folder" from other apps (org.freedesktop.FileManager1), answered only while Alkyon
+//! runs: Alkyon Files opens, or the file manager the user picked for folders. Files takes the
 //! name over while it's open, and it comes back here when Files quits. Nothing is written for
 //! other sessions, where their own file manager answers.
 
@@ -47,7 +47,7 @@ fn show(uris: &[String], select: bool, token: &str) {
         }
         let folders: Vec<&str> = folders.iter().map(String::as_str).collect();
         if let Err(e) = app.launch_uris(&folders, Some(&context)) {
-            eprintln!("digit: show in folder: {e}");
+            eprintln!("alkyon: show in folder: {e}");
         }
         return;
     }
@@ -55,13 +55,13 @@ fn show(uris: &[String], select: bool, token: &str) {
     if !token.is_empty() {
         launcher.setenv("XDG_ACTIVATION_TOKEN", token, true);
     }
-    let mut argv: Vec<&std::ffi::OsStr> = vec!["digit-files".as_ref()];
+    let mut argv: Vec<&std::ffi::OsStr> = vec!["alkyon-files".as_ref()];
     if select {
         argv.push("--select".as_ref());
     }
     argv.push("--".as_ref());
     argv.extend(uris.iter().map(|u| std::ffi::OsStr::new(*u)));
     if let Err(e) = launcher.spawn(&argv) {
-        eprintln!("digit: show in Files: {e}");
+        eprintln!("alkyon: show in Files: {e}");
     }
 }

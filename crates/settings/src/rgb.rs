@@ -28,7 +28,7 @@ pub fn section(body: &gtk::Box) {
     fill(on);
     ui::bind_switch(&switch, on, move |on| {
         if !desktop::save(rgb::ENABLED, on.into()) { return false }
-        // Off means nothing of Digit's runs OpenRGB, its server included.
+        // Off means nothing of Alkyon's runs OpenRGB, its server included.
         if !on { glib::spawn_future_local(rgb::stop_server()); }
         fill(on);
         true
@@ -65,7 +65,7 @@ fn content(tools: &gtk::Box, more: &gtk::Box) {
     glib::spawn_future_local(async move {
         // The server scans once as it starts; the list below then comes from it.
         if let Err(e) = rgb::start_server().await {
-            eprintln!("digit-settings: OpenRGB server: {e}");
+            eprintln!("alkyon-settings: OpenRGB server: {e}");
         }
         // Switched off while it started: the stop may have come too early for it.
         if !rgb::enabled() { rgb::stop_server().await; }
@@ -327,7 +327,7 @@ fn submit(job: Job) {
                     refresh |= profile;
                 }
                 Err(e) => {
-                    eprintln!("digit-settings: RGB lighting: {e}");
+                    eprintln!("alkyon-settings: RGB lighting: {e}");
                     failure.get_or_insert(e);
                 }
             }
@@ -382,7 +382,7 @@ pub(super) fn check_background_update() {
         })));
         window.destroy();
     });
-    assert_eq!(app.run_with_args(&["digit-settings"]), glib::ExitCode::SUCCESS);
+    assert_eq!(app.run_with_args(&["alkyon-settings"]), glib::ExitCode::SUCCESS);
     assert!(prefs::get_bool(&prefs::read(), "rgb_test_completed", false));
 }
 

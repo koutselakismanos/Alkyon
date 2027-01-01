@@ -12,7 +12,7 @@ fn socket() -> PathBuf {
 }
 
 fn socket_in(runtime: Option<PathBuf>, cache: Option<PathBuf>, home: Option<PathBuf>) -> PathBuf {
-    runtime.or(cache).or_else(|| home.map(|h| h.join(".cache"))).unwrap_or_default().join("digit.sock")
+    runtime.or(cache).or_else(|| home.map(|h| h.join(".cache"))).unwrap_or_default().join("alkyon.sock")
 }
 
 fn quote(word: &str) -> String {
@@ -40,14 +40,14 @@ fn ask(words: &[String]) -> Option<String> {
     Some(reply.trim().to_string())
 }
 
-/// Commands of the `digit` binary itself; everything else goes to the running shell.
+/// Commands of the `alkyon` binary itself; everything else goes to the running shell.
 const LOCAL: [&str; 4] = ["release", "theme", "auth", "--register"];
 
 fn main() {
     let mut words: Vec<String> = std::env::args().skip(1).collect();
     if words.as_slice() == ["supervise"] {
         if let Err(error) = supervisor::run() {
-            eprintln!("digitctl supervise: {error}");
+            eprintln!("alkyonctl supervise: {error}");
             std::process::exit(1);
         }
         return;
@@ -71,13 +71,13 @@ fn main() {
             // Avoid another shell timeout when the shortcut needs the standalone locker.
             words.remove(0);
         } else if words.as_slice() != ["lock"] && !matches!(words[0].as_str(), "key" | "wallpaper") {
-            eprintln!("digitctl: digit is not running");
+            eprintln!("alkyonctl: alkyon is not running");
             std::process::exit(1);
         }
     }
-    let full = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()).map(|p| p.with_file_name("digit")).filter(|p| p.exists()).unwrap_or_else(|| PathBuf::from("digit"));
+    let full = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()).map(|p| p.with_file_name("alkyon")).filter(|p| p.exists()).unwrap_or_else(|| PathBuf::from("alkyon"));
     let err = std::process::Command::new(full).args(&words).exec();
-    eprintln!("digitctl: {err}");
+    eprintln!("alkyonctl: {err}");
     std::process::exit(1);
 }
 
@@ -89,9 +89,9 @@ mod tests {
     #[test]
     fn the_socket_is_never_looked_for_in_a_shared_folder() {
         let p = |s: &str| Some(PathBuf::from(s));
-        assert_eq!(socket_in(p("/run/user/1000"), p("/home/a/.cache"), p("/home/a")), PathBuf::from("/run/user/1000/digit.sock"));
-        assert_eq!(socket_in(None, p("/home/a/cache"), p("/home/a")), PathBuf::from("/home/a/cache/digit.sock"));
-        assert_eq!(socket_in(None, None, p("/home/a")), PathBuf::from("/home/a/.cache/digit.sock"));
+        assert_eq!(socket_in(p("/run/user/1000"), p("/home/a/.cache"), p("/home/a")), PathBuf::from("/run/user/1000/alkyon.sock"));
+        assert_eq!(socket_in(None, p("/home/a/cache"), p("/home/a")), PathBuf::from("/home/a/cache/alkyon.sock"));
+        assert_eq!(socket_in(None, None, p("/home/a")), PathBuf::from("/home/a/.cache/alkyon.sock"));
         assert!(!socket_in(None, None, None).starts_with("/tmp"));
     }
 }

@@ -387,12 +387,12 @@ fn build(app: &Rc<App>) -> Shared {
     window.init_layer_shell();
     // A layer under the dock's, which rises over it while the grid is open (see `dock::lift`).
     window.set_layer(Layer::Top);
-    window.set_namespace(Some("digit-appgrid"));
+    window.set_namespace(Some("alkyon-appgrid"));
     window.set_exclusive_zone(-1);
     for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(e, true);
     }
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     let monitor = app.primary();
     if let Some(m) = &monitor {
         window.set_monitor(Some(m));
@@ -1525,7 +1525,7 @@ fn keep_in_dock(st: &Shared, id: &str) {
 
 fn hide(st: &Shared, id: &str) {
     if let Err(e) = kit::hidden::save(id, true) {
-        eprintln!("digit: {e}");
+        eprintln!("alkyon: {e}");
         return;
     }
     keep_out(st, id);
@@ -1562,7 +1562,7 @@ fn keep_out(st: &Shared, id: &str) {
 }
 
 fn uninstall(st: &Shared, id: &str) {
-    let _ = crate::child::spawn(&["digit-settings".as_ref(), format!("uninstall:{id}").as_ref()], gtk::gio::SubprocessFlags::NONE);
+    let _ = crate::child::spawn(&["alkyon-settings".as_ref(), format!("uninstall:{id}").as_ref()], gtk::gio::SubprocessFlags::NONE);
     close(st);
 }
 

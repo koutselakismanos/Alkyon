@@ -26,7 +26,7 @@ pub fn build() -> gtk::Widget {
     again.set_halign(gtk::Align::Start);
     again.set_margin_top(10);
     again.connect_clicked(|_| {
-        let argv: [&std::ffi::OsStr; 2] = ["digit-settings".as_ref(), "welcome".as_ref()];
+        let argv: [&std::ffi::OsStr; 2] = ["alkyon-settings".as_ref(), "welcome".as_ref()];
         let _ = gtk::gio::Subprocess::newv(&argv, gtk::gio::SubprocessFlags::NONE);
     });
     col.append(&again);

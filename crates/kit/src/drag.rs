@@ -2,9 +2,9 @@
 use gtk::{gdk, glib, prelude::*};
 use std::{cell::Cell, ffi::c_void, rc::Rc};
 
-/// Offered by drags whose files must stay where they are. Digit's own drop targets move files by
+/// Offered by drags whose files must stay where they are. Alkyon's own drop targets move files by
 /// default whatever actions a drag offers, so they look for this and copy instead.
-pub const KEEP: &str = "application/x-digit-keep";
+pub const KEEP: &str = "application/x-alkyon-keep";
 
 pub fn keeps(drop: Option<gdk::Drop>) -> bool {
     drop.is_some_and(|d| d.formats().contain_mime_type(KEEP))

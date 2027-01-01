@@ -146,7 +146,7 @@ impl Map {
     fn new(len: usize) -> Option<Map> {
         // SAFETY: the descriptor is created and owned here; the mapping is exactly `len` bytes of it, kept with it in Map and unmapped once in Drop.
         unsafe {
-            let raw = libc::memfd_create(c"digit-snap".as_ptr(), libc::MFD_CLOEXEC);
+            let raw = libc::memfd_create(c"alkyon-snap".as_ptr(), libc::MFD_CLOEXEC);
             if raw < 0 {
                 return None;
             }
@@ -269,7 +269,7 @@ pub fn grab(cursor: bool) -> Result<Vec<Shot>, String> {
 pub async fn portal() -> Result<Vec<Shot>, String> {
     use gtk::{gio, glib, prelude::*};
     let conn = gio::bus_get_future(gio::BusType::Session).await.map_err(|e| e.to_string())?;
-    let token = format!("digit{}", glib::random_int());
+    let token = format!("alkyon{}", glib::random_int());
     let sender = conn.unique_name().map(|n| n.trim_start_matches(':').replace('.', "_")).unwrap_or_default();
     let path = format!("/org/freedesktop/portal/desktop/request/{sender}/{token}");
     let (tx, rx) = futures_channel();

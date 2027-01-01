@@ -191,7 +191,7 @@ fn index() -> Vec<Hit> {
 
 /// Where Spotlight finds the index, to search settings without starting Settings.
 pub fn cache() -> std::path::PathBuf {
-    glib::user_cache_dir().join("digit/settings-index.json")
+    glib::user_cache_dir().join("alkyon/settings-index.json")
 }
 
 /// Writes the index for Spotlight: each row with the link that opens it.
@@ -213,7 +213,7 @@ fn export(hits: &[Hit]) {
     let _ = kit::atomic::write(&path, serde_json::Value::Array(list).to_string());
 }
 
-/// Builds the index and writes it for Spotlight (`digit-settings --index`).
+/// Builds the index and writes it for Spotlight (`alkyon-settings --index`).
 pub fn refresh() {
     forget();
     index();

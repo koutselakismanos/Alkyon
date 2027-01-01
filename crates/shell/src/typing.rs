@@ -1,4 +1,4 @@
-//! Keeps `digit correct` going, which fixes small mistakes and words typed in the wrong keyboard
+//! Keeps `alkyon correct` going, which fixes small mistakes and words typed in the wrong keyboard
 //! language (see `correct`), and tells it which app is in front.
 
 use crate::app::{App, Ending, Peek};

@@ -239,14 +239,14 @@ fn show(app: &Rc<App>, output: Option<String>) {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-overview"));
+    window.set_namespace(Some("alkyon-overview"));
     for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(e, true);
     }
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::Exclusive);
     window.set_monitor(Some(&monitor));
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     let paint = Paint::new(1, 1);
     paint.set_hexpand(true);
     paint.set_vexpand(true);
@@ -700,7 +700,7 @@ fn commit_title(st: &Shared) {
     if let Some(bytes) = saved {
         kit::atomic::write_behind(titles_path(), bytes, |r| {
             if let Err(e) = r {
-                eprintln!("digit: workspace titles not saved: {e}");
+                eprintln!("alkyon: workspace titles not saved: {e}");
             }
         });
     }

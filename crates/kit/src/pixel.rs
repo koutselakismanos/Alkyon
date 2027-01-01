@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn outlines_cover_exactly_the_cells() {
-        for word in ["Digit", "d", "s", "o", "x", "Mw", "0"] {
+        for word in ["Alkyon", "d", "s", "o", "x", "Mw", "0"] {
             let (dots, _, _) = cells(word);
             let (loops, _, _) = outline(word);
             let area: i64 = loops

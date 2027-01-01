@@ -993,7 +993,7 @@ fn package_icon(icon: &str, stock: &str) -> Option<gtk::Image> {
     image.set_valign(gtk::Align::Center);
     let source = std::path::PathBuf::from(icon);
     let readable = !icon.is_empty() && !icon.ends_with(".jxl");
-    let png = glib::user_cache_dir().join("digit/store/icons").join(source.file_stem().map(|s| s.to_string_lossy().into_owned() + ".png").unwrap_or_default());
+    let png = glib::user_cache_dir().join("alkyon/store/icons").join(source.file_stem().map(|s| s.to_string_lossy().into_owned() + ".png").unwrap_or_default());
     if readable {
         image.set_from_file(Some(&source));
     } else if !icon.is_empty() && png.exists() {
@@ -1107,7 +1107,7 @@ fn shot(url: &str, w: i32, h: i32) -> gtk::Widget {
     if !url.starts_with("https://dl.flathub.org/") {
         return pic.upcast();
     }
-    let dir = glib::user_cache_dir().join("digit/store/shots");
+    let dir = glib::user_cache_dir().join("alkyon/store/shots");
     let name = glib::compute_checksum_for_string(glib::ChecksumType::Md5, url).map(|s| s.to_string()).unwrap_or_default();
     let path = dir.join(format!("{name}.img"));
     let url = url.to_string();

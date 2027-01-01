@@ -61,7 +61,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Canvas {
-        const NAME: &'static str = "DigitFilesMotion";
+        const NAME: &'static str = "AlkyonFilesMotion";
         type Type = super::Canvas;
         type ParentType = gtk::Widget;
     }

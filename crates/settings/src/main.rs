@@ -190,14 +190,14 @@ pub(crate) fn page_widget(name: &str) -> Option<gtk::Widget> {
 pub(crate) fn clear_search() {
     let find = SHELL.with(|s| s.borrow().as_ref().map(|s| s.find.clone()));
     if let Some(f) = find {
-        kit::tag::set(&f, "digit-quiet", true);
+        kit::tag::set(&f, "alkyon-quiet", true);
         f.set_text("");
-        kit::tag::clear(&f, "digit-quiet");
+        kit::tag::clear(&f, "alkyon-quiet");
     }
 }
 
 fn searched(entry: &gtk::SearchEntry) {
-    if kit::tag::has(entry, "digit-quiet") {
+    if kit::tag::has(entry, "alkyon-quiet") {
         return;
     }
     let Some((stack, list, current)) = SHELL.with(|s| s.borrow().as_ref().map(|s| (s.stack.clone(), s.list.clone(), s.current.borrow().clone()))) else { return };
@@ -213,7 +213,7 @@ fn searched(entry: &gtk::SearchEntry) {
     search::update(&stack, &query);
 }
 
-const APP_ID: &str = "dev.digit.Settings";
+const APP_ID: &str = "dev.alkyon.Settings";
 
 fn brand() -> gtk::DrawingArea {
     let area = kit::pictures::brand(3.0, 34.0);
@@ -452,7 +452,7 @@ fn watch(window: &gtk::ApplicationWindow) {
             }
         });
     });
-    kit::tag::set(window, "digit-watch", monitor);
+    kit::tag::set(window, "alkyon-watch", monitor);
 }
 
 /// The title a page made by `ui::page` starts with.
@@ -481,9 +481,9 @@ fn window(app: &gtk::Application) -> gtk::ApplicationWindow {
     let overlay = !prefs::get_bool(&prefs::read(), "settings_window", false);
     if overlay {
         use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-        window.add_css_class("digit-dialog");
+        window.add_css_class("alkyon-dialog");
         window.init_layer_shell();
-        window.set_namespace(Some("digit-settings"));
+        window.set_namespace(Some("alkyon-settings"));
         window.set_layer(Layer::Overlay);
         window.set_keyboard_mode(KeyboardMode::Exclusive);
         for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
@@ -491,7 +491,7 @@ fn window(app: &gtk::Application) -> gtk::ApplicationWindow {
         }
         window.set_exclusive_zone(-1);
     } else {
-        window.add_css_class("digit-settings");
+        window.add_css_class("alkyon-settings");
     }
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -716,9 +716,9 @@ fn open_widget(app: &gtk::Application, id: &str) {
     use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
     let window = gtk::ApplicationWindow::new(app);
     window.set_title(Some("Widget settings"));
-    window.add_css_class("digit-dialog");
+    window.add_css_class("alkyon-dialog");
     window.init_layer_shell();
-    window.set_namespace(Some("digit-settings"));
+    window.set_namespace(Some("alkyon-settings"));
     window.set_layer(Layer::Overlay);
     window.set_keyboard_mode(KeyboardMode::Exclusive);
     for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
@@ -763,7 +763,7 @@ fn main() -> glib::ExitCode {
             Some("on") => true,
             Some("off") => false,
             _ => {
-                eprintln!("Usage: digit-settings --nvidia-env on|off");
+                eprintln!("Usage: alkyon-settings --nvidia-env on|off");
                 return glib::ExitCode::FAILURE;
             }
         };
@@ -805,7 +805,7 @@ fn main() -> glib::ExitCode {
             }
         };
     }
-    kit::app::lean("DIGIT_SETTINGS_RENDERER");
+    kit::app::lean("ALKYON_SETTINGS_RENDERER");
     let app = gtk::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_COMMAND_LINE);
     app.connect_startup(|_| gtk::Window::set_default_icon_name(APP_ID));
     // A package or RGB update can keep the app alive after its last window closes.

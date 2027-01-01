@@ -43,12 +43,12 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Switch {
-        const NAME: &'static str = "DigitSwitch";
+        const NAME: &'static str = "AlkyonSwitch";
         type Type = super::Switch;
         type ParentType = gtk::Widget;
 
         fn class_init(klass: &mut Self::Class) {
-            klass.set_css_name("digit-switch");
+            klass.set_css_name("alkyon-switch");
             klass.set_accessible_role(gtk::AccessibleRole::Switch);
             klass.set_activate_signal_from_name("activate");
             for key in [gdk::Key::space, gdk::Key::KP_Space, gdk::Key::Return, gdk::Key::ISO_Enter, gdk::Key::KP_Enter] {
@@ -260,15 +260,15 @@ pub fn css(main: &str, accent: &str, on_accent: &str, light: bool) -> String {
     // White on either side of a light switch, as the ink would be too heavy a knob.
     let (knob, knob_on) = if light { ("#ffffff", "#ffffff") } else { (main, on_accent) };
     format!(
-        r#"digit-switch {{ background: alpha({main}, {OFF}); border-radius: 999px; outline: 2px solid transparent; outline-offset: 2px; transition: background-color 220ms cubic-bezier(0.2, 0, 0, 1), opacity 220ms ease; }}
-digit-switch:hover {{ background: alpha({main}, 0.24); }}
-digit-switch:checked {{ background: {accent}; }}
-digit-switch:checked:hover {{ background: mix({accent}, #ffffff, 0.12); }}
-digit-switch:focus-visible {{ outline-color: {main}; }}
-digit-switch:disabled {{ opacity: 0.45; }}
-digit-switch > knob {{ background: {knob}; border-radius: 999px; min-width: {KNOB}px; min-height: {KNOB}px; transition: background-color 220ms cubic-bezier(0.2, 0, 0, 1), min-width 160ms cubic-bezier(0.2, 0, 0, 1); }}
-digit-switch:active > knob {{ min-width: {held}px; }}
-digit-switch:checked > knob {{ background: {knob_on}; }}
+        r#"alkyon-switch {{ background: alpha({main}, {OFF}); border-radius: 999px; outline: 2px solid transparent; outline-offset: 2px; transition: background-color 220ms cubic-bezier(0.2, 0, 0, 1), opacity 220ms ease; }}
+alkyon-switch:hover {{ background: alpha({main}, 0.24); }}
+alkyon-switch:checked {{ background: {accent}; }}
+alkyon-switch:checked:hover {{ background: mix({accent}, #ffffff, 0.12); }}
+alkyon-switch:focus-visible {{ outline-color: {main}; }}
+alkyon-switch:disabled {{ opacity: 0.45; }}
+alkyon-switch > knob {{ background: {knob}; border-radius: 999px; min-width: {KNOB}px; min-height: {KNOB}px; transition: background-color 220ms cubic-bezier(0.2, 0, 0, 1), min-width 160ms cubic-bezier(0.2, 0, 0, 1); }}
+alkyon-switch:active > knob {{ min-width: {held}px; }}
+alkyon-switch:checked > knob {{ background: {knob_on}; }}
 "#,
         held = KNOB + 4.0
     )

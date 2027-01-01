@@ -176,11 +176,11 @@ fn build(app: &Rc<App>, m: &gdk::Monitor, output: String, place: &str, k: f64, (
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Bottom);
-    window.set_namespace(Some("digit-desktop"));
+    window.set_namespace(Some("alkyon-desktop"));
     window.set_keyboard_mode(KeyboardMode::None);
     window.set_exclusive_zone(-1);
     window.set_monitor(Some(m));
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     if center {
         for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
             window.set_anchor(edge, true);
@@ -310,7 +310,7 @@ fn keep_going(paint: &Paint, live: &Rc<RefCell<Live>>) {
 }
 
 /// The colors for the words over `behind`: those of the wallpaper, its `tints`, or else, for a
-/// grey one, digit's: the one being sung in the accent, the others in `ink`, the other widgets' color
+/// grey one, alkyon's: the one being sung in the accent, the others in `ink`, the other widgets' color
 /// here.
 fn theme(palette: &Palette, ink: Rgb, behind: Rgb, tints: &[Rgb]) -> Theme {
     let of = |c: Rgb| Rgba::new(c.r as f32, c.g as f32, c.b as f32, 1.0);

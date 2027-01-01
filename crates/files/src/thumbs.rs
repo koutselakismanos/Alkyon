@@ -260,7 +260,7 @@ fn make(uri: &str, path: Option<&Path>, ct: &str, mtime: i64, size: i64, big: bo
             }
         }
     }
-    let fail = glib::user_cache_dir().join("digit/files/fail").join(&md5);
+    let fail = glib::user_cache_dir().join("alkyon/files/fail").join(&md5);
     if fresh(&fail, mtime) {
         return None;
     }
@@ -296,7 +296,7 @@ fn scale(path: &Path, n: i32, uri: &str, mtime: i64, out: &Path) -> bool {
 fn external(path: &Path, uri: &str, ct: &str, n: i32, out: &Path) -> bool {
     let Some(t) = thumbnailers().iter().find(|t| t.mimes.iter().any(|m| m == ct)) else { return false };
     let Some(outdir) = out.parent() else { return false };
-    let work = glib::user_cache_dir().join("digit/files/work").join(format!("{}-{}", std::process::id(), glib::random_int()));
+    let work = glib::user_cache_dir().join("alkyon/files/work").join(format!("{}-{}", std::process::id(), glib::random_int()));
     if std::fs::create_dir_all(&work).is_err() {
         return false;
     }

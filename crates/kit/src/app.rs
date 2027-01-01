@@ -84,7 +84,7 @@ pub fn tune_malloc() {
     }
 }
 
-/// The renderer `env` picks, and [`tune_malloc`]: the start of every Digit app.
+/// The renderer `env` picks, and [`tune_malloc`]: the start of every Alkyon app.
 pub fn lean(env: &str) {
     crate::effects::select(env);
     tune_malloc();
@@ -97,9 +97,9 @@ pub const FILE_MANAGER_XML: &str = r#"<node><interface name="org.freedesktop.Fil
 <method name="ShowItems"><arg type="as" name="URIs" direction="in"/><arg type="s" name="StartupId" direction="in"/></method>
 <method name="ShowItemProperties"><arg type="as" name="URIs" direction="in"/><arg type="s" name="StartupId" direction="in"/></method>
 </interface></node>"#;
-pub const FILES_DESKTOP: &str = "dev.digit.Files.desktop";
+pub const FILES_DESKTOP: &str = "dev.alkyon.Files.desktop";
 
-/// The app other than Digit Files the user picked to open folders, if they picked one.
+/// The app other than Alkyon Files the user picked to open folders, if they picked one.
 pub fn folders_elsewhere() -> Option<gio::AppInfo> {
     gio::AppInfo::default_for_type("inode/directory", false).filter(|a| a.id().is_some_and(|id| id != FILES_DESKTOP))
 }
@@ -109,7 +109,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     /// The apps whose icons in `data/` are our own.
-    const ICONS: [&str; 4] = ["dev.digit.Settings", "dev.digit.Store", "dev.digit.Files", "dev.digit.Snap"];
+    const ICONS: [&str; 4] = ["dev.alkyon.Settings", "dev.alkyon.Store", "dev.alkyon.Files", "dev.alkyon.Snap"];
 
     fn data() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn our_icons_all_sit_on_the_same_plate() {
         let apps = ICONS.map(|id| format!("icons/hicolor/scalable/apps/{id}.svg"));
-        let dock = ["recent", "trash", "trash-full"].map(|n| format!("icons/digit-{n}.svg"));
+        let dock = ["recent", "trash", "trash-full"].map(|n| format!("icons/alkyon-{n}.svg"));
         for path in apps.iter().chain(&dock) {
             let svg = std::fs::read_to_string(data().join(path)).unwrap_or_default();
             assert!(svg.contains(r#"<rect x="8" y="8" width="112" height="112" rx="26" "#), "{path}");
@@ -133,7 +133,7 @@ mod tests {
             let text = std::fs::read_to_string(data().join(format!("applications/{id}.desktop"))).unwrap();
             assert!(text.lines().any(|l| l == format!("Icon={id}")), "{id}");
             // make install puts its own folder before the command; a package leaves it on PATH.
-            assert!(text.lines().filter(|l| l.starts_with("Exec=")).all(|l| l.starts_with("Exec=digit-")), "{id}");
+            assert!(text.lines().filter(|l| l.starts_with("Exec=")).all(|l| l.starts_with("Exec=alkyon-")), "{id}");
         }
     }
 }

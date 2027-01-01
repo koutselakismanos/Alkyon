@@ -348,7 +348,7 @@ fn editor(state: &Rc<State>, content: &gtk::Box, head: &gtk::Box, name: &Name, w
     let mine = name.clone();
     choose.connect_clicked(move |_| {
         let mode = mine.borrow().clone();
-        let argv = [std::ffi::OsStr::new("digitctl"), "mode".as_ref(), "wallpaper".as_ref(), mode.as_ref()];
+        let argv = [std::ffi::OsStr::new("alkyonctl"), "mode".as_ref(), "wallpaper".as_ref(), mode.as_ref()];
         let _ = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE);
     });
     let mine = name.clone();
@@ -579,7 +579,7 @@ mod tests {
     }
 
     #[test]
-    fn times_need_hours_and_two_digit_minutes() {
+    fn times_need_hours_and_two_alkyon_minutes() {
         assert_eq!(parse_time("9:05"), Some(545));
         assert_eq!(parse_time(" 23:59 "), Some(1439));
         for bad in ["", "24:00", "12:60", "12:5", ":30", "123:00", "ab:cd"] {

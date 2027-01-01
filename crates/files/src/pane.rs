@@ -106,7 +106,7 @@ fn branch(filter: gtk::CustomFilter, order: gtk::MultiSorter) -> impl Fn(&glib::
             let Some(sorted) = held.upgrade() else { return };
             let listing = crate::listing::Listing::new(ATTRS, &dir);
             filtered.set_model(Some(listing.model()));
-            kit::tag::set(&sorted, "digit-listing", listing);
+            kit::tag::set(&sorted, "alkyon-listing", listing);
         });
         Some(sorted.upcast())
     }
@@ -169,11 +169,11 @@ pub fn when(t: &glib::DateTime) -> String {
 }
 
 fn key(info: &gio::FileInfo) -> String {
-    if let Some(k) = info.attribute_string("digit::key") {
+    if let Some(k) = info.attribute_string("alkyon::key") {
         return k.to_string();
     }
     let k = natural(&info.display_name());
-    info.set_attribute_string("digit::key", &k);
+    info.set_attribute_string("alkyon::key", &k);
     k
 }
 
@@ -226,7 +226,7 @@ pub fn icon_for(info: &gio::FileInfo) -> gio::Icon {
 // model's offscreen items. A list tag covers its icon + name cell, not metadata.
 fn item_widgets(view: &gtk::Widget) -> Vec<(u32, gtk::Widget)> {
     fn visit(widget: &gtk::Widget, out: &mut Vec<(u32, gtk::Widget)>) {
-        if let Some(item) = kit::tag::get::<glib::WeakRef<glib::Object>>(widget, "digit-item") {
+        if let Some(item) = kit::tag::get::<glib::WeakRef<glib::Object>>(widget, "alkyon-item") {
             if let Some(pos) = position(&item) {
                 out.push((pos, widget.clone()));
             }
@@ -662,9 +662,9 @@ impl Pane {
             let Some(visible) = image.compute_point(&scroll, &center) else { continue };
             if !image.is_mapped() || visible.x() < 0.0 || visible.y() < 0.0 || visible.x() >= scroll.width() as f32 || visible.y() >= scroll.height() as f32 { continue; }
             let Some(point) = image.compute_point(&window, &center) else { continue };
-            // Folders show Digit's own folder art; tell the shell which one so it flies as drawn.
+            // Folders show Alkyon's own folder art; tell the shell which one so it flies as drawn.
             let icon = if info.file_type() == gio::FileType::Directory {
-                format!("digit-folder:{}", kit::folder::glyph(&file))
+                format!("alkyon-folder:{}", kit::folder::glyph(&file))
             } else {
                 let icon = thumbs::icon(&image).or_else(|| image.gicon()).unwrap_or_else(|| icon_for(&info));
                 let Some(icon) = icon.to_string() else { continue };
@@ -841,7 +841,7 @@ impl Pane {
 
     fn item_at(view: &gtk::Widget, x: f64, y: f64) -> Option<u32> {
         fn tagged(w: &gtk::Widget) -> Option<u32> {
-            let item = kit::tag::get::<glib::WeakRef<glib::Object>>(w, "digit-item")?;
+            let item = kit::tag::get::<glib::WeakRef<glib::Object>>(w, "alkyon-item")?;
             position(&item)
         }
         fn search(w: &gtk::Widget, depth: u32) -> Option<u32> {
@@ -1100,7 +1100,7 @@ impl Pane {
             p.pressed(g, pos, n, x, y);
         });
         w.add_controller(click);
-        kit::tag::set(w, "digit-item", item.clone());
+        kit::tag::set(w, "alkyon-item", item.clone());
         let me = self.weak();
         let it = item.clone();
         w.add_controller(crate::ark::target(move || {
@@ -1541,7 +1541,7 @@ impl Pane {
     /// The items the view shows: each one's file (by URI) and the widget it's laid out in.
     fn units(&self) -> Vec<(String, gtk::Widget)> {
         fn visit(widget: &gtk::Widget, out: &mut Vec<(String, gtk::Widget)>) {
-            if let Some(item) = kit::tag::get::<glib::WeakRef<glib::Object>>(widget, "digit-item") {
+            if let Some(item) = kit::tag::get::<glib::WeakRef<glib::Object>>(widget, "alkyon-item") {
                 let info = item.upgrade().and_then(|o| row_info(o.property::<Option<glib::Object>>("item")));
                 if let (Some(uri), Some(unit)) = (info.as_ref().and_then(file_of).map(|f| f.uri().to_string()), crate::fx::unit(widget))
                     && unit.is_mapped()
@@ -2206,13 +2206,13 @@ pub struct TrashFlight {
 }
 
 impl TrashFlight {
-    // Same socket and JSON word-array protocol as digitctl. Called by the
+    // Same socket and JSON word-array protocol as alkyonctl. Called by the
     // operation worker after a successful trash; never blocks the GTK thread.
     pub fn send(&self) {
         use std::io::Write;
         use std::os::unix::net::UnixStream;
         let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
-        let Ok(mut stream) = UnixStream::connect(dir.join("digit.sock")) else { return };
+        let Ok(mut stream) = UnixStream::connect(dir.join("alkyon.sock")) else { return };
         let _ = stream.set_write_timeout(Some(Duration::from_millis(100)));
         let words = ["trash-fly".to_string(), std::process::id().to_string(), self.x.to_string(), self.y.to_string(), self.size.to_string(), self.icon.clone()];
         let quoted: Vec<String> = words.iter().map(|word| {
@@ -2254,7 +2254,7 @@ mod rename_tests {
         if !crate::alone("pane::rename_tests::in_the_list_a_row_is_its_files_all_along") || gtk::init().is_err() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("digit-row-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-row-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for i in 0..3 {
             std::fs::write(dir.join(format!("{i}")), "x").unwrap();
@@ -2283,7 +2283,7 @@ mod rename_tests {
         if !crate::alone("pane::rename_tests::a_selected_file_written_over_stays_selected") || gtk::init().is_err() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("digit-over-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-over-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for name in ["a", "b", "c"] {
             std::fs::write(dir.join(name), "").unwrap();
@@ -2314,7 +2314,7 @@ mod rename_tests {
         if !crate::alone("pane::rename_tests::the_folder_left_takes_no_clicks_while_the_next_is_read") || gtk::init().is_err() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("digit-go-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-go-{}", std::process::id()));
         for (sub, n) in [("a", 2), ("b", 2)] {
             std::fs::create_dir_all(dir.join(sub)).unwrap();
             for i in 0..n {
@@ -2338,7 +2338,7 @@ mod rename_tests {
         if !crate::alone("pane::rename_tests::the_line_break_enter_types_commits_the_new_name_and_one_pasted_joins_up") || gtk::init().is_err() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("digit-rename-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-rename-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("old"), "x").unwrap();
         let pane = Pane::new(&gio::File::for_path(&dir));

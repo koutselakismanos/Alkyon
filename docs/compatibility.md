@@ -1,6 +1,6 @@
-# Digit compatibility
+# Alkyon compatibility
 
-Digit provides Wayland sessions for Hyprland and niri. Choose a distribution
+Alkyon provides Wayland sessions for Hyprland and niri. Choose a distribution
 below, then check the features that matter to you. The tables describe the
 repository's packaging and implementation. A listed combination may still
 need testing on your hardware.
@@ -9,9 +9,9 @@ need testing on your hardware.
 
 | Target | Installation | Compositor selection |
 | --- | --- | --- |
-| [Arch Linux and Arch-based systems](install.md#arch-linux-aur) | AUR `digit-git` | Install Hyprland or niri explicitly. |
-| [Fedora 44+](install.md#fedora-copr) | COPR `digit-git` | For niri, request `digit-git niri` together. Check the Hyprland COPR if choosing Hyprland. |
-| [openSUSE Tumbleweed](install.md#opensuse-tumbleweed-copr) | COPR `digit-git` | Hyprland and niri come from the distribution. |
+| [Arch Linux and Arch-based systems](install.md#from-source) | From source | Install Hyprland or niri explicitly. |
+| [Fedora 44+](install.md#from-source) | From source | `install.sh` covers Hyprland. Check the Hyprland COPR. |
+| [openSUSE Tumbleweed](install.md#from-source) | From source | Hyprland and niri come from the distribution. |
 
 RPM packages recommend a compositor and matching portal. If you disable weak
 dependencies, check that both are installed. The Arch recipe targets x86-64.
@@ -19,18 +19,18 @@ Other distributions and architectures have no test coverage claimed here.
 
 [Building from source](install.md#from-source) requires Rust 1.97+, GTK 4.18+,
 gtk4-layer-shell 1.2+ and Wayland development libraries. Use one installation
-method at a time. Check `digit --version` for the build revision when available.
+method at a time. Check `alkyon --version` for the build revision when available.
 
 ## Sessions
 
-Use the **Hyprland with Digit** or **niri with Digit** login entry to let
+Use the **Hyprland with Alkyon** or **niri with Alkyon** login entry to let
 Settings manage compositor options. Your ordinary session remains available.
-Digit ships Lua configuration for Hyprland and KDL for niri. A Hyprland build
-that only reads the older configuration syntax cannot load Digit's Lua files.
+Alkyon ships Lua configuration for Hyprland and KDL for niri. A Hyprland build
+that only reads the older configuration syntax cannot load Alkyon's Lua files.
 
 | Feature | Hyprland | niri |
 | --- | --- | --- |
-| User overrides under `~/.config/digit/` | `hyprland/user.lua` | `niri/user.kdl` |
+| User overrides under `~/.config/alkyon/` | `hyprland/user.lua` | `niri/user.kdl` |
 | Screen sharing backend | `xdg-desktop-portal-hyprland` | `xdg-desktop-portal-gnome` |
 | X11 applications | XWayland | `xwayland-satellite` |
 | Tiling controls | Layout selection and per-workspace layouts | Scrolling columns, widths and centering |
@@ -41,7 +41,7 @@ that only reads the older configuration syntax cannot load Digit's Lua files.
 | Allow tearing via a window rule | Requires the compositor tearing option | Unavailable |
 
 If you set `XDG_CONFIG_HOME`, use that directory instead of `~/.config`.
-Digit regenerates the files under each compositor's `digit/` subdirectory.
+Alkyon regenerates the files under each compositor's `alkyon/` subdirectory.
 Keep custom rules in the user files listed above.
 
 Screen sharing exclusions depend on the capture path. Verify the receiving
@@ -50,14 +50,14 @@ can use different paths.
 
 ## Graphics and displays
 
-- **AMD and Intel** — No vendor-specific setup step is required by Digit.
-  Check that the compositor works with your driver before changing Digit settings.
-- **NVIDIA** — Digit offers optional session variables for NVIDIA systems.
+- **AMD and Intel** — No vendor-specific setup step is required by Alkyon.
+  Check that the compositor works with your driver before changing Alkyon settings.
+- **NVIDIA** — Alkyon offers optional session variables for NVIDIA systems.
   They are off by default. See [graphics troubleshooting](troubleshooting.md#graphics-and-scaling)
   for how to undo a change.
 - **Hybrid graphics** — Diagnostics list detected GPUs and kernel drivers.
   The list alone cannot identify which GPU renders each application.
-- **Multiple monitors and fractional scaling** — Digit reads output geometry
+- **Multiple monitors and fractional scaling** — Alkyon reads output geometry
   and scale from the compositor. When reporting a problem, include each
   monitor's scale, resolution and refresh rate, plus any rotation or mirroring.
 
@@ -73,10 +73,10 @@ can use different paths.
 | Media controls and visualizer | An MPRIS player for controls and `cava` for visualization |
 | RGB lighting | [OpenRGB](install.md#optional-rgb-lighting) and device access |
 | Flatpak apps in Store | Flatpak and a configured remote |
-| Lock screen | `digit lock` requires Wayland session lock and PAM. It runs independently of the shell. |
+| Lock screen | `alkyon lock` requires Wayland session lock and PAM. It runs independently of the shell. |
 
 See [optional packages by distribution](install.md#optional-packages) for package
-names. `digit doctor` checks a subset of services and programs. A detected
+names. `alkyon doctor` checks a subset of services and programs. A detected
 program does not establish that a particular device or encoder works.
 
 ## Known reports
@@ -87,4 +87,4 @@ program does not establish that a particular device or encoder works.
   compositor, driver and display details to that issue.
 
 For other problems, start with [troubleshooting](troubleshooting.md) or
-[search existing issues](https://github.com/altugcetin/digit/issues).
+[search existing issues](https://github.com/koutselakismanos/Alkyon/issues).

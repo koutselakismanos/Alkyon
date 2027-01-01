@@ -283,7 +283,7 @@ const NONE_FOR: u64 = 14 * 24 * 3600;
 const KEPT: usize = 400;
 
 fn kept_dir() -> PathBuf {
-    glib::user_cache_dir().join("digit/lyrics")
+    glib::user_cache_dir().join("alkyon/lyrics")
 }
 
 fn kept_path(dir: &Path, title: &str, artist: &str) -> Option<PathBuf> {
@@ -316,7 +316,7 @@ fn kept(path: &Path, length: f64) -> Option<(String, bool)> {
 
 fn keep(dir: &Path, path: &Path, text: &str) {
     if let Err(e) = kit::atomic::write(path, text) {
-        eprintln!("digit: lyrics: {e}");
+        eprintln!("alkyon: lyrics: {e}");
         return;
     }
     let mut all: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f.path()))).collect();
@@ -343,7 +343,7 @@ fn red_pick(found: &Value, title: &str, artist: &str, length: f64) -> Option<Str
 }
 
 /// lrc.red asks programs to say which they are, and where to find them.
-const AGENT: &str = "digit (+https://github.com/altugcetin/digit)";
+const AGENT: &str = "alkyon (+https://github.com/koutselakismanos/Alkyon)";
 
 /// What the web answers, when it does.
 async fn fetch(url: &str) -> Option<String> {
@@ -790,7 +790,7 @@ mod tests {
 
     #[test]
     fn a_file_beside_the_song_has_its_words() {
-        let dir = std::env::temp_dir().join(format!("digit-beside-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-beside-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let url = gio::File::for_path(dir.join("My song.flac")).uri();
         assert!(beside(&url, 200.0).is_none());
@@ -806,7 +806,7 @@ mod tests {
     #[test]
     fn answers_are_kept() {
         let kept = |path: &Path| super::kept(path, 200.0);
-        let dir = std::env::temp_dir().join(format!("digit-lyrics-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-lyrics-{}", std::process::id()));
         // A name longer than a file's may be, in letters of more than a byte.
         let path = kept_path(&dir, &"ş".repeat(400), "Band").unwrap();
         let age = |path: &Path| std::fs::File::options().write(true).open(path).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(NONE_FOR + 60)).unwrap();

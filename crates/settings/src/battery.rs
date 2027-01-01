@@ -139,7 +139,7 @@ fn said(at: usize, battery: bool, has_battery: bool) -> String {
     }
 }
 
-/// Power modes need a service that switches them; Digit Store has one.
+/// Power modes need a service that switches them; Alkyon Store has one.
 fn missing(notice: &gtk::Box) {
     notice.append(&ui::get("Power modes need power-profiles-daemon", "It tunes the processor and the firmware for each mode. Get it from Alkyon Store", "power-profiles-daemon"));
 }

@@ -1,11 +1,11 @@
 [package]
-name = "digit-snap"
+name = "alkyon-snap"
 version = "0.1.0"
 edition = "2024"
 license.workspace = true
 
 [[bin]]
-name = "digit-snap"
+name = "alkyon-snap"
 path = "src/main.rs"
 
 [dependencies]

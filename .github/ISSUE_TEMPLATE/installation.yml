@@ -1,11 +1,11 @@
 name: Installation or login problem
-description: Get help with packaging, building, updates or starting a Digit session.
+description: Get help with packaging, building, updates or starting a Alkyon session.
 labels: [bug, install]
 body:
   - type: markdown
     attributes:
       value: |
-        Check the [installation guide](https://github.com/altugcetin/digit/blob/main/docs/install.md) first. If login fails, you can select your previous session at the login screen.
+        Check the [installation guide](https://github.com/koutselakismanos/Alkyon/blob/main/docs/install.md) first. If login fails, you can select your previous session at the login screen.
   - type: dropdown
     id: stage
     attributes:
@@ -37,7 +37,7 @@ body:
   - type: input
     id: versions
     attributes:
-      label: Digit and compositor versions, if known
+      label: Alkyon and compositor versions, if known
       description: For updates, include the last working version if possible.
   - type: textarea
     id: steps

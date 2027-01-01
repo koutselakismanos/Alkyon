@@ -38,7 +38,7 @@ fn listening(path: &Path) -> bool {
 }
 
 pub fn running() -> bool {
-    listening(&glib::user_runtime_dir().join("digit.sock"))
+    listening(&glib::user_runtime_dir().join("alkyon.sock"))
 }
 
 fn request(socket: &Path, output: &str, path: &str) -> std::io::Result<String> {
@@ -60,7 +60,7 @@ pub fn set(path: String) {
         .unwrap_or_default();
     glib::spawn_future_local(async move {
         let reply = gio::spawn_blocking(move || {
-            request(&glib::user_runtime_dir().join("digit.sock"), &output, &path)
+            request(&glib::user_runtime_dir().join("alkyon.sock"), &output, &path)
         })
         .await;
         match reply {
@@ -99,9 +99,9 @@ mod tests {
 
     #[test]
     fn live_socket_accepts_the_exact_path_and_stale_socket_is_hidden() {
-        let dir = std::env::temp_dir().join(format!("digit-wallpaper-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-wallpaper-{}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
-        let socket = dir.join("digit.sock");
+        let socket = dir.join("alkyon.sock");
         assert!(!listening(&socket));
         let listener = UnixListener::bind(&socket).unwrap();
         assert!(listening(&socket));

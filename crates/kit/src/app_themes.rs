@@ -277,7 +277,7 @@ pub fn qt_styles() -> Vec<String> {
 }
 
 pub fn effective_qt_style(choice: Option<&str>, styles: &[String]) -> String {
-    choice.filter(|name| *name != "digit" && styles.iter().any(|style| style == *name))
+    choice.filter(|name| *name != "alkyon" && styles.iter().any(|style| style == *name))
         .or_else(|| styles.iter().find(|style| style.as_str() == "Breeze").map(String::as_str))
         .or_else(|| styles.iter().find(|style| style.as_str() == "Fusion").map(String::as_str))
         .map(str::to_owned)
@@ -299,7 +299,7 @@ mod tests {
         }
     }
     fn root(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("digit-app-themes-{name}-{}", std::process::id()))
+        std::env::temp_dir().join(format!("alkyon-app-themes-{name}-{}", std::process::id()))
     }
     #[test]
     fn enable_twice_preserves_originals_and_disable_restores_bytes_and_absence() {
@@ -313,12 +313,12 @@ mod tests {
             store
                 .apply(kind, true, &settings, || {
                     for p in kind.files() {
-                        atomic_write(&store.config.join(p), b"Digit")?;
+                        atomic_write(&store.config.join(p), b"Alkyon")?;
                     }
                     Ok(())
                 })
                 .unwrap();
-            settings.put("gtk-theme", Some("'Digit'")).unwrap();
+            settings.put("gtk-theme", Some("'Alkyon'")).unwrap();
             store.enable(kind, &settings).unwrap();
             assert_eq!(store.snapshot(kind).unwrap().unwrap().files[0].as_deref(), Some(b"original\0\xff\r\n".as_slice()));
             atomic_write(&path, b"hand edit").unwrap();

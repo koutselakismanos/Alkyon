@@ -92,23 +92,23 @@ fn set_own(output: &str, path: &Path) -> bool {
     }))
 }
 
-/// The `digit` program: beside this one first, since a desktop launch may not have
+/// The `alkyon` program: beside this one first, since a desktop launch may not have
 /// ~/.local/bin on its PATH.
-fn digit() -> Option<PathBuf> {
-    let beside = std::fs::read_link("/proc/self/exe").ok().and_then(|e| Some(e.parent()?.join("digit"))).filter(|p| p.is_file());
-    beside.or_else(|| glib::find_program_in_path("digit"))
+fn alkyon() -> Option<PathBuf> {
+    let beside = std::fs::read_link("/proc/self/exe").ok().and_then(|e| Some(e.parent()?.join("alkyon"))).filter(|p| p.is_file());
+    beside.or_else(|| glib::find_program_in_path("alkyon"))
 }
 
-/// Sets the shared picture through the shell, which remembers it and recolours Digit from it,
+/// Sets the shared picture through the shell, which remembers it and recolours Alkyon from it,
 /// and runs `then` once the shell has taken it (the page reads what the shell remembers).
 fn set_shared(path: PathBuf, then: impl FnOnce() + 'static) {
-    let Some(digit) = digit() else {
+    let Some(alkyon) = alkyon() else {
         ui::fail("Alkyon isn't installed, so the wallpaper can't be changed");
         return;
     };
-    let argv: [&std::ffi::OsStr; 3] = [digit.as_os_str(), "wallpaper".as_ref(), path.as_os_str()];
+    let argv: [&std::ffi::OsStr; 3] = [alkyon.as_os_str(), "wallpaper".as_ref(), path.as_os_str()];
     let Ok(p) = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE) else {
-        ui::fail("Could not reach digit to change the wallpaper");
+        ui::fail("Could not reach alkyon to change the wallpaper");
         return;
     };
     glib::spawn_future_local(async move {
@@ -496,8 +496,8 @@ fn source(body: &gtk::Box, t: &toml::Table) {
     });
     end.append(&pick);
     card.append(&row);
-    crate::desktop::toggle(&card, "wallpaper", "Show Alkyon wallpaper in picker", "", "show_digit_wallpaper",
-        prefs::get_bool(t, "show_digit_wallpaper", true));
+    crate::desktop::toggle(&card, "wallpaper", "Show Alkyon wallpaper in picker", "", "show_alkyon_wallpaper",
+        prefs::get_bool(t, "show_alkyon_wallpaper", true));
     let every = prefs::get_f64(t, "wallpaper_every", 0.0);
     let every = if every.is_finite() && every >= 1.0 { format!("{}", every.round() as i64) } else { "0".into() };
     choice(&card, "timer", "Change automatically", "", "wallpaper_every", &[("0", "Off"), ("15", "Every 15 minutes"), ("30", "Every 30 minutes"), ("60", "Every hour"), ("180", "Every 3 hours"), ("1440", "Every day")], &every);

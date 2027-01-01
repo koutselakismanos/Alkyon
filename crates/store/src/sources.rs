@@ -323,7 +323,7 @@ fn add_remote() {
     let Some(s) = store() else { return };
     let w = gtk::Window::builder().modal(true).decorated(false).resizable(false).build();
     w.set_transient_for(Some(&s.window));
-    w.add_css_class("digit-dialog");
+    w.add_css_class("alkyon-dialog");
     let card = gtk::Box::new(gtk::Orientation::Vertical, 10);
     card.add_css_class("dialog");
     card.set_size_request(460, -1);

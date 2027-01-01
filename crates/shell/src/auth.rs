@@ -126,8 +126,8 @@ fn user() -> Option<CString> {
 
 pub fn service() -> &'static CStr {
     let has = |n: &str| ["/etc/pam.d/", "/usr/lib/pam.d/", "/usr/etc/pam.d/"].iter().any(|d| std::path::Path::new(&format!("{d}{n}")).exists());
-    if has("digit") {
-        c"digit"
+    if has("alkyon") {
+        c"alkyon"
     } else if has("swaylock") {
         c"swaylock"
     } else {

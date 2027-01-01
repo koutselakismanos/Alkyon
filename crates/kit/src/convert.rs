@@ -513,7 +513,7 @@ impl Job<'_> {
             _ => {
                 // Its own words help whoever looks into it, but say little on a card.
                 let last = last.unwrap_or_default();
-                eprintln!("digit: {program}: {last}");
+                eprintln!("alkyon: {program}: {last}");
                 Err(if last.contains("No space left") { "The disk is full".into() } else { self.failed() })
             }
         }
@@ -522,7 +522,7 @@ impl Job<'_> {
     /// LibreOffice turns `src` into `to` inside `stage`, and says nothing reliable when it can't.
     fn office(&self, src: &Path, infilter: Option<&str>, to: &str, stage: &Path) -> Result<PathBuf, String> {
         // A profile of its own: an open LibreOffice, or a second conversion, would swallow the job.
-        let profile = tempfile::Builder::new().prefix("digit-office-").tempdir().map_err(|_| self.failed())?;
+        let profile = tempfile::Builder::new().prefix("alkyon-office-").tempdir().map_err(|_| self.failed())?;
         let out = stage.join("office");
         std::fs::create_dir(&out).map_err(|_| self.failed())?;
         let mut cmd = Command::new("soffice");
@@ -712,7 +712,7 @@ pub fn convert(src: &Path, ext: &str, cancel: &gio::Cancellable, progress: &dyn 
     }
     let (Some(dir), Some(stem)) = (src.parent(), src.file_stem()) else { return Err(job.failed()) };
     // Everything is made aside, and goes with this folder when it comes to nothing.
-    let stage = tempfile::Builder::new().prefix(".digit-convert-").tempdir_in(dir).map_err(|_| format!("Couldn't write beside “{}”", job.name))?;
+    let stage = tempfile::Builder::new().prefix(".alkyon-convert-").tempdir_in(dir).map_err(|_| format!("Couldn't write beside “{}”", job.name))?;
     progress(0.0);
     let made = job.make(&src, &content_type, ext, stage.path())?;
     if cancel.is_cancelled() {

@@ -3,13 +3,13 @@ use gtk::{gdk, gio, glib, prelude::*};
 
 const BUNDLED: &[(&str, &[u8])] = &[
     ("niri", include_bytes!("../../../data/icons/niri.svg")),
-    ("digit-recent", include_bytes!("../../../data/icons/digit-recent.svg")),
-    ("digit-trash", include_bytes!("../../../data/icons/digit-trash.svg")),
-    ("digit-trash-full", include_bytes!("../../../data/icons/digit-trash-full.svg")),
+    ("alkyon-recent", include_bytes!("../../../data/icons/alkyon-recent.svg")),
+    ("alkyon-trash", include_bytes!("../../../data/icons/alkyon-trash.svg")),
+    ("alkyon-trash-full", include_bytes!("../../../data/icons/alkyon-trash-full.svg")),
 ];
 
 pub fn install(display: &gdk::Display) {
-    let root = glib::user_data_dir().join("digit/icons");
+    let root = glib::user_data_dir().join("alkyon/icons");
     for (name, bytes) in BUNDLED {
         let path = root.join(format!("{name}.svg"));
         if std::fs::read(&path).ok().as_deref() != Some(*bytes) {
@@ -120,14 +120,14 @@ mod tests {
     #[test]
     fn recent_files_and_trash_are_digits_own_until_an_icon_pack_is_used() {
         let first = |style, active: &str| {
-            let icon = stack_icon(&DockKey::new(style, active, 64, 1), "digit-trash", &["user-trash"]);
+            let icon = stack_icon(&DockKey::new(style, active, 64, 1), "alkyon-trash", &["user-trash"]);
             icon.downcast::<gio::ThemedIcon>().unwrap().names()[0].to_string()
         };
-        assert_eq!(first(Style::Light, "Papirus"), "digit-trash");
-        assert_eq!(first(Style::Native, "Adwaita"), "digit-trash");
-        assert_eq!(first(Style::Native, "Alkyon"), "digit-trash");
+        assert_eq!(first(Style::Light, "Papirus"), "alkyon-trash");
+        assert_eq!(first(Style::Native, "Adwaita"), "alkyon-trash");
+        assert_eq!(first(Style::Native, "Alkyon"), "alkyon-trash");
         assert_eq!(first(Style::Native, "Papirus"), "user-trash");
-        assert!(["digit-recent", "digit-trash", "digit-trash-full"].iter().all(|n| BUNDLED.iter().any(|b| b.0 == *n)));
+        assert!(["alkyon-recent", "alkyon-trash", "alkyon-trash-full"].iter().all(|n| BUNDLED.iter().any(|b| b.0 == *n)));
     }
 
     #[test]
