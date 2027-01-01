@@ -52,6 +52,8 @@ done
 for icon in data/icons/hicolor/scalable/apps/*.svg; do
     add 644 "$icon" "$share/${icon#data/}"
 done
+add 644 data/shell/alkyon-done.sh "$root/etc/profile.d/alkyon-done.sh"
+add 644 data/shell/alkyon-done.fish "$share/fish/vendor_conf.d/alkyon-done.fish"
 if [[ -n $fonts ]]; then
     while read -r sum file url; do
         add 644 "$fonts/$file" "$share/fonts/digit/$file"

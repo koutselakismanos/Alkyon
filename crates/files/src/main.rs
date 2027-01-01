@@ -247,6 +247,11 @@ pub fn jobs_done(row: &gtk::Box) {
     }
 }
 
+/// Whether a Files window is the one you are using.
+pub fn looking() -> bool {
+    gtk::Window::list_toplevels().into_iter().filter_map(|w| w.downcast::<gtk::Window>().ok()).any(|w| w.is_active())
+}
+
 pub fn refresh_all() {
     for p in panes() {
         if !p.location().is_native() && !ops::is_trash(&p.location()) {
