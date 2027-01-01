@@ -104,6 +104,8 @@ else
     for tool in "${tools[@]}"; do rpm -q --whatprovides "$tool" >/dev/null 2>&1 || missing+=("$tool"); done
     [ ${#missing[@]} = 0 ] || as_root dnf -y install "${missing[@]}" || { echo "What this version needs wasn't installed, so nothing changed." >&2; exit 1; }
 fi
+# Files shows a frame of each video with it.
+command -v ffmpeg >/dev/null || as_root dnf -y install ffmpeg-free || echo "Videos show no preview in Files until ffmpeg is installed." >&2
 stage source "2/4  Source"
 if [ "${1:-}" = --original ]; then repo=https://github.com/altugcetin/digit; branch=main; fi
 if [ "${1:-}" != --original ] && [ -f "$here/crates/shell/Cargo.toml" ]; then

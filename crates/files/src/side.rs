@@ -14,7 +14,6 @@ enum Target {
     File(gio::File),
     Mount(gio::Mount),
     Volume(gio::Volume),
-    Connect,
     /// A phone plugged in that GVfs can't read yet: the packages that teach it.
     Install(&'static [&'static str]),
 }
@@ -159,20 +158,19 @@ impl Side {
         }
         let mut targets: Vec<Option<Target>> = Vec::new();
         let home = gio::File::for_path(glib::home_dir());
-        let mut places: Vec<(String, String, gio::File)> = vec![("home".into(), "Home".into(), home.clone())];
+        let mut places: Vec<(String, String, gio::File)> = vec![("home".into(), "Home".into(), home.clone()), ("schedule".into(), "Recent".into(), gio::File::for_uri("recent:///"))];
         for (icon, label, d) in [
             ("desktop_windows", "Desktop", glib::UserDirectory::Desktop),
             ("description", "Documents", glib::UserDirectory::Documents),
             ("download", "Downloads", glib::UserDirectory::Downloads),
-            ("music_note", "Music", glib::UserDirectory::Music),
             ("image", "Pictures", glib::UserDirectory::Pictures),
+            ("music_note", "Music", glib::UserDirectory::Music),
             ("movie", "Videos", glib::UserDirectory::Videos),
         ] {
             if let Some(f) = special(d) {
                 places.push((icon.into(), label.into(), f));
             }
         }
-        places.push(("schedule".into(), "Recent".into(), gio::File::for_uri("recent:///")));
         places.push(("delete".into(), "Trash".into(), gio::File::for_uri("trash:///")));
         self.header("Places", &mut targets);
         for (icon, label, f) in &places {
@@ -201,8 +199,6 @@ impl Side {
             targets.push(Some(target));
         }
         self.device_count.set(targets.len() - self.device_start.get());
-        self.header("Network", &mut targets);
-        self.row("lan", "Connect to Server…", None, &mut targets, Target::Connect);
         *self.targets.borrow_mut() = targets;
         self.marking.set(false);
         if let Some(p) = crate::active() {
@@ -277,7 +273,7 @@ impl Side {
             Target::File(f) => Some(f.clone()),
             Target::Mount(m) => Some(m.root()),
             Target::Volume(v) => v.get_mount().map(|m| m.root()),
-            Target::Connect | Target::Install(_) => None,
+            Target::Install(_) => None,
         };
         if device {
             let free = kit::ui::text("", "drive-free");
@@ -376,7 +372,6 @@ impl Side {
                     }
                 });
             }
-            Target::Connect => connect(),
             Target::Install(packages) => {
                 if !self.opening.borrow_mut().insert("install".into()) {
                     return;
@@ -445,7 +440,7 @@ fn address(text: &str) -> Option<String> {
     (known && !rest.trim_matches('/').is_empty()).then(|| uri.to_string())
 }
 
-fn connect() {
+pub fn connect() {
     let hint = kit::ui::text("sftp://user@host/path · smb://server/share · ftp://host · dav://host", "sub");
     hint.set_wrap(true);
     crate::ops::ask_name("Connect to Server", "sftp://", "Connect", false, Some(hint.upcast()), |text, _| {

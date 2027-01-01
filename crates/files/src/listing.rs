@@ -32,6 +32,8 @@ pub struct Listing {
     stale: Cell<u32>,
     /// The new folder's entries read while the old ones still show; `None` once swapped in.
     held: RefCell<Option<Vec<gio::FileInfo>>>,
+    /// Told just before a new folder's entries take the old ones' place.
+    swapping_in: RefCell<Option<Box<dyn Fn()>>>,
 }
 
 type Replacing = Box<dyn Fn(&str, &str)>;
@@ -74,6 +76,7 @@ impl Listing {
             replacing: RefCell::new(None),
             stale: Cell::new(0),
             held: RefCell::new(None),
+            swapping_in: RefCell::new(None),
         })
     }
 
@@ -123,6 +126,10 @@ impl Listing {
 
     pub fn connect_replacing(&self, f: impl Fn(&str, &str) + 'static) {
         *self.replacing.borrow_mut() = Some(Box::new(f));
+    }
+
+    pub fn connect_swapping_in(&self, f: impl Fn() + 'static) {
+        *self.swapping_in.borrow_mut() = Some(Box::new(f));
     }
 
     /// Puts `info` in the place of the entry at `at`, called `was` so far.
@@ -236,6 +243,9 @@ impl Listing {
     /// Puts the new folder's entries read so far in place of the old folder's, in one change.
     fn swap(&self) {
         let Some(held) = self.held.borrow_mut().take() else { return };
+        if let Some(f) = self.swapping_in.borrow().as_ref() {
+            f();
+        }
         self.store.splice(0, self.stale.replace(0), &held);
     }
 

@@ -1,0 +1,4 @@
+[Thumbnailer Entry]
+TryExec=ffmpeg
+Exec=sh -c 'ffmpeg -nostdin -v error -i "$2" -vf "thumbnail,scale=$1:$1:force_original_aspect_ratio=decrease" -frames:v 1 -c:v png -f image2 -update 1 -y "$3"' sh %s %i %o
+MimeType=video/webm;video/mp4;video/x-matroska;video/matroska;video/quicktime;video/x-msvideo;video/vnd.avi;video/avi;video/mpeg;video/ogg;video/x-theora+ogg;

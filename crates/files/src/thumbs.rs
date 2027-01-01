@@ -293,6 +293,31 @@ fn scale(path: &Path, n: i32, uri: &str, mtime: i64, out: &Path) -> bool {
     pb.savev(out, "png", &[("tEXt::Thumb::URI", uri), ("tEXt::Thumb::MTime", m.as_str()), ("tEXt::Software", "Alkyon Files")]).is_ok()
 }
 
+/// A thumbnailer's argument with its `%` fields filled in, in one pass: a file name may hold a
+/// `%o` of its own.
+fn filled(arg: &str, input: &str, uri: &str, output: &str, size: &str) -> String {
+    let mut out = String::with_capacity(arg.len());
+    let mut chars = arg.chars();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('%') => out.push('%'),
+            Some('i') => out.push_str(input),
+            Some('u') => out.push_str(uri),
+            Some('o') => out.push_str(output),
+            Some('s') => out.push_str(size),
+            other => {
+                out.push('%');
+                out.extend(other);
+            }
+        }
+    }
+    out
+}
+
 fn external(path: &Path, uri: &str, ct: &str, n: i32, out: &Path) -> bool {
     let Some(t) = thumbnailers().iter().find(|t| t.mimes.iter().any(|m| m == ct)) else { return false };
     let Some(outdir) = out.parent() else { return false };
@@ -305,7 +330,7 @@ fn external(path: &Path, uri: &str, ct: &str, n: i32, out: &Path) -> bool {
     let size = n.to_string();
     let mut argv: Vec<String> = Vec::new();
     for a in &t.exec {
-        argv.push(a.replace("%%", "\u{1}").replace("%i", &input).replace("%u", uri).replace("%o", &target.to_string_lossy()).replace("%s", &size).replace('\u{1}', "%"));
+        argv.push(filled(a, &input, uri, &target.to_string_lossy(), &size));
     }
     let mut cmd = std::process::Command::new("bwrap");
     cmd.args(["--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]);
@@ -379,6 +404,44 @@ pub fn texture_for(file: &gio::File, info: &gio::FileInfo, done: impl FnOnce(Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_with_percent_fields_is_passed_as_it_is() {
+        assert_eq!(filled("%i", "/a/50%off %s.pdf", "", "/o", "128"), "/a/50%off %s.pdf");
+        assert_eq!(filled("--size=%s%%", "", "", "", "128"), "--size=128%");
+    }
+
+    /// Alkyon's own thumbnailers read as thumbnailers do, and take any file name as it is. Where
+    /// their tool is installed, it makes a picture no larger than asked.
+    #[test]
+    fn alkyon_thumbnailers_take_any_name() {
+        let dir = std::env::temp_dir().join(format!("alkyon-thumbnailers-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (file, ext) in [("alkyon-pdf", "pdf"), ("alkyon-video", "webm")] {
+            let kf = glib::KeyFile::new();
+            kf.load_from_file(Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/thumbnailers/{file}.thumbnailer")), glib::KeyFileFlags::NONE).unwrap();
+            let argv = glib::shell_parse_argv(kf.string("Thumbnailer Entry", "Exec").unwrap().as_str()).unwrap();
+            let argv: Vec<String> = argv.iter().map(|a| a.to_string_lossy().into_owned()).collect();
+            assert_eq!(argv.len(), 7, "{argv:?}");
+            assert_eq!(argv[3..], ["sh", "%s", "%i", "%o"]);
+            let input = dir.join(format!("it's a \"odd\" $(name) %o 100%.{ext}"));
+            if ext == "pdf" {
+                let page = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 400]>>endobj\ntrailer<</Root 1 0 R>>\n";
+                std::fs::write(&input, page).unwrap();
+            } else if !std::process::Command::new("ffmpeg").args(["-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x640:duration=1:rate=5"]).arg(&input).status().is_ok_and(|s| s.success()) {
+                continue;
+            }
+            if glib::find_program_in_path(kf.string("Thumbnailer Entry", "TryExec").unwrap().as_str()).is_none() {
+                continue;
+            }
+            let out = dir.join(format!("{ext}.png"));
+            let args: Vec<String> = argv.iter().map(|a| filled(a, &input.to_string_lossy(), "", &out.to_string_lossy(), "128")).collect();
+            assert!(std::process::Command::new(&args[0]).args(&args[1..]).status().unwrap().success());
+            let (_, w, h) = gtk::gdk_pixbuf::Pixbuf::file_info(&out).expect("a picture");
+            assert_eq!(w.max(h), 128, "{w}x{h}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn byte_budget_evicts_oldest_unpinned_and_accounts_replacements() {

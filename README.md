@@ -38,7 +38,7 @@ by going back.
 
 `bash install.sh --glass` rebuilds Liquid glass after a Hyprland update. `bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
 
-**Convert files:** right-click a file in Files and choose Convert To, or drop it on Convert in the notch's Tray. Pictures
+**Convert files:** right-click a file in Files and choose Convert and Edit, or drop it on Convert in the notch's Tray. Pictures
 (iPhone photos too), video, sound, Word, Excel, PowerPoint, PDF, Markdown, web pages and e-books. FFmpeg, ImageMagick,
 LibreOffice, Pandoc and Poppler do the work on this computer; `bash install.sh --convert` adds just those.
 
