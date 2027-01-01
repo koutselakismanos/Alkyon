@@ -1,4 +1,0 @@
-[Thumbnailer Entry]
-TryExec=pdftocairo
-Exec=sh -c 'pdftocairo -png -singlefile -scale-to "$1" "$2" - > "$3"' sh %s %i %o
-MimeType=application/pdf;

@@ -47,7 +47,6 @@ uninstall:
 	rm -f "$(SHARE)/backgrounds/alkyon-still.png"
 	for b in $(BINS) alkyon-session alkyon-migrate alkyon-update; do rm -f "$(BIN)/$$b"; done
 	rm -f "$(SHARE)/fish/vendor_conf.d/alkyon-done.fish"
-	rm -f "$(SHARE)/thumbnailers/alkyon-pdf.thumbnailer" "$(SHARE)/thumbnailers/alkyon-video.thumbnailer"
 	for f in $(APPS); do rm -f "$(SHARE)/applications/dev.alkyon.$$f.desktop"; done
 	for f in $(ICONS); do rm -f "$(SHARE)/icons/hicolor/scalable/apps/$$f"; done
 	rm -rf "$(SHARE)/icons/Alkyon" "$(SHARE)/alkyon/sounds"

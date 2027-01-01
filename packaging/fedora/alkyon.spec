@@ -196,7 +196,6 @@ fi
 %{_prefix}/lib/alkyon/
 %{_datadir}/applications/dev.alkyon.*.desktop
 %{_datadir}/backgrounds/alkyon-still.png
-%{_datadir}/thumbnailers/alkyon-*.thumbnailer
 %{_datadir}/fonts/alkyon/
 %{_datadir}/icons/hicolor/scalable/apps/dev.alkyon.*.svg
 %{_datadir}/wayland-sessions/alkyon-*.desktop
