@@ -194,7 +194,10 @@ impl Editor {
             }
         }
         sent.heard += 1;
-        if cut(now, &was) {
+        // GTK tells what is left before the new words are in.
+        let left = was.get(..was.len().saturating_sub(sent.edit.delete)).unwrap_or_default();
+        let half = sent.want.is_none() && sent.edit.delete > 0 && (now == left || !left.is_empty() && cut(now, left));
+        if half || cut(now, &was) {
         } else if let Some(more) = added(&was, now, TYPED) {
             sent.more.push_str(more);
         } else if !sent.more.is_empty() && was.char_indices().next_back().is_some_and(|(i, _)| cut(now, &was[..i])) {
@@ -453,6 +456,7 @@ mod tests {
             while way.front().is_some_and(|(due, _)| *due <= at) {
                 let Some((_, edit)) = way.pop_front() else { break };
                 text.truncate(text.len() - edit.delete);
+                told.push(text.clone());
                 text.push_str(&edit.insert);
                 told.push(text.clone());
             }
@@ -500,6 +504,8 @@ mod tests {
             assert_eq!(late("i will", gap, lag), "I will", "{gap} {lag}");
             assert_eq!(late("so teh other", gap, lag), "so the other", "{gap} {lag}");
         }
+        assert_eq!(late("i send tommorow", 10, 4), "I send tommorow");
+        assert_eq!(late("i dont ", 10, 4), "I don't ");
         // Whatever the app is like, a word is as it was typed or as it's fixed.
         for (gap, lag) in [(10, 1), (20, 1), (10, 4), (20, 5), (20, 9), (30, 20), (8, 2), (4, 2), (10, 25), (10, 60)] {
             let text = late("so i dont know teh way and i think so", gap, lag);
