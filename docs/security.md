@@ -179,9 +179,9 @@ And what's asked for is kept narrow:
 - **Thumbnails** from other apps' thumbnailers run inside `bwrap`, with no network, a
   read-only `/usr` and `/etc`, a clean environment and access only to the one file
   being previewed. Without `bwrap` installed, those thumbnails are skipped.
-- **3D and CAD files** are read by F3D, and DXF drawings by ezdxf, in the same kind of sandbox,
+- **3D and CAD files** are read by F3D, and DXF drawings by ezdxf, and KiCad files by `kicad-cli`, in the same kind of sandbox,
   which hands back pixels only. In Quick Look it may also use the graphics card (`/dev/dri` and
-  a read-only `/sys`). OBJ, glTF, FBX, Collada and 3DS files name other files next to them, so for
+  a read-only `/sys`). OBJ, glTF, FBX, Collada, 3DS and KiCad files name other files next to them, so for
   those the sandbox sees their folder, read-only.
 - **"Show in folder"** requests from other apps (`org.freedesktop.FileManager1`) are
   answered only while Digit runs. The paths they send are opened as files, never run.
