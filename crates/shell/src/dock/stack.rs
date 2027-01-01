@@ -11,7 +11,7 @@ use kit::motion;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
-/// How long the Trash icon swells after swallowing something, in µs.
+/// How long a stack icon swells after swallowing something, in µs.
 pub const GULP: i64 = 320_000;
 const FLY: i64 = 560_000;
 const TILE: f64 = 52.0;
@@ -21,7 +21,7 @@ const OPEN: f64 = 300.0;
 const STAGGER: f64 = 28.0;
 const CLOSE: f64 = 170.0;
 
-/// The Trash icon's swell `dt` µs after it swallowed something: 0 → 0.14 → 0.
+/// A stack icon's swell `dt` µs after it swallowed something: 0 → 0.14 → 0.
 pub fn gulp(dt: i64) -> f64 {
     if !(0..GULP).contains(&dt) {
         return 0.0;
@@ -334,7 +334,7 @@ pub fn open(st: &Shared, i: usize) {
     // Looking at the recent files answers the mark a finished download left here.
     {
         let app = st.borrow().app.clone();
-        app.seen.borrow_mut().insert(crate::done::DOWNLOADS.to_lowercase(), glib::real_time() / 1_000_000);
+        app.seen.borrow_mut().insert(crate::downloads::NAME.to_lowercase(), glib::real_time() / 1_000_000);
         super::badges(&app);
     }
     let now = glib::monotonic_time();
@@ -350,7 +350,7 @@ pub fn open(st: &Shared, i: usize) {
             kit::recent::list(MOST)
                 .into_iter()
                 .map(|r| {
-                    let thumb = r.icon.downcast_ref::<gio::FileIcon>().and_then(|f| f.file().path());
+                    let thumb = r.icon.downcast_ref::<gio::FileIcon>().and_then(|f| f.file().path()).or_else(|| picture(&r.path));
                     let icon = if thumb.is_some() { None } else { gio::prelude::IconExt::to_string(&r.icon).map(|s| s.to_string()) };
                     (r.path, r.name, icon, thumb)
                 })
@@ -361,6 +361,12 @@ pub fn open(st: &Shared, i: usize) {
         let Some(st) = weak.upgrade() else { return };
         show(&st, monitor, from, side, recent);
     });
+}
+
+/// A picture nobody has made a thumbnail of yet is its own, unless it's too big to read in passing.
+fn picture(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    let (kind, _) = gio::content_type_guess(Some(path), None);
+    (matches!(kind.as_str(), "image/png" | "image/jpeg" | "image/webp" | "image/gif") && path.metadata().is_ok_and(|m| m.len() < 24 << 20)).then(|| path.to_path_buf())
 }
 
 type Found = (std::path::PathBuf, String, Option<String>, Option<std::path::PathBuf>);
@@ -598,9 +604,10 @@ fn fold(m: Rc<RefCell<Stack>>, destroy: bool) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Into the Trash
+// Into the Trash and Recent Files
 
 struct Flight {
+    to: Kind,
     from: (f64, f64),
     size: f64,
     icon: Option<gdk::Paintable>,
@@ -630,17 +637,18 @@ pub fn flight_size(size: f64) -> f64 {
     size.clamp(48.0, 128.0)
 }
 
-/// Sends an icon from `at` (global logical coordinates) into the dock's Trash. False when the
-/// dock shows no Trash, so the caller knows nothing visible happened.
-pub fn fly(st: &Shared, at: (f64, f64), size: f64, icon: Option<gio::Icon>) -> bool {
+/// Sends an icon from `at` (global logical coordinates; the middle of the screen when unknown)
+/// into the dock's Trash or Recent Files. False when the dock doesn't show that one, so the
+/// caller knows nothing visible happened.
+pub fn fly(st: &Shared, to: Kind, at: Option<(f64, f64)>, size: f64, icon: Option<gio::Icon>) -> bool {
     let now = glib::monotonic_time();
     let (monitor, origin, hidden) = {
         let s = st.borrow();
-        if !s.items.iter().any(|i| i.kind == Kind::Trash) {
+        if !s.items.iter().any(|i| i.kind == to) {
             return false;
         }
         let hidden = s.shown.target() < 0.5;
-        if hidden && !s.trash_reveal {
+        if hidden && to == Kind::Trash && !s.trash_reveal {
             return false;
         }
         let Some(monitor) = s.window.monitor() else { return false };
@@ -656,11 +664,11 @@ pub fn fly(st: &Shared, at: (f64, f64), size: f64, icon: Option<gio::Icon>) -> b
         }
         super::settle(st);
     }
-    let from = (at.0 - origin.0, at.1 - origin.1);
+    let from = at.map_or((origin.2 / 2.0, origin.3 / 2.0), |at| (at.0 - origin.0, at.1 - origin.1));
     let inside = from.0 >= 0.0 && from.1 >= 0.0 && from.0 <= origin.2 && from.1 <= origin.3;
     if !inside || motion::reduced() {
-        // Nothing to fly across on this monitor: the Trash still takes it in.
-        st.borrow_mut().gulp = Some(now);
+        // Nothing to fly across on this monitor: the dock still takes it in.
+        st.borrow_mut().gulp = Some((to, now));
         kick(st);
         hide_later(st);
         return true;
@@ -689,9 +697,10 @@ pub fn fly(st: &Shared, at: (f64, f64), size: f64, icon: Option<gio::Icon>) -> b
     let mut f = fx.borrow_mut();
     // Several items leave together: let them follow each other in.
     let queued = f.flights.iter().filter(|q| now - q.start < 60_000).count() as i64;
-    let px = flight_size(size);
+    // A screenshot leaves at the size its card had.
+    let px = if to == Kind::Trash { flight_size(size) } else { size.clamp(48.0, 260.0) };
     let paintable = paintable(&f.paint, icon.as_ref(), px);
-    f.flights.push(Flight { from, size: px, icon: paintable, start: now + queued * 70_000, landed: false });
+    f.flights.push(Flight { to, from, size: px, icon: paintable, start: now + queued * 70_000, landed: false });
     true
 }
 
@@ -699,18 +708,18 @@ fn step(fx: &Rc<RefCell<Fx>>) -> glib::ControlFlow {
     let now = glib::monotonic_time();
     let (dock, landed, done, window) = {
         let mut f = fx.borrow_mut();
-        let mut landed = false;
+        let mut landed = None;
         for q in f.flights.iter_mut() {
             if !q.landed && now - q.start >= FLY {
                 q.landed = true;
-                landed = true;
+                landed = Some(q.to);
             }
         }
         f.flights.retain(|q| now - q.start < FLY + 16_000);
         (f.dock.upgrade(), landed, f.flights.is_empty(), f.window.clone())
     };
-    if landed && let Some(st) = &dock {
-        st.borrow_mut().gulp = Some(now);
+    if let (Some(kind), Some(st)) = (landed, &dock) {
+        st.borrow_mut().gulp = Some((kind, now));
         kick(st);
     }
     if done {
@@ -724,7 +733,7 @@ fn step(fx: &Rc<RefCell<Fx>>) -> glib::ControlFlow {
     glib::ControlFlow::Continue
 }
 
-/// A dock that slid in only for the Trash hides again once the swell has played, unless the
+/// A dock that slid in only for a flight hides again once the swell has played, unless the
 /// pointer came to it meanwhile.
 fn hide_later(st: &Shared) {
     if !st.borrow().trash_shown {
@@ -754,16 +763,16 @@ impl Fx {
         let Some(st) = self.dock.upgrade() else { return };
         let Ok(dock) = st.try_borrow() else { return };
         let now = glib::monotonic_time();
-        let Some(index) = dock.items.iter().position(|i| i.kind == Kind::Trash) else { return };
-        let Some((to, trash)) = point(&dock, index, now) else { return };
         for q in &self.flights {
+            let Some(index) = dock.items.iter().position(|i| i.kind == q.to) else { continue };
+            let Some((to, into)) = point(&dock, index, now) else { continue };
             let t = ((now - q.start) as f64 / FLY as f64).clamp(0.0, 1.0);
             if now < q.start {
                 continue;
             }
             let e = t * t * (3.0 - 2.0 * t);
             let (x, y) = arc(q.from, to, e);
-            let size = q.size + (trash * 0.45 - q.size) * e;
+            let size = q.size + (into * 0.45 - q.size) * e;
             let alpha = if t < 0.82 { 1.0 } else { 1.0 - (t - 0.82) / 0.18 };
             s.push_opacity(alpha.clamp(0.0, 1.0));
             match &q.icon {

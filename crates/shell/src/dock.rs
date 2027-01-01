@@ -199,13 +199,20 @@ struct State {
     /// An app dragged in from the app grid, held in place among the kept apps until it's let go
     /// (see `incoming`).
     incoming: Option<String>,
-    /// Slide a hidden dock in while something flies to the Trash; `trash_shown` marks that it did.
+    /// Slide a hidden dock in while something flies into it; `trash_shown` marks that it did.
     trash_reveal: bool,
     trash_shown: bool,
     trash_full: bool,
     trash_watch: Option<gio::FileMonitor>,
-    /// When the Trash last swallowed something that flew into it.
-    gulp: Option<i64>,
+    /// Which stack last swallowed something, and when.
+    gulp: Option<(Kind, i64)>,
+    /// Whether downloads and screenshots fly into Recent Files.
+    arrivals: bool,
+    /// What is downloading, with the bar that shows it on Recent Files.
+    load: Option<crate::downloads::Progress>,
+    bar: Tween,
+    level: Tween,
+    roll: bool,
     style: crate::art::Style,
     art: HashMap<String, gdk::Texture>,
     items: Vec<Item>,
@@ -729,6 +736,7 @@ pub fn apply(app: &Rc<App>) {
         s.recent = prefs.recent;
         s.apps = prefs.apps;
         s.trash_reveal = prefs.trash_reveal;
+        s.arrivals = prefs.arrivals;
         s.style = crate::art::Style::parse(&prefs.icons);
         s.icons.clear();
         s.art.clear();
@@ -786,7 +794,7 @@ pub fn badges(app: &App) {
 
 /// The notification name whose arrivals mark an item: Recent Files stands for downloads.
 fn mark_name(kind: Kind, name: &str) -> &str {
-    if kind == Kind::Recent { crate::done::DOWNLOADS } else { name }
+    if kind == Kind::Recent { crate::downloads::NAME } else { name }
 }
 
 fn counts(app: &App) -> HashMap<String, usize> {
@@ -811,7 +819,82 @@ pub fn folder_icon(glyph: &str, size: f64) -> Option<gio::Icon> {
 
 pub fn fly_to_trash(app: &Rc<App>, at: (f64, f64), size: f64, icon: Option<gio::Icon>) -> bool {
     let _ = app;
-    current().is_some_and(|st| stack::fly(&st, at, size, icon))
+    current().is_some_and(|st| stack::fly(&st, Kind::Trash, Some(at), size, icon))
+}
+
+/// Something new flies from `from` (global, the middle of the screen when unknown) into Recent
+/// Files. Returns whether it does.
+pub fn arrive(from: Option<(f64, f64)>, size: f64, icon: Option<gio::Icon>) -> bool {
+    let Some(st) = current() else { return false };
+    let hidden = {
+        let s = st.borrow();
+        if !s.arrivals {
+            drop(s);
+            swallow();
+            return false;
+        }
+        s.shown.target() < 0.5
+    };
+    if !hidden {
+        return stack::fly(&st, Kind::Recent, from, size, icon);
+    }
+    // A hidden dock comes out for it, but never over a game or a film.
+    glib::spawn_future_local(async move {
+        if !gio::spawn_blocking(|| kit::wm::windows().iter().any(|w| w.focused && w.fullscreen)).await.unwrap_or(true) {
+            stack::fly(&st, Kind::Recent, from, size, icon);
+        }
+    });
+    true
+}
+
+/// Recent Files took something in without a flight.
+pub fn swallow() {
+    let Some(st) = current() else { return };
+    st.borrow_mut().gulp = Some((Kind::Recent, glib::monotonic_time()));
+    kick(&st);
+}
+
+/// Shows on Recent Files how far the downloads are, or that there are none left.
+pub fn loading(load: Option<crate::downloads::Progress>) {
+    let Some(st) = current() else { return };
+    let roll = {
+        let mut s = st.borrow_mut();
+        if s.load == load {
+            return;
+        }
+        let now = glib::monotonic_time();
+        match &load {
+            Some(p) => {
+                if s.load.is_none() {
+                    s.level = Tween::still(0.0);
+                }
+                s.level.go(p.done.unwrap_or(0.0), now, 900, motion::STANDARD);
+                s.bar.go(1.0, now, 200, motion::STANDARD);
+            }
+            None => {
+                s.level.go(1.0, now, 160, motion::STANDARD);
+                s.bar.after(0.0, now, 160, 240, motion::STANDARD);
+            }
+        }
+        s.load = load;
+        let roll = !s.roll && s.rolling();
+        s.roll |= roll;
+        roll
+    };
+    kick(&st);
+    if roll {
+        // Nothing says how long it takes: the bar keeps moving, at a pace that costs little.
+        let weak = Rc::downgrade(&st);
+        glib::timeout_add_local(Duration::from_millis(40), move || {
+            let Some(st) = weak.upgrade() else { return glib::ControlFlow::Break };
+            let Ok(mut s) = st.try_borrow_mut() else { return glib::ControlFlow::Continue };
+            s.roll = s.rolling();
+            if s.roll && s.shown.target() > 0.5 && !motion::reduced() {
+                s.paint.queue_draw();
+            }
+            if s.roll { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+        });
+    }
 }
 
 /// Follow the trash so its dock icon shows whether it holds anything.
@@ -981,6 +1064,11 @@ fn build(app: &Rc<App>, geo: Geo, monitor: Option<&gdk::Monitor>, output: String
         trash_full: false,
         trash_watch: None,
         gulp: None,
+        arrivals: true,
+        load: None,
+        bar: Tween::still(0.0),
+        level: Tween::still(0.0),
+        roll: false,
         style: crate::art::Style::Light,
         art: HashMap::new(),
         items: Vec::new(),
@@ -1156,7 +1244,7 @@ fn wire(st: &Shared) {
             if ok {
                 kit::trash::put(paths);
                 if let Some(st) = weak.upgrade() {
-                    st.borrow_mut().gulp = Some(glib::monotonic_time());
+                    st.borrow_mut().gulp = Some((Kind::Trash, glib::monotonic_time()));
                     kick(&st);
                 }
             }
@@ -1926,8 +2014,8 @@ fn kick(st: &Shared) {
         if motion::reduced() {
             s.lively.still();
         }
-        let gulping = s.gulp.is_some_and(|t| now - t < stack::GULP);
-        let busy = gulping || [&s.magnify, &s.shown, &s.tip].iter().any(|t| !t.settled(now))
+        let gulping = s.gulp.is_some_and(|(_, t)| now - t < stack::GULP);
+        let busy = gulping || [&s.magnify, &s.shown, &s.tip, &s.bar, &s.level].iter().any(|t| !t.settled(now))
             || s.slide.values().chain(s.appear.values()).chain(s.away.values()).any(|t| !t.settled(now))
             || s.landing.as_ref().is_some_and(|(_, t)| !t.settled(now))
             || s.lively.busy(now);
@@ -2097,7 +2185,7 @@ impl State {
             self.draw_item(s, item, a + slide, c + rise, *size, 1.0, &pal, now);
             self.draw_mark(s, &item.key, a + slide + size / 2.0, off, &pal, now);
             if self.hover == Some(i) {
-                let tip = if self.badges && item.badge > 0 { format!("{} · {} new notification{}", item.name, item.badge, if item.badge == 1 { "" } else { "s" }) } else { item.name.clone() };
+                let tip = if let Some(load) = self.load.as_ref().filter(|_| item.kind == Kind::Recent) { load.text.clone() } else if self.badges && item.badge > 0 { format!("{} · {} new notification{}", item.name, item.badge, if item.badge == 1 { "" } else { "s" }) } else { item.name.clone() };
                 self.draw_tip(s, &tip, a + slide + size / 2.0, c + size, &pal, self.tip.value(now).clamp(0.0, 1.0));
             }
         }
@@ -2159,7 +2247,7 @@ impl State {
     #[allow(clippy::too_many_arguments)]
     fn draw_item(&self, s: &gtk::Snapshot, item: &Item, a: f64, c: f64, size: f64, alpha: f64, pal: &kit::palette::Palette, now: i64) {
         let grow = self.appear.get(&item.key).map_or(1.0, |t| t.value(now).clamp(0.0, 1.0));
-        let gulp = if item.kind == Kind::Trash { self.gulp.map_or(0.0, |t| stack::gulp(now - t)) } else { 0.0 };
+        let gulp = self.gulp.filter(|(k, _)| *k == item.kind).map_or(0.0, |(_, t)| stack::gulp(now - t));
         let shown = size * (0.4 + 0.6 * grow) * (1.0 + gulp) * self.lively.scale(&item.key, now);
         let (a, c) = (a + (size - shown) / 2.0, c + (size - shown) / 2.0);
         let (x, y, w, _) = self.map(a, c, shown, shown);
@@ -2170,6 +2258,9 @@ impl State {
         let away = self.away.get(&item.key).map_or(0.0, |t| t.value(now));
         s.push_opacity((1.0 - 0.5 * away) * self.lively.opacity(&item.key, now));
         self.draw_icon(s, item, x, y, w, pal);
+        if item.kind == Kind::Recent {
+            self.draw_bar(s, x, y, w, now);
+        }
         s.pop();
         if self.badges && item.badge > 0 {
             let text = if item.badge > 99 { "99+".to_string() } else { item.badge.to_string() };
@@ -2185,6 +2276,33 @@ impl State {
         if alpha < 0.999 {
             s.pop();
         }
+    }
+
+    fn rolling(&self) -> bool {
+        self.load.as_ref().is_some_and(|p| p.done.is_none())
+    }
+
+    /// How far the downloads are, along the foot of the icon.
+    fn draw_bar(&self, s: &gtk::Snapshot, x: f64, y: f64, w: f64, now: i64) {
+        let shown = self.bar.value(now);
+        if shown < 0.01 {
+            return;
+        }
+        let ink = |v: f64| kit::palette::Rgb::new(v, v, v);
+        let (bw, bh) = ((w * 0.66).round(), (w * 0.15).round().max(5.0));
+        let (bx, by) = ((x + (w - bw) / 2.0).round(), (y + w * 0.7).round());
+        s.push_opacity(shown);
+        draw::fill(s, &draw::round(bx, by, bw, bh, bh / 2.0), ink(0.0).alpha(0.6));
+        let (bx, by, bw, bh) = (bx + 1.5, by + 1.5, bw - 3.0, bh - 3.0);
+        let (from, len) = if self.rolling() {
+            // There and back again, slowing at the ends.
+            let t = if motion::reduced() { 0.5 } else { 0.5 - 0.5 * (now as f64 / 1_600_000.0 * std::f64::consts::TAU).cos() };
+            (t * bw * 0.62, bw * 0.38)
+        } else {
+            (0.0, bh + (bw - bh) * self.level.value(now).clamp(0.0, 1.0))
+        };
+        draw::fill(s, &draw::round(bx + from, by, len, bh, bh / 2.0), ink(1.0).alpha(1.0));
+        s.pop();
     }
 
     fn draw_tip(&self, s: &gtk::Snapshot, text: &str, center: f64, far: f64, pal: &kit::palette::Palette, tip: f64) {

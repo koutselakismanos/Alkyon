@@ -689,6 +689,15 @@ pub fn place(id: u64, zone: Zone, output: &str) -> bool {
         && hypr_dispatch(&format!("movewindowpixel exact {x} {y},{address}"), &format!(r#"hl.dsp.window.move({{ x = {x}, y = {y}, relative = false, window = "{address}" }})"#))
 }
 
+/// Where the pointer is, across all screens.
+pub fn pointer() -> Option<(f64, f64)> {
+    if which() != Wm::Hyprland {
+        return None;
+    }
+    let at = hypr_json("cursorpos")?;
+    at["x"].as_f64().zip(at["y"].as_f64())
+}
+
 /// Where the pointer is on `output`, from its top left corner.
 pub fn pointer_on(output: &str) -> Option<(f64, f64)> {
     if which() != Wm::Hyprland {

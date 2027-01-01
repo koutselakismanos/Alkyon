@@ -1212,7 +1212,9 @@ fn dock(body: &gtk::Box, t: &toml::Table) {
         dock.append(&row);
     }
     toggle(&dock, "apps", "Apps button", &kit::keybinds::shown("appgrid").map_or(String::new(), |k| format!("{k} opens them too")), "dock_apps", prefs::get_bool(t, "dock_apps", true));
-    toggle(&dock, "history", "Recent files", "", "dock_recent", prefs::get_bool(&t, "dock_recent", true));
+    let recent = toggle(&dock, "history", "Recent files", "", "dock_recent", prefs::get_bool(&t, "dock_recent", true));
+    let arrivals = toggle(&dock, "download", "Show new files arriving", "Downloads and screenshots fly into Recent files", "dock_arrivals", prefs::get_bool(&t, "dock_arrivals", true));
+    when_on(&recent, &arrivals);
     toggle(&dock, "notifications", "Notification badges", "", "dock_badges", prefs::get_bool(&t, "dock_badges", true));
 }
 

@@ -7,11 +7,14 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 const STAYS: std::time::Duration = std::time::Duration::from_secs(6);
+const EDGE: i32 = 16;
 const MAX: (f64, f64) = (240.0, 160.0);
 const MIN: (i32, i32) = (132, 84);
 
 struct Card {
     window: gtk::Window,
+    /// The saved file, which the card takes along to Recent Files when its time is up.
+    saved: Option<PathBuf>,
     timer: RefCell<Option<glib::SourceId>>,
     over: Cell<bool>,
     dragging: Cell<bool>,
@@ -39,6 +42,22 @@ fn close_if(card: &std::rc::Weak<Card>) {
     }
 }
 
+/// Its time is up: it flies into Recent Files on the dock, or just goes.
+fn leave(card: &std::rc::Weak<Card>) {
+    let Some(found) = card.upgrade() else { return };
+    let at = found.window.surface().and_then(|s| s.display().monitor_at_surface(&s)).map(|m| m.geometry());
+    let (Some(path), Some(screen)) = (&found.saved, at) else { return close_if(card) };
+    let (w, h) = (found.window.width(), found.window.height());
+    let (x, y) = (screen.x() + screen.width() - EDGE - w / 2, screen.y() + screen.height() - EDGE - h / 2);
+    let words = ["recent-fly".to_string(), x.to_string(), y.to_string(), (w.max(h) - 32).to_string(), path.to_string_lossy().into_owned()];
+    let card = card.clone();
+    glib::spawn_future_local(async move {
+        // Answered once it is on its way, so the card hands over without a gap.
+        let _ = gio::spawn_blocking(move || kit::tell::shell(&words)).await;
+        close_if(&card);
+    });
+}
+
 /// Counts down again from the start, unless the pointer holds the card.
 fn wait(card: &Rc<Card>) {
     if let Some(id) = card.timer.take() {
@@ -52,7 +71,7 @@ fn wait(card: &Rc<Card>) {
         if let Some(card) = weak.upgrade() {
             card.timer.take();
         }
-        close_if(&weak);
+        leave(&weak);
     });
     card.timer.replace(Some(id));
 }
@@ -87,8 +106,8 @@ pub fn show(app: &gtk::Application, tex: &gdk::Texture, path: PathBuf, saved: bo
     window.set_keyboard_mode(KeyboardMode::None);
     window.set_anchor(Edge::Bottom, true);
     window.set_anchor(Edge::Right, true);
-    window.set_margin(Edge::Bottom, 16);
-    window.set_margin(Edge::Right, 16);
+    window.set_margin(Edge::Bottom, EDGE);
+    window.set_margin(Edge::Right, EDGE);
     let monitor = gdk::Display::default().and_then(|d| d.monitors().iter::<gdk::Monitor>().flatten().find(|m| m.connector().as_deref() == Some(output)));
     if monitor.is_some() {
         window.set_monitor(monitor.as_ref());
@@ -128,7 +147,7 @@ pub fn show(app: &gtk::Application, tex: &gdk::Texture, path: PathBuf, saved: bo
     body.add_css_class("moves");
     window.set_child(Some(&body));
 
-    let card = Rc::new(Card { window: window.clone(), timer: RefCell::new(None), over: Cell::new(false), dragging: Cell::new(false), _hold: app.hold() });
+    let card = Rc::new(Card { window: window.clone(), saved: saved.then(|| path.clone()), timer: RefCell::new(None), over: Cell::new(false), dragging: Cell::new(false), _hold: app.hold() });
     CARD.with(|c| c.replace(Some(card.clone())));
 
     let motion = gtk::EventControllerMotion::new();

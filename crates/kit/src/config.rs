@@ -44,6 +44,8 @@ pub struct Config {
     pub dock_drag_to_open: bool,
     pub dock_trash: bool,
     pub dock_recent: bool,
+    /// Downloads and screenshots fly into Recent Files.
+    pub dock_arrivals: bool,
     pub dock_trash_reveal: bool,
     pub dock_badges: bool,
     pub dock_icons: String,
@@ -230,6 +232,7 @@ impl Default for Config {
             dock_drag_to_open: false,
             dock_trash: true,
             dock_recent: true,
+            dock_arrivals: true,
             dock_trash_reveal: true,
             dock_badges: true,
             dock_icons: "light".into(),
