@@ -735,7 +735,7 @@ pub fn sections(page: &str) -> &'static [Section] {
         "dock" => &[dock],
         "notch" => &[notch, menu_bar, workspaces],
         "desktop" => &[crate::wallpaper::section_for, desktop, desktop_effects, screen_edges],
-        "spotlight" => &[search, quick_ask, scopes, clipboard],
+        "spotlight" => &[search, quick_ask, helper, scopes, clipboard],
         "compositor" => &[session],
         "displays" => &[night_light],
         "power" => &[power, crate::battery::section_for],
@@ -2606,6 +2606,30 @@ fn quick_ask(body: &gtk::Box, t: &toml::Table) {
     end.append(&entry);
     card.append(&row);
     toggle(&card, "search", "Offer answers in search", "When what you type reads like a question", OFFER, prefs::get_bool(t, OFFER, OFFER_DEFAULT));
+}
+
+fn helper(body: &gtk::Box, t: &toml::Table) {
+    use kit::helper::{AUTO, AUTO_DEFAULT, LEAD, LEADS, SHOW, SHOW_DEFAULT};
+    let card = section(body, "Helper");
+    let how = match keys("helper") {
+        Some(k) => format!("{k} or a click on it starts it. It leads your Claude Code and Codex projects: say what you want done"),
+        None => "Click it and say what you want done. It leads your Claude Code and Codex projects".into(),
+    };
+    toggle(&card, "raven", "Kingfisher on the desktop", &how, SHOW, prefs::get_bool(t, SHOW, SHOW_DEFAULT));
+    choice(&card, "psychology", "Who decides", "Chooses the projects and puts their answers together. This computer is private but makes more mistakes", LEAD, &LEADS, kit::helper::lead(t));
+    let (row, end) = ui::row(Some("download"), "Local model", "Opens a terminal and installs the model for This computer: 3 GB to download, and about 4 GB of memory while it decides");
+    let set_up = ui::button("Set up…", "");
+    set_up.connect_clicked(|_| {
+        let argv = kit::ask::setup(&kit::ask::Who::Local(kit::helper::LOCAL.into()));
+        let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
+        match gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE) {
+            Ok(_) => ui::aside(),
+            Err(e) => ui::fail(&e.to_string()),
+        }
+    });
+    end.append(&set_up);
+    card.append(&row);
+    toggle(&card, "send", "Send by itself", "It chooses the projects and starts them, with a moment to stop it. Off, it shows you first", AUTO, prefs::get_bool(t, AUTO, AUTO_DEFAULT));
 }
 
 /// Spotlight's search shortcuts: key, name and when they're offered. Keep in step with
