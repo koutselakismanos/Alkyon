@@ -672,8 +672,8 @@ fn hhmm(s: &str) -> bool {
 }
 
 fn icon_themes() -> Vec<String> {
-    let mut dirs = vec![std::path::PathBuf::from("/usr/share/icons"), glib::user_data_dir().join("icons"), glib::home_dir().join(".icons")];
-    dirs.dedup();
+    let mut dirs: Vec<_> = glib::system_data_dirs().into_iter().map(|d| d.join("icons")).collect();
+    dirs.extend([glib::user_data_dir().join("icons"), glib::home_dir().join(".icons")]);
     let mut out: Vec<String> = Vec::new();
     for d in dirs {
         let Ok(entries) = std::fs::read_dir(d) else { continue };
@@ -939,14 +939,17 @@ fn scheme_choice(card: &gtk::Box, t: &toml::Table) {
 
 /// Icon themes, with a few of the chosen one's icons beside the choice.
 fn icon_theme_choice(card: &gtk::Box, t: &toml::Table) {
-    let themes = icon_themes();
+    let own = kit::appearance::default_icons();
+    let mut themes = icon_themes();
+    // Our own theme is the default, so it is listed once, first.
+    themes.retain(|n| n != kit::appearance::OWN_ICONS);
     let chosen = t.get("icon_theme").and_then(|v| v.as_str()).map(str::to_string);
-    let mut names: Vec<String> = vec!["System default".into()];
+    let mut names: Vec<String> = vec![if own == kit::appearance::OWN_ICONS { own.into() } else { "System default".into() }];
     names.extend(themes.iter().cloned());
     let labels: Vec<&str> = names.iter().map(String::as_str).collect();
     let at = chosen.as_ref().and_then(|c| themes.iter().position(|n| n == c)).map_or(0, |i| i + 1);
     let shown = names.clone();
-    previewed(card, "interests", "Icon theme", "", &labels, at, move |i| icon_preview(if i == 0 { "Adwaita" } else { &shown[i] }), move |i, _| {
+    previewed(card, "interests", "Icon theme", "", &labels, at, move |i| icon_preview(if i == 0 { own } else { &shown[i] }), move |i, _| {
         let r = if i == 0 { prefs::unset("icon_theme") } else { themes.get(i - 1).map_or(Ok(()), |n| prefs::set("icon_theme", toml::Value::String(n.clone()))) };
         match r {
             Ok(()) => true,
@@ -1227,8 +1230,8 @@ fn dock_icons(style: &'static str, apps: &[(String, gio::Icon)]) -> gtk::Widget 
     row.append(&inner);
     let Some(display) = gtk::gdk::Display::default() else { return row.upcast() };
     let parsed = kit::art::Style::parse(style);
-    // Styled icons start from the apps' original artwork, as the dock does.
-    let theme = if parsed == kit::art::Style::Native { gtk::IconTheme::for_display(&display) } else { named_theme("Adwaita").unwrap_or_else(|| gtk::IconTheme::for_display(&display)) };
+    // Styled icons start from our own set or the apps' original artwork, as the dock does.
+    let theme = if parsed == kit::art::Style::Native { gtk::IconTheme::for_display(&display) } else { named_theme(kit::appearance::styled_icons(&kit::appearance::icon_theme(&prefs::read()))).unwrap_or_else(|| gtk::IconTheme::for_display(&display)) };
     let accent = kit::palette::Rgb::hex(&kit::style::ink().accent).unwrap_or(kit::palette::Rgb::new(0.55, 0.72, 0.95));
     for (id, icon) in apps {
         let paintable = theme.lookup_by_gicon(icon, PX, 1, gtk::TextDirection::Ltr, gtk::IconLookupFlags::empty());

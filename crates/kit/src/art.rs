@@ -288,6 +288,8 @@ fn compose(s: &gtk::Snapshot, icon: Option<&gdk::Paintable>, look: Look, size: f
         }
     }
     s.append_linear_gradient(&bounds, &graphene::Point::new(0.0, y0 as f32), &graphene::Point::new(0.0, (y0 + tile * 0.5) as f32), &[stop(0.0, white.alpha(0.22)), stop(1.0, white.alpha(0.0))]);
+    // A hairline inside the edge, half of it cut off, so a white plate still shows on a light dock.
+    s.append_stroke(&path, &gsk::Stroke::new((size * 0.035).max(2.0) as f32), &gdk::RGBA::new(0.0, 0.0, 0.0, 0.13));
     s.pop();
 }
 
