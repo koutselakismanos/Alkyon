@@ -144,7 +144,8 @@ fn ask(t: &Thumbnailer, path: &Path, uri: &str, n: i32, out: &Path) -> bool {
     let size = n.to_string();
     let mut argv: Vec<String> = Vec::new();
     for a in &t.exec {
-        argv.push(a.replace("%%", "\u{1}").replace("%i", &input).replace("%u", uri).replace("%o", &target.to_string_lossy()).replace("%r", &target.with_extension("").to_string_lossy()).replace("%s", &size).replace('\u{1}', "%"));
+        // The name goes in last: one like "50%off.pdf" isn't for filling in.
+        argv.push(a.replace("%%", "\u{1}").replace("%u", uri).replace("%o", &target.to_string_lossy()).replace("%r", &target.with_extension("").to_string_lossy()).replace("%s", &size).replace('\u{1}', "%").replace("%i", &input));
     }
     let mut cmd = std::process::Command::new("bwrap");
     cmd.args(["--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]);
@@ -210,7 +211,7 @@ mod tests {
     fn a_thumbnailer_that_fails_leaves_it_to_the_next() {
         // Needs the sandbox and FFmpeg or Poppler; nothing is read from or kept in the real cache.
         let dir = tempfile::tempdir().unwrap();
-        let (pdf, out) = (dir.path().join("a b.pdf"), dir.path().join("out.png"));
+        let (pdf, out) = (dir.path().join("a 50%off.pdf"), dir.path().join("out.png"));
         std::fs::write(&pdf, "%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 200]>>endobj\ntrailer<</Root 1 0 R>>\n").unwrap();
         let broken = Thumbnailer { exec: vec!["false".into()], mimes: Vec::new() };
         assert!(!ask(&broken, &pdf, "", 128, &out) && !out.exists());

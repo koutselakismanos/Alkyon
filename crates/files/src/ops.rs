@@ -91,6 +91,8 @@ pub enum Plan {
 
 thread_local! {
     static UNDO: RefCell<Vec<Undo>> = const { RefCell::new(Vec::new()) };
+    /// Counts the changes to `UNDO`, so a message's Undo only ever takes back what it told of.
+    static UNDONE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static ASKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Keeps Files running while the clipboard holds what it copied, see `keep_clipboard`.
     static KEEP: RefCell<Option<gio::ApplicationHoldGuard>> = const { RefCell::new(None) };
@@ -117,7 +119,68 @@ fn keep_clipboard(clipboard: &gdk::Clipboard) {
     }
 }
 
+fn undo_moved_on() {
+    UNDONE.with(|n| n.set(n.get() + 1));
+    crate::undo_moved_on();
+}
+
+/// Says `message` with an Undo button for the newest `n` things to undo, as long as they still are.
+fn offer_undo(message: &str, n: usize) {
+    let at = UNDONE.get();
+    crate::toast_undo(message, move || {
+        if UNDONE.get() != at {
+            return;
+        }
+        if n == 1 {
+            undo();
+        } else {
+            undo_renames(n);
+        }
+    });
+}
+
+/// Takes back a batch rename at once, by way of names of no one's, as it was made: names that
+/// swapped places would be taken one at a time.
+fn undo_renames(n: usize) {
+    let renamed: Vec<Undo> = UNDO.with(|s| {
+        let mut s = s.borrow_mut();
+        let from = s.len().saturating_sub(n);
+        s.split_off(from)
+    });
+    undo_moved_on();
+    let mut temps = Vec::new();
+    let mut failed = 0;
+    for (i, u) in renamed.into_iter().enumerate() {
+        let Undo::Renamed(file, old) = u else { continue };
+        match file.set_display_name(&format!(".alkyon-rename-{i}-{}", glib::random_int()), None::<&gio::Cancellable>) {
+            Ok(t) => temps.push((t, old, file)),
+            Err(_) => failed += 1,
+        }
+    }
+    for (t, old, now) in temps {
+        let taken = t.parent().is_some_and(|p| exists(&p.child(&old), None));
+        if taken || t.set_display_name(&old, None::<&gio::Cancellable>).is_err() {
+            failed += 1;
+            let _ = now.basename().map(|b| t.set_display_name(&b.to_string_lossy(), None::<&gio::Cancellable>));
+        }
+    }
+    if failed > 0 {
+        crate::toast(&format!("{failed} item(s) kept their new names"));
+    }
+    crate::refresh_all();
+}
+
+/// What a move or a trashing of `files` did, as a message: "Moved “name”" or "Moved 2 items".
+fn moved_message(names: &[String], trashed: bool) -> String {
+    let what = match names {
+        [one] => format!("“{one}”"),
+        many => format!("{} items", many.len()),
+    };
+    if trashed { format!("Moved {what} to Trash") } else { format!("Moved {what}") }
+}
+
 fn push_undo(u: Undo) {
+    undo_moved_on();
     UNDO.with(|s| {
         let mut s = s.borrow_mut();
         s.push(u);
@@ -130,7 +193,15 @@ fn push_undo(u: Undo) {
 /// Takes back the undo of making `path`, once that file is gone again by other means.
 pub fn forget_made(path: &std::path::Path) {
     let gone = gio::File::for_path(path);
-    UNDO.with(|s| s.borrow_mut().retain(|u| !matches!(u, Undo::Created(files) if files.len() == 1 && files[0].equal(&gone))));
+    let dropped = UNDO.with(|s| {
+        let mut s = s.borrow_mut();
+        let before = s.len();
+        s.retain(|u| !matches!(u, Undo::Created(files) if files.len() == 1 && files[0].equal(&gone)));
+        before != s.len()
+    });
+    if dropped {
+        undo_moved_on();
+    }
 }
 
 /// What kind of file `f` is, as a content type.
@@ -191,6 +262,12 @@ fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box
     let mut after = after;
     // What these make is the thing to look at next.
     let select = matches!(plan, Plan::Extract { .. } | Plan::Convert(..));
+    // A move or a trashing you asked for offers to undo it; undoing one doesn't.
+    let moving = match &plan {
+        Plan::Move(files, _) => Some((files.clone(), false)),
+        Plan::Trash(files) if label != "Undoing" => Some((files.clone(), true)),
+        _ => None,
+    };
     let mut seen = std::collections::HashSet::new();
     let flights = match &plan {
         Plan::Trash(files) => crate::panes().iter().flat_map(|p| p.trash_flights(files)).filter(|flight| seen.insert(flight.uri.clone())).take(3).collect(),
@@ -251,11 +328,22 @@ fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box
         if matches!(undo, Some(Undo::Trashed(_))) {
             kit::sounds::play(kit::sounds::TRASH);
         }
+        // What went is no longer where it was.
+        let offer = moving.as_ref().zip(undo.as_ref()).map(|((files, trashed), _)| {
+            let mut went: Vec<String> = files.iter().filter(|f| !exists(f, None)).map(name).collect();
+            if went.is_empty() {
+                went = files.iter().map(name).collect();
+            }
+            moved_message(&went, *trashed)
+        });
         if let Some(u) = undo {
             if select && let Undo::Created(files) = &u && let Some(file) = files.first() {
                 crate::select_later(file);
             }
             push_undo(u);
+        }
+        if let Some(message) = offer.filter(|_| errors.is_empty()) {
+            offer_undo(&message, 1);
         }
         if !errors.is_empty() {
             crate::toast(&if errors.len() == 1 { errors[0].clone() } else { format!("{} (+{} more problems)", errors[0], errors.len() - 1) });
@@ -873,6 +961,7 @@ pub fn undo() {
         crate::toast("Nothing to undo");
         return;
     };
+    undo_moved_on();
     match u {
         Undo::Created(files) => run("Undoing", Plan::Trash(files)),
         Undo::Moved(pairs) => run("Undoing", Plan::Pairs(pairs.into_iter().map(|(a, b)| (b, a)).collect())),
@@ -1171,7 +1260,8 @@ pub fn ask_name(title: &str, initial: &str, action: &str, select_stem: bool, ext
     }
 }
 
-pub fn rename(info: &gio::FileInfo, new: &str) -> bool {
+/// `offer` says whether to say so with an Undo button.
+pub fn rename(info: &gio::FileInfo, new: &str, offer: bool) -> bool {
     let Some(file) = file_of(info) else { return false };
     let old = info.display_name().to_string();
     if let Err(error) = crate::pane::validate_name(new, false) {
@@ -1187,6 +1277,9 @@ pub fn rename(info: &gio::FileInfo, new: &str) -> bool {
     match file.set_display_name(new, None::<&gio::Cancellable>) {
         Ok(renamed) => {
             push_undo(Undo::Renamed(renamed.clone(), old));
+            if offer {
+                offer_undo(&format!("Renamed to “{new}”"), 1);
+            }
             crate::select_later(&renamed);
             true
         }
@@ -1605,6 +1698,8 @@ pub fn batch_rename(infos: Vec<gio::FileInfo>) {
             }
         }
         let mut failed = 0;
+        let mut done_names = Vec::new();
+        let all = temps.len() == files.iter().zip(&names).zip(&new).filter(|((_, a), b)| a != b).count();
         for (t, i) in temps {
             let target = t.parent().map(|p| p.child(&new[i]));
             let taken = target.as_ref().is_some_and(|x| x.query_exists(None::<&gio::Cancellable>));
@@ -1612,6 +1707,7 @@ pub fn batch_rename(infos: Vec<gio::FileInfo>) {
             match t.set_display_name(&name, None::<&gio::Cancellable>) {
                 Ok(done) => {
                     if !taken {
+                        done_names.push(new[i].clone());
                         push_undo(Undo::Renamed(done, names[i].clone()));
                     } else {
                         failed += 1;
@@ -1622,6 +1718,12 @@ pub fn batch_rename(infos: Vec<gio::FileInfo>) {
         }
         if failed > 0 {
             crate::toast(&format!("{failed} item(s) kept their names because the new name was taken"));
+        } else if all && !done_names.is_empty() {
+            let message = match done_names.as_slice() {
+                [one] => format!("Renamed to “{one}”"),
+                many => format!("Renamed {} items", many.len()),
+            };
+            offer_undo(&message, done_names.len());
         }
         crate::refresh_all();
         ww.close();
@@ -2151,6 +2253,22 @@ mod tests {
         let t = Scratch::new("dangling");
         std::os::unix::fs::symlink(t.0.join("gone"), t.0.join("name")).unwrap();
         assert_eq!(unique(&file(&t.0), "name").path().unwrap(), t.0.join("name (2)"));
+    }
+
+    #[test]
+    fn taking_back_a_batch_rename_works_when_names_swapped_places() {
+        let t = Scratch::new("swapped");
+        // As a batch rename left them: each holds what the other's name held.
+        std::fs::write(t.0.join("a"), "b's").unwrap();
+        std::fs::write(t.0.join("b"), "a's").unwrap();
+        push_undo(Undo::Renamed(file(&t.0.join("a")), "b".into()));
+        push_undo(Undo::Renamed(file(&t.0.join("b")), "a".into()));
+        undo_renames(2);
+        assert_eq!(std::fs::read_to_string(t.0.join("a")).unwrap(), "a's");
+        assert_eq!(std::fs::read_to_string(t.0.join("b")).unwrap(), "b's");
+        assert!(UNDO.with(|s| s.borrow().is_empty()));
+        assert_eq!(moved_message(&["x".into()], true), "Moved “x” to Trash");
+        assert_eq!(moved_message(&["x".into(), "y".into()], false), "Moved 2 items");
     }
 
     #[test]
