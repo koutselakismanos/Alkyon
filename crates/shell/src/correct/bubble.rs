@@ -12,6 +12,8 @@ use std::os::fd::{AsFd, FromRawFd, OwnedFd};
 use std::time::{Duration, Instant};
 use wayland_client::protocol::{wl_buffer, wl_compositor, wl_shm, wl_shm_pool, wl_surface};
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
+use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1, wp_fractional_scale_v1::{self as fine, WpFractionalScaleV1}};
+use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
 use wayland_protocols_misc::zwp_input_method_v2::client::{zwp_input_method_v2::ZwpInputMethodV2, zwp_input_popup_surface_v2::{self as popup, ZwpInputPopupSurfaceV2}};
 
 const FRAME: Duration = Duration::from_millis(16);
@@ -22,9 +24,11 @@ const LINE_IN: f64 = 0.18;
 const LINE_OUT: f64 = 0.4;
 /// Wider than what is left of the screen after any cursor.
 const STRIP: f64 = 4096.0;
-/// Room around the pill for its shadow.
-const EDGE: f64 = 14.0;
-const TOP: f64 = 5.0;
+/// Room around the pill for its shadow, which mostly falls below it. What is left of it keeps it
+/// away from the cursor.
+const EDGE: f64 = 8.0;
+const TOP: f64 = 6.0;
+const BELOW: f64 = 22.0;
 const H: f64 = 34.0;
 const CHIP: f64 = 26.0;
 const INSET: f64 = (H - CHIP) / 2.0;
@@ -66,6 +70,95 @@ impl Look {
     }
 }
 
+/// The pill laid out: its size with the room around it, and each chip's place, key and text.
+struct Pill {
+    w: f64,
+    h: f64,
+    spots: Vec<(f64, f64)>,
+    chips: Vec<(bool, pango::Layout, pango::Layout)>,
+}
+
+impl Look {
+    fn text(&self, cr: &cairo::Context, text: &str, font: &str, px: f64, weight: i32) -> pango::Layout {
+        let l = paint::layout(cr, text, font);
+        let mut font = pango::FontDescription::from_string(font);
+        font.set_absolute_size(px * pango::SCALE as f64);
+        font.set_variations(Some(&format!("wght={weight}")));
+        l.set_font_description(Some(&font));
+        l
+    }
+
+    fn pill(&self, chips: &[Chip]) -> Option<Pill> {
+        let blank = cairo::ImageSurface::create(cairo::Format::ARgb32, 1, 1).ok()?;
+        let cr = cairo::Context::new(&blank).ok()?;
+        let (mut x, mut spots, mut laid) = (EDGE + INSET, Vec::new(), Vec::new());
+        for chip in chips {
+            let key = self.text(&cr, &chip.key, "Rubik", 11.0, 500);
+            let text = self.text(&cr, &chip.text, &self.font, 14.0, 420);
+            let w = 9.0 + f64::from(key.pixel_size().0) + 6.0 + f64::from(text.pixel_size().0) + 11.0;
+            spots.push((x, w));
+            laid.push((chip.sure, key, text));
+            x += w + 2.0;
+        }
+        Some(Pill { w: x - 2.0 + INSET + EDGE, h: TOP + H + BELOW, spots, chips: laid })
+    }
+
+    /// A quiet grey, or white in light mode, which the words stand out from.
+    fn show(&self, cr: &cairo::Context, pill: &Pill, hover: Option<usize>) {
+        let light = self.body.light();
+        let hex = |s: &str| Rgb::hex(s).unwrap_or(self.ink);
+        let (body, ink, meta) = if light { (hex("#ffffff"), hex("#1d2026"), hex("#8f95a1")) } else { (hex("#2a2d36"), hex("#f1f2f5"), hex("#8f95a1")) };
+        let strong = middle(self.accent);
+        let (sure, on) = if light { (strong, hex("#ffffff")) } else { (strong.mix(hex("#ffffff"), 0.42), hex("#0e1a30")) };
+        let fill = |c: Rgb, a: f64| cr.set_source_rgba(c.r, c.g, c.b, a);
+        let wide = pill.w - 2.0 * EDGE;
+        let r = (H / 2.0 * self.round).min(H / 2.0);
+        // A shape's blurred shadow, `by` below it and reaching `out` past its edge and as far in.
+        let shadow = |by: f64, shrink: f64, out: f64, dark: f64| {
+            let steps = (out * 2.0) as i32;
+            for i in 0..steps {
+                let t = (f64::from(i) + 0.5) / f64::from(steps);
+                let d = out - 2.0 * out * t - shrink;
+                // The layers add up to a soft step from nothing to `dark`.
+                fill(Rgb::new(0.0, 0.0, 0.0), dark * (std::f64::consts::PI * t).sin() * std::f64::consts::FRAC_PI_2 / f64::from(steps));
+                paint::rounded(cr, EDGE - d, TOP + by - d, wide + 2.0 * d, H + 2.0 * d, (r + d).max(0.0));
+                let _ = cr.fill();
+            }
+        };
+        shadow(9.0, 4.0, 12.0, if light { 0.2 } else { 0.36 });
+        shadow(1.0, 0.0, 3.0, if light { 0.1 } else { 0.22 });
+        if light {
+            fill(Rgb::new(0.0, 0.0, 0.0), 0.09);
+            paint::rounded(cr, EDGE - 1.0, TOP - 1.0, wide + 2.0, H + 2.0, r + 1.0);
+            let _ = cr.fill();
+        }
+        // One that is all there is fills the pill.
+        let whole = pill.chips.len() == 1 && pill.chips[0].0;
+        fill(if whole { sure } else { body }, 1.0);
+        paint::rounded(cr, EDGE, TOP, wide, H, r);
+        let _ = cr.fill();
+        for (i, ((is_sure, key, text), (x, w))) in pill.chips.iter().zip(&pill.spots).enumerate() {
+            let over = hover == Some(i);
+            let (word, number) = if *is_sure { (on, on) } else { (ink, meta) };
+            if *is_sure && !whole {
+                fill(sure, 1.0);
+            } else {
+                fill(word, if over { 0.1 } else { 0.0 });
+            }
+            paint::rounded(cr, *x, TOP + INSET, *w, CHIP, (r - INSET).max(0.0));
+            let _ = cr.fill();
+            let put = |t: &pango::Layout, x: f64| {
+                cr.move_to(x, TOP + (H - f64::from(t.pixel_size().1)) / 2.0);
+                paint::show(cr, t);
+            };
+            fill(number, if *is_sure { 0.75 } else { 1.0 });
+            put(key, x + 9.0);
+            fill(word, 1.0);
+            put(text, x + 9.0 + f64::from(key.pixel_size().0) + 6.0);
+        }
+    }
+}
+
 /// One thing to pick: the key for it and what it says.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chip {
@@ -91,7 +184,10 @@ pub struct Bubble {
     shown: Shown,
     /// Where each chip is, from left to right.
     spots: Vec<(f64, f64)>,
-    scale: i32,
+    /// How many pixels a unit has, which may be one and a half, and what fits them together.
+    scale: f64,
+    fit: Option<WpViewport>,
+    _fine: Option<WpFractionalScaleV1>,
     /// The height of the cursor, which tells the size of the text.
     tall: f64,
     next: Option<Instant>,
@@ -99,10 +195,11 @@ pub struct Bubble {
 }
 
 impl Bubble {
-    pub fn new(compositor: &wl_compositor::WlCompositor, shm: &wl_shm::WlShm, method: &ZwpInputMethodV2, qh: &QueueHandle<Typist>) -> Bubble {
+    pub fn new(compositor: &wl_compositor::WlCompositor, shm: &wl_shm::WlShm, sharp: Option<(&WpViewporter, &WpFractionalScaleManagerV1)>, method: &ZwpInputMethodV2, qh: &QueueHandle<Typist>) -> Bubble {
         let surface = compositor.create_surface(qh, ());
+        let (fit, fine) = sharp.map(|(v, f)| (v.get_viewport(&surface, qh, ()), f.get_fractional_scale(&surface, qh, ()))).unzip();
         let popup = method.get_input_popup_surface(&surface, qh, ());
-        Bubble { shm: shm.clone(), surface, _popup: popup, shown: Shown::Nothing, spots: Vec::new(), scale: 1, tall: 18.0, next: None, look: Look::default() }
+        Bubble { shm: shm.clone(), surface, _popup: popup, shown: Shown::Nothing, spots: Vec::new(), scale: 1.0, fit, _fine: fine, tall: 18.0, next: None, look: Look::default() }
     }
 
     /// When it wants to be drawn again.
@@ -176,16 +273,7 @@ impl Bubble {
 
     fn measure(&self, text: &str, px: f64) -> f64 {
         cairo::ImageSurface::create(cairo::Format::ARgb32, 1, 1).ok().and_then(|s| cairo::Context::new(&s).ok())
-            .map_or(0.0, |cr| self.text(&cr, text, px, 400).pixel_size().0.into())
-    }
-
-    fn text(&self, cr: &cairo::Context, text: &str, px: f64, weight: i32) -> pango::Layout {
-        let l = paint::layout(cr, text, &self.look.font);
-        let mut font = pango::FontDescription::from_string(&self.look.font);
-        font.set_absolute_size(px * pango::SCALE as f64);
-        font.set_variations(Some(&format!("wght={weight}")));
-        l.set_font_description(Some(&font));
-        l
+            .map_or(0.0, |cr| self.look.text(&cr, text, &self.look.font, px, 400).pixel_size().0.into())
     }
 
     pub fn draw(&mut self, qh: &QueueHandle<Typist>) {
@@ -231,60 +319,14 @@ impl Bubble {
             }
             Shown::Chips { since, chips, hover } => {
                 let come = if self.look.still { 1.0 } else { ease((now - *since).as_secs_f64() / IN) };
-                let Ok(blank) = cairo::ImageSurface::create(cairo::Format::ARgb32, 1, 1) else { return };
-                let Ok(cr) = cairo::Context::new(&blank) else { return };
-                let (mut x, mut spots, mut laid) = (EDGE + INSET, Vec::new(), Vec::new());
-                for chip in chips {
-                    let key = self.text(&cr, &chip.key, 11.0, 560);
-                    let text = self.text(&cr, &chip.text, 14.0, 480);
-                    let w = 9.0 + f64::from(key.pixel_size().0) + 6.0 + f64::from(text.pixel_size().0) + 11.0;
-                    spots.push((x, w));
-                    laid.push((chip, *spots.last().unwrap_or(&(0.0, 0.0))));
-                    x += w + 2.0;
-                }
-                let (w, h) = (x - 2.0 + INSET + EDGE, TOP + H + EDGE + 6.0);
-                let l = &self.look;
-                let image = self.image(w, h, |cr| {
+                let Some(pill) = self.look.pill(chips) else { return };
+                let image = self.image(pill.w, pill.h, |cr| {
                     cr.push_group();
-                    let r = (H / 2.0 * l.round).min(H / 2.0);
-                    // A soft shadow, as a stack of faint shapes.
-                    for i in 0..10 {
-                        let d = f64::from(i) * 1.3;
-                        cr.set_source_rgba(0.0, 0.0, 0.0, if l.body.light() { 0.016 } else { 0.034 });
-                        paint::rounded(cr, EDGE - d, TOP + 4.0 - d, w - 2.0 * EDGE + 2.0 * d, H + 2.0 * d, r + d);
-                        let _ = cr.fill();
-                    }
-                    let fill = |c: Rgb, a: f64| cr.set_source_rgba(c.r, c.g, c.b, a);
-                    if l.body.light() {
-                        cr.set_source_rgba(0.0, 0.0, 0.0, 0.1);
-                        paint::rounded(cr, EDGE - 1.0, TOP - 1.0, w - 2.0 * EDGE + 2.0, H + 2.0, r + 1.0);
-                        let _ = cr.fill();
-                    }
-                    fill(l.body, 1.0);
-                    paint::rounded(cr, EDGE, TOP, w - 2.0 * EDGE, H, r);
-                    let _ = cr.fill();
-                    for (i, (chip, (x, w))) in laid.iter().enumerate() {
-                        let over = *hover == Some(i);
-                        let (ink, meta) = if chip.sure { (l.on_accent, l.on_accent) } else { (l.ink, l.meta) };
-                        if chip.sure || over {
-                            if chip.sure { fill(l.accent, if over { 0.88 } else { 1.0 }) } else { fill(l.ink, 0.1) }
-                            paint::rounded(cr, *x, TOP + INSET, *w, CHIP, (r - INSET).max(0.0));
-                            let _ = cr.fill();
-                        }
-                        let key = self.text(cr, &chip.key, 11.0, 560);
-                        let text = self.text(cr, &chip.text, 14.0, 480);
-                        let put = |t: &pango::Layout, x: f64| {
-                            cr.move_to(x, TOP + (H - f64::from(t.pixel_size().1)) / 2.0);
-                            paint::show(cr, t);
-                        };
-                        fill(meta, if chip.sure { 0.75 } else { 1.0 });
-                        put(&key, x + 9.0);
-                        fill(ink, 1.0);
-                        put(&text, x + 9.0 + f64::from(key.pixel_size().0) + 6.0);
-                    }
+                    self.look.show(cr, &pill, *hover);
                     let _ = cr.pop_group_to_source();
                     let _ = cr.paint_with_alpha(come);
                 });
+                let spots = pill.spots;
                 self.put(&self.surface, image, qh);
                 self.spots = spots;
                 self.next = (come < 1.0).then_some(again);
@@ -294,9 +336,9 @@ impl Bubble {
 
     fn image(&self, w: f64, h: f64, draw: impl FnOnce(&cairo::Context)) -> Option<cairo::ImageSurface> {
         let k = self.scale;
-        let image = cairo::ImageSurface::create(cairo::Format::ARgb32, w.ceil() as i32 * k, h.ceil() as i32 * k).ok()?;
+        let image = cairo::ImageSurface::create(cairo::Format::ARgb32, (w.ceil() * k).round() as i32, (h.ceil() * k).round() as i32).ok()?;
         let cr = cairo::Context::new(&image).ok()?;
-        cr.scale(k.into(), k.into());
+        cr.scale(k, k);
         draw(&cr);
         Some(image)
     }
@@ -319,7 +361,9 @@ impl Bubble {
         let pool = self.shm.create_pool(file.as_fd(), stride * h, qh, ());
         let buffer = pool.create_buffer(0, w, h, stride, wl_shm::Format::Argb8888, qh, ());
         pool.destroy();
-        surface.set_buffer_scale(self.scale);
+        if let Some(fit) = &self.fit {
+            fit.set_destination((f64::from(w) / self.scale).round() as i32, (f64::from(h) / self.scale).round() as i32);
+        }
         surface.attach(Some(&buffer), 0, 0);
         surface.damage_buffer(0, 0, w, h);
         surface.commit();
@@ -327,13 +371,12 @@ impl Bubble {
 }
 
 /// `c` neither too light for a white page nor too dark for a black one, as the app's isn't known.
+/// One with hardly any colour in it, as from a grey wallpaper, makes way for blue.
 fn middle(c: Rgb) -> Rgb {
-    let luma = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
-    let most = c.r.max(c.g).max(c.b);
-    let least = c.r.min(c.g).min(c.b);
-    // A pale colour gets its own hue back before it is darkened.
-    let strong = |v: f64| if most - least > 0.06 { (v - least) / (most - least) * 0.7 + 0.25 } else { v };
-    let c = if luma > 0.6 { Rgb::new(strong(c.r), strong(c.g), strong(c.b)) } else { c };
+    let (most, least) = (c.r.max(c.g).max(c.b), c.r.min(c.g).min(c.b));
+    if most - least < 0.2 {
+        return Rgb::hex("#2f6fe4").unwrap_or(c);
+    }
     let luma = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
     let to = |v: f64| if luma > 0.5 { v * 0.5 / luma } else if luma < 0.3 { v + (1.0 - v) * (0.3 - luma) / (1.0 - luma) } else { v };
     Rgb::new(to(c.r), to(c.g), to(c.b))
@@ -351,13 +394,14 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Typist {
     }
 }
 
-impl Dispatch<wl_surface::WlSurface, ()> for Typist {
-    fn event(t: &mut Self, _: &wl_surface::WlSurface, e: wl_surface::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        if let wl_surface::Event::PreferredBufferScale { factor } = e
-            && let Some(b) = &mut t.bubble
-            && std::mem::replace(&mut b.scale, factor.max(1)) != factor.max(1)
-            && !matches!(b.shown, Shown::Nothing) {
-            b.draw(qh);
+impl Dispatch<WpFractionalScaleV1, ()> for Typist {
+    fn event(t: &mut Self, _: &WpFractionalScaleV1, e: fine::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let fine::Event::PreferredScale { scale } = e
+            && let Some(b) = &mut t.bubble {
+            let to = (f64::from(scale) / 120.0).max(1.0);
+            if std::mem::replace(&mut b.scale, to) != to && !matches!(b.shown, Shown::Nothing) {
+                b.draw(qh);
+            }
         }
     }
 }
@@ -375,6 +419,10 @@ impl Dispatch<ZwpInputPopupSurfaceV2, ()> for Typist {
 }
 
 delegate_noop!(Typist: ignore wl_compositor::WlCompositor);
+delegate_noop!(Typist: ignore wl_surface::WlSurface);
+delegate_noop!(Typist: ignore WpViewporter);
+delegate_noop!(Typist: ignore WpViewport);
+delegate_noop!(Typist: ignore WpFractionalScaleManagerV1);
 delegate_noop!(Typist: ignore wl_shm::WlShm);
 delegate_noop!(Typist: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Typist: ignore wayland_client::protocol::wl_region::WlRegion);

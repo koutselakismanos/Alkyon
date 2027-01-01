@@ -23,6 +23,8 @@ use std::os::fd::{AsFd, AsRawFd};
 use std::time::{Duration, Instant, SystemTime};
 use wayland_client::protocol::{wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
+use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
+use wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
 use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_v3::{ContentHint, ContentPurpose};
 use wayland_protocols_misc::zwp_input_method_v2::client::{zwp_input_method_manager_v2 as manager, zwp_input_method_v2 as method};
 use words::Speller;
@@ -68,6 +70,8 @@ struct Typist {
     /// The word a fix on its way puts there.
     mark: Option<String>,
     shm: Option<wl_shm::WlShm>,
+    fit: Option<WpViewporter>,
+    fine: Option<WpFractionalScaleManagerV1>,
     pointer: Option<wl_pointer::WlPointer>,
     bubble: Option<Bubble>,
     look: Look,
@@ -125,6 +129,8 @@ fn serve() -> Result<(), String> {
         compositor: None,
         mark: None,
         shm: None,
+        fit: None,
+        fine: None,
         pointer: None,
         bubble: None,
         look: Look::default(),
@@ -142,7 +148,7 @@ fn serve() -> Result<(), String> {
     let (Some(seat), Some(manager)) = (&t.seat, &t.manager) else { return Err("the compositor has no input methods".into()) };
     let method = manager.get_input_method(seat, &qh, ());
     if let (Some(c), Some(m)) = (&t.compositor, &t.shm) {
-        t.bubble = Some(Bubble::new(c, m, &method, &qh));
+        t.bubble = Some(Bubble::new(c, m, t.fit.as_ref().zip(t.fine.as_ref()), &method, &qh));
     }
     t.method = Some(method);
     let (mut input, mut buf) = (Vec::new(), [0u8; 4096]);
@@ -412,6 +418,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Typist {
             match interface.as_str() {
                 "wl_seat" if t.seat.is_none() => t.seat = Some(r.bind(name, 1, qh, ())),
                 "wl_compositor" => t.compositor = Some(r.bind(name, version.min(6), qh, ())),
+                "wp_viewporter" => t.fit = Some(r.bind(name, 1, qh, ())),
+                "wp_fractional_scale_manager_v1" => t.fine = Some(r.bind(name, 1, qh, ())),
                 "wl_shm" => t.shm = Some(r.bind(name, 1, qh, ())),
                 "zwp_input_method_manager_v2" => t.manager = Some(r.bind(name, 1, qh, ())),
                 _ => {}
