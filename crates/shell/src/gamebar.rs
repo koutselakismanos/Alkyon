@@ -279,24 +279,24 @@ fn build(app: &Rc<App>) -> Shared {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-gamebar"));
+    window.set_namespace(Some("alkyon-gamebar"));
     for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(e, true);
     }
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::None);
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     let paint = Paint::new(-1, -1);
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&paint));
     let notes = gtk::TextView::new();
     notes.set_wrap_mode(gtk::WrapMode::WordChar);
-    notes.add_css_class("digit-notes");
+    notes.add_css_class("alkyon-notes");
     notes.buffer().set_text(&std::fs::read_to_string(notes_file()).unwrap_or_default());
     let scroller = gtk::ScrolledWindow::new();
     scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
     scroller.set_child(Some(&notes));
-    scroller.add_css_class("digit-notes");
+    scroller.add_css_class("alkyon-notes");
     scroller.set_halign(gtk::Align::Start);
     scroller.set_valign(gtk::Align::Start);
     scroller.set_visible(false);
@@ -436,7 +436,7 @@ fn present(st: &Shared) {
 fn restyle(s: &State) {
     let pal = s.app.gamebar_palette(s.app.palette.get().opaque());
     s.css.load_from_string(&format!(
-        "scrolledwindow.digit-notes, scrolledwindow.digit-notes > viewport, textview.digit-notes, textview.digit-notes > text {{ background: transparent; color: {}; caret-color: {}; font-family: \"{}\"; font-size: 14px; }} textview.digit-notes > text > selection {{ background: {}; }}",
+        "scrolledwindow.alkyon-notes, scrolledwindow.alkyon-notes > viewport, textview.alkyon-notes, textview.alkyon-notes > text {{ background: transparent; color: {}; caret-color: {}; font-family: \"{}\"; font-size: 14px; }} textview.alkyon-notes > text > selection {{ background: {}; }}",
         draw::css(pal.ink_main),
         draw::css(pal.accent),
         s.app.cfg.font,
@@ -511,7 +511,7 @@ fn save_notes(s: &State) {
     let b = s.notes.buffer();
     let text = b.text(&b.start_iter(), &b.end_iter(), false);
     if let Err(e) = write_notes(&notes_file(), text.as_str()) {
-        eprintln!("digit: save notes: {e}");
+        eprintln!("alkyon: save notes: {e}");
     }
 }
 
@@ -1319,7 +1319,7 @@ mod tests {
 
     #[test]
     fn notes_replace_atomically_and_keep_old_file_on_failure() {
-        let dir = std::env::temp_dir().join(format!("digit-notes-{}-{}", std::process::id(), glib::monotonic_time()));
+        let dir = std::env::temp_dir().join(format!("alkyon-notes-{}-{}", std::process::id(), glib::monotonic_time()));
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("notes.txt");
         write_notes(&path, "old").unwrap();

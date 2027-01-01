@@ -94,7 +94,7 @@ fn save(now: bool) {
     let bytes = LOG.with(|l| log::encode(&l.borrow()));
     let done = |r: std::io::Result<()>| {
         if let Err(e) = r {
-            eprintln!("digit: screen time: {e}");
+            eprintln!("alkyon: screen time: {e}");
         }
     };
     if now {

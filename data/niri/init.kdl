@@ -1,9 +1,9 @@
-// digit's part of the niri config, included from config.kdl.
-// digit writes every file in this folder; changes made here are replaced.
-include "digit-base.kdl"
-include "digit-compositor.kdl"
-include "digit-decorations.kdl"
-include "digit-rules.kdl"
-include "digit-keybinds.kdl"
-include "digit-autostart.kdl"
-include optional=true "../digit-outputs.kdl"
+// alkyon's part of the niri config, included from config.kdl.
+// alkyon writes every file in this folder; changes made here are replaced.
+include "alkyon-base.kdl"
+include "alkyon-compositor.kdl"
+include "alkyon-decorations.kdl"
+include "alkyon-rules.kdl"
+include "alkyon-keybinds.kdl"
+include "alkyon-autostart.kdl"
+include optional=true "../alkyon-outputs.kdl"

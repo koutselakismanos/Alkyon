@@ -36,7 +36,7 @@ pub fn allowed(id: &str, entry: &str, skip: &[String]) -> bool {
 }
 
 fn file() -> PathBuf {
-    glib::user_data_dir().join("digit/typing-words.txt")
+    glib::user_data_dir().join("alkyon/typing-words.txt")
 }
 
 /// Another input method that runs, which leaves no room for this one: a session has only one.

@@ -1,4 +1,4 @@
-//! `digit correct`: fixes small mistakes while typing, and words typed in the wrong keyboard
+//! `alkyon correct`: fixes small mistakes while typing, and words typed in the wrong keyboard
 //! language, in a process of its own. It is the session's input method, so apps tell it the text
 //! around the cursor of the field in use and let it change that; it never gets the keys, and a
 //! password field is left alone. Nothing of the text is kept or passed on, except a word whose
@@ -108,7 +108,7 @@ fn say(v: Value) {
 
 pub fn run() {
     if let Err(e) = serve() {
-        eprintln!("digit correct: {e}");
+        eprintln!("alkyon correct: {e}");
         std::process::exit(1);
     }
 }
@@ -385,7 +385,7 @@ impl Typist {
     fn leave(&mut self, word: &str) {
         self.speller.leave(word);
         if let Err(e) = kit::typing::leave(word) {
-            eprintln!("digit correct: {e}");
+            eprintln!("alkyon correct: {e}");
         }
         self.seen = kit::typing::changed();
     }

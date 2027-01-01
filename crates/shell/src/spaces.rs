@@ -247,11 +247,11 @@ fn build(app: &Rc<App>) -> Shared {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-spaces"));
+    window.set_namespace(Some("alkyon-spaces"));
     panel_corner::anchor(&window, panel_corner::selected(app, Panel::Workspaces, ""));
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::None);
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     window.set_default_size(SURFACE_W as i32, SURFACE_H as i32);
     let paint = Paint::new(SURFACE_W as i32, SURFACE_H as i32);
     crate::blur::glass(&window, &paint);

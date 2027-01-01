@@ -16,7 +16,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Lift {
-        const NAME: &'static str = "DigitLift";
+        const NAME: &'static str = "AlkyonLift";
         type Type = super::Lift;
         type ParentType = gtk::Widget;
 

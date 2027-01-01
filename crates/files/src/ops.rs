@@ -142,7 +142,7 @@ pub fn content_type(f: &gio::File) -> String {
         .unwrap_or_else(|| "application/octet-stream".into())
 }
 
-/// Opens each file with its default app; a kind of file with no default asks with Digit's own Open With.
+/// Opens each file with its default app; a kind of file with no default asks with Alkyon's own Open With.
 pub fn open(files: &[gio::File]) {
     let ctx = gdk::Display::default().map(|d| d.app_launch_context());
     for f in files {
@@ -246,7 +246,7 @@ fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box
         crate::jobs_done(&row.0);
         if began.elapsed() >= kit::done::LONG && !stopped.is_cancelled() && !crate::looking() {
             let summary = if errors.is_empty() { "Finished" } else { "Finished with problems" };
-            kit::done::notify("Files", "dev.digit.Files", summary, &what);
+            kit::done::notify("Files", "dev.alkyon.Files", summary, &what);
         }
         if let Some(u) = undo {
             if select && let Undo::Created(files) = &u && let Some(file) = files.first() {
@@ -335,7 +335,7 @@ fn children(dir: &gio::File, cancel: &gio::Cancellable) -> Result<Vec<PathBuf>, 
 
 /// Moves `dst` out of the way, so a failed replace can put it back.
 fn set_aside(dst: &gio::File, cancel: &gio::Cancellable) -> Result<Option<gio::File>, String> {
-    let aside = dst.parent().map(|p| p.child(format!(".digit-replacing-{}", glib::random_int())));
+    let aside = dst.parent().map(|p| p.child(format!(".alkyon-replacing-{}", glib::random_int())));
     let Some(aside) = aside else { return Err(format!("{}: can't be replaced", name(dst))) };
     let flags = gio::FileCopyFlags::NOFOLLOW_SYMLINKS | gio::FileCopyFlags::NO_FALLBACK_FOR_MOVE;
     backup_after_move(dst.move_(&aside, flags, Some(cancel), None), dst, &aside, cancel)
@@ -1281,7 +1281,7 @@ pub fn compress(files: Vec<gio::File>, ext: &str, each: bool) {
     let single = groups.len() == 1;
     for (stem, members) in groups {
         // zip and 7z take an empty file for a broken archive: they write beside it.
-        let Some(stage) = glib::mkdtemp_full(cwd.join(".digit-compress-XXXXXX"), 0o777) else {
+        let Some(stage) = glib::mkdtemp_full(cwd.join(".alkyon-compress-XXXXXX"), 0o777) else {
             return crate::toast("Couldn't compress in this folder");
         };
         let outp = match claim(&cwd, &format!("{stem}{ext}")) {
@@ -1331,8 +1331,8 @@ pub fn install(file: &gio::File) {
         return;
     };
     // Beside this binary first: a desktop launch's PATH may not include ~/.local/bin.
-    let beside = std::fs::read_link("/proc/self/exe").ok().and_then(|e| Some(e.parent()?.join("digit-store"))).filter(|p| p.is_file());
-    let store = beside.or_else(|| glib::find_program_in_path("digit-store"));
+    let beside = std::fs::read_link("/proc/self/exe").ok().and_then(|e| Some(e.parent()?.join("alkyon-store"))).filter(|p| p.is_file());
+    let store = beside.or_else(|| glib::find_program_in_path("alkyon-store"));
     let Some(store) = store else {
         crate::toast("Alkyon Store isn't installed");
         return;
@@ -1595,7 +1595,7 @@ pub fn batch_rename(infos: Vec<gio::FileInfo>) {
             if names[i] == new[i] {
                 continue;
             }
-            match f.set_display_name(&format!(".digit-rename-{i}-{}", glib::random_int()), None::<&gio::Cancellable>) {
+            match f.set_display_name(&format!(".alkyon-rename-{i}-{}", glib::random_int()), None::<&gio::Cancellable>) {
                 Ok(t) => temps.push((t, i)),
                 Err(e) => crate::toast(&e.message().to_string()),
             }
@@ -1771,7 +1771,7 @@ mod tests {
         let stopped = gio::Cancellable::new();
         stopped.cancel();
         let going = gio::Cancellable::new();
-        for (argv, cancel) in [(sh("exit 1"), &going), (sh("sleep 5"), &stopped), (sh("true"), &going), (vec!["digit-no-such-tool".to_string()], &going)] {
+        for (argv, cancel) in [(sh("exit 1"), &going), (sh("sleep 5"), &stopped), (sh("true"), &going), (vec!["alkyon-no-such-tool".to_string()], &going)] {
             for staged in [false, true] {
                 let t = Scratch::new("claim-fail");
                 let first = claim(&t.0, "photo.png").unwrap();
@@ -1957,7 +1957,7 @@ mod tests {
 
     impl Scratch {
         fn new(tag: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("digit-ops-{tag}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("alkyon-ops-{tag}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
             Self(dir)
@@ -2107,7 +2107,7 @@ mod tests {
         let t = Scratch::new("partial-source");
         let parent = t.0.join("parent");
         let src = t.write("parent/tree/a", "valuable");
-        let path = PathBuf::from("/dev/shm").join(format!("digit-ops-{}", glib::uuid_string_random()));
+        let path = PathBuf::from("/dev/shm").join(format!("alkyon-ops-{}", glib::uuid_string_random()));
         if fs::create_dir(&path).is_err() { return; }
         let dst = Scratch(path);
         if fs::metadata(&parent).unwrap().dev() == fs::metadata(&dst.0).unwrap().dev() { return; }

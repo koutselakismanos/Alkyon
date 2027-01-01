@@ -96,7 +96,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Tagless {
-        const NAME: &'static str = "DigitFilesTaglessAudio";
+        const NAME: &'static str = "AlkyonFilesTaglessAudio";
         type Type = super::Tagless;
         type ParentType = gio::InputStream;
         type Interfaces = (gio::Seekable,);
@@ -247,7 +247,7 @@ mod tests {
         pub struct Temp(pub std::path::PathBuf);
         impl Temp {
             pub fn new() -> Self {
-                Self(std::env::temp_dir().join(format!("digit-audio-{}-{:?}", std::process::id(), std::thread::current().id())))
+                Self(std::env::temp_dir().join(format!("alkyon-audio-{}-{:?}", std::process::id(), std::thread::current().id())))
             }
         }
         impl Drop for Temp {

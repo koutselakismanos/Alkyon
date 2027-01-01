@@ -90,7 +90,7 @@ fn write(now: bool) {
     let bytes = LOG.with(|l| log::encode(&l.borrow()));
     let done = |r: std::io::Result<()>| match r {
         Ok(()) => WROTE.set(true),
-        Err(e) => eprintln!("digit: battery history: {e}"),
+        Err(e) => eprintln!("alkyon: battery history: {e}"),
     };
     if now {
         done(kit::atomic::write_now(&log::file(), &bytes));

@@ -1,4 +1,4 @@
-//! The compositor config digit manages, whichever compositor is running: Hyprland through
+//! The compositor config alkyon manages, whichever compositor is running: Hyprland through
 //! `hyprconf`, niri through `niriconf`. Settings and the shell talk to this.
 
 mod generation;
@@ -24,7 +24,7 @@ impl Kind {
     }
 }
 
-/// The running compositor, when digit can manage its config.
+/// The running compositor, when alkyon can manage its config.
 pub fn kind() -> Option<Kind> {
     match crate::wm::which() {
         crate::wm::Wm::Hyprland => Some(Kind::Hyprland),
@@ -33,7 +33,7 @@ pub fn kind() -> Option<Kind> {
     }
 }
 
-/// Whether the running compositor belongs to the Digit session.
+/// Whether the running compositor belongs to the Alkyon session.
 pub fn installed() -> bool {
     match kind() {
         Some(Kind::Hyprland) => hyprconf::installed(),
@@ -42,12 +42,12 @@ pub fn installed() -> bool {
     }
 }
 
-/// Creates Digit's config before the compositor starts. No display is needed.
+/// Creates Alkyon's config before the compositor starts. No display is needed.
 pub fn prepare(wm: &str) -> Result<(), String> {
     match wm {
         "hyprland" => hyprconf::prepare(),
         "niri" => niriconf::prepare(),
-        _ => Err("Usage: digit-settings --prepare-session hyprland|niri".into()),
+        _ => Err("Usage: alkyon-settings --prepare-session hyprland|niri".into()),
     }
 }
 
@@ -66,7 +66,7 @@ pub(crate) fn entry(root: &std::path::Path, main: &str, body: &str, user: &str, 
     result.map_err(|e| format!("Could not prepare {}: {e}", root.display()))
 }
 
-/// Regenerates digit's part of the config after a setting or shortcut changed.
+/// Regenerates alkyon's part of the config after a setting or shortcut changed.
 pub fn apply() -> Result<(), String> {
     if !installed() { return Ok(()); }
     let result = match kind() {
@@ -78,7 +78,7 @@ pub fn apply() -> Result<(), String> {
     result
 }
 
-/// Regenerates the active Digit session config, as the shell does at start.
+/// Regenerates the active Alkyon session config, as the shell does at start.
 pub fn sync_all() -> Result<bool, String> {
     let hypr = hyprconf::sync()?;
     let niri = niriconf::sync()?;

@@ -172,7 +172,7 @@ fn dictionary(name: &str) -> Option<Book> {
     }
     spellbook::Dictionary::new(&aff, &dic)
         .map(|d| Book::Rules(d.into()))
-        .map_err(|e| eprintln!("digit correct: {name}: {e}"))
+        .map_err(|e| eprintln!("alkyon correct: {name}: {e}"))
         .ok()
 }
 

@@ -19,7 +19,7 @@ fn finish(window: &gtk::Window) {
 fn spawn(argv: &[&str]) {
     let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
     if gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE).is_err() {
-        ui::fail("digit isn't running");
+        ui::fail("alkyon isn't running");
     }
 }
 
@@ -208,7 +208,7 @@ fn step(index: usize, t: &toml::Table) -> gtk::Widget {
                 None => "Opens the wallpaper picker on this screen".into(),
             });
             let b = ui::button("Choose…", "accent");
-            b.connect_clicked(|_| spawn(&["digitctl", "key", "wallpaper"]));
+            b.connect_clicked(|_| spawn(&["alkyonctl", "key", "wallpaper"]));
             end.append(&b);
             card.append(&row);
             let (row, end) = ui::row(Some("palette"), "Color scheme", "");
@@ -217,7 +217,7 @@ fn step(index: usize, t: &toml::Table) -> gtk::Widget {
             let pick = kit::ui::dropdown(&schemes, schemes.iter().position(|s| *s == current).unwrap_or(0) as u32);
             pick.connect_selected_notify(|p| {
                 if let Some(name) = kit::theme::SCHEMES.get(p.selected() as usize) {
-                    spawn(&["digit", "theme", "--scheme", name]);
+                    spawn(&["alkyon", "theme", "--scheme", name]);
                 }
             });
             end.append(&pick);
@@ -265,11 +265,11 @@ pub fn open(app: &gtk::Application) {
     let window = gtk::ApplicationWindow::new(app);
     kit::scroll::smooth(&window);
     window.set_title(Some("Welcome to Alkyon"));
-    window.add_css_class("digit-dialog");
+    window.add_css_class("alkyon-dialog");
     window.add_css_class("welcome");
     // A full-screen overlay rather than a window: it stays on top and only Skip or Get started closes it.
     window.init_layer_shell();
-    window.set_namespace(Some("digit-welcome"));
+    window.set_namespace(Some("alkyon-welcome"));
     window.set_layer(Layer::Overlay);
     window.set_keyboard_mode(KeyboardMode::Exclusive);
     for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {

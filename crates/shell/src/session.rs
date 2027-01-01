@@ -73,7 +73,7 @@ async fn check_sleep(m: &zbus::Proxy<'_>, interactive: bool) -> Result<(), Strin
 }
 
 fn sleep_error(error: zbus::Error) -> String {
-    eprintln!("digit: suspend: {error}");
+    eprintln!("alkyon: suspend: {error}");
     "Could not sleep".into()
 }
 
@@ -363,14 +363,14 @@ pub fn toggle(app: &Rc<App>) {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-session"));
+    window.set_namespace(Some("alkyon-session"));
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::Exclusive);
     window.set_monitor(monitor.as_ref());
     for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(e, true);
     }
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     let paint = Paint::new(-1, -1);
     paint.set_hexpand(true);
     paint.set_vexpand(true);

@@ -243,13 +243,13 @@ fn show_inner(app: &Rc<App>, monitor: Option<gdk::Monitor>, x: f64, y: f64, titl
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-menu"));
+    window.set_namespace(Some("alkyon-menu"));
     window.set_exclusive_zone(-1);
     // The keyboard stays with the menu while it is open, so focus-follows-mouse can't move
     // focus to a window under the pointer on the way to the menu; a click beside it closes it.
     window.set_keyboard_mode(KeyboardMode::Exclusive);
     window.set_monitor(monitor.as_ref());
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     window.set_anchor(Edge::Top, true);
     window.set_anchor(Edge::Left, true);
     let scrim = crate::paint::scrim(monitor.as_ref(), close);

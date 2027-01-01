@@ -791,10 +791,10 @@ pub fn version() -> Option<String> {
     }
 }
 
-/// The Hyprland tag of windows left out of screen sharing: `digit-rules.lua` hides them by it.
-pub const HIDDEN: &str = "digit-hidden";
+/// The Hyprland tag of windows left out of screen sharing: `alkyon-rules.lua` hides them by it.
+pub const HIDDEN: &str = "alkyon-hidden";
 /// The tag of a window shown again by hand, which the rules in Settings then leave alone.
-pub const SHOWN: &str = "digit-shown";
+pub const SHOWN: &str = "alkyon-shown";
 
 /// A tag a window rule gave ends in a star.
 fn hypr_private(c: &Value) -> bool {
@@ -811,7 +811,7 @@ pub fn set_private(id: u64, on: bool) -> bool {
     if !can_hide() { return false; }
     let is = |want: &str| hypr(&format!("getprop address:0x{id:x} no_screen_share")).is_some_and(|r| r.trim() == want);
     if on {
-        // A rule may hide it already. The tag alone hides nothing where digit's rules aren't loaded.
+        // A rule may hide it already. The tag alone hides nothing where alkyon's rules aren't loaded.
         let done = hypr_tag(id, '-', SHOWN) && (is("true") || hypr_tag(id, '+', HIDDEN) && is("true"));
         if !done {
             hypr_tag(id, '-', HIDDEN);
@@ -935,12 +935,12 @@ pub fn set_layout(index: usize) -> bool {
 /// Takes Esc from the app in front, or gives it back. It also gives itself back once pressed, so
 /// it's never gone for longer than one press. niri has no keys that come and go.
 pub fn take_escape(on: bool) -> bool {
-    take_key("digit_escape", "ESCAPE", "keep-word", on)
+    take_key("alkyon_escape", "ESCAPE", "keep-word", on)
 }
 
 /// The same for Tab, while a login code waits at the cursor.
 pub fn take_tab(on: bool) -> bool {
-    take_key("digit_tab", "TAB", "take-code", on)
+    take_key("alkyon_tab", "TAB", "take-code", on)
 }
 
 fn take_key(name: &str, key: &str, verb: &str, on: bool) -> bool {
@@ -948,7 +948,7 @@ fn take_key(name: &str, key: &str, verb: &str, on: bool) -> bool {
         return false;
     }
     let lua = if on {
-        let run = crate::hyprconf::lua_str(&format!("{} key {verb}", crate::hyprconf::bin().join("digitctl").display()));
+        let run = crate::hyprconf::lua_str(&format!("{} key {verb}", crate::hyprconf::bin().join("alkyonctl").display()));
         format!("if not {name} then {name} = hl.bind(\"{key}\", function() {name}:set_enabled(false); hl.exec_cmd({run}) end) end {name}:set_enabled(true)")
     } else {
         format!("if {name} then {name}:set_enabled(false) end")

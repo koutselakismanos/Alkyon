@@ -106,7 +106,7 @@ pub fn apply(app: &Rc<App>, before: Option<&Modes>, next: &Modes) {
                 if m.until == Some(end) { m.clear(); }
                 Ok(())
             }) {
-                eprintln!("digit: {e}");
+                eprintln!("alkyon: {e}");
             }
             app.apply_prefs(crate::config::Prefs::from(&crate::config::load()));
         });
@@ -151,7 +151,7 @@ pub fn watch(app: &Rc<App>) {
                 }
             }
             if modes.evaluate(&c) && let Err(e) = modes::edit(|m| { m.evaluate(&c); Ok(()) }) {
-                eprintln!("digit: automatic mode: {e}");
+                eprintln!("alkyon: automatic mode: {e}");
             }
         }
     });
@@ -183,12 +183,12 @@ mod tests {
 
     #[test]
     fn commands_preserve_preferences_and_reject_invalid_edits() {
-        if std::env::var_os("DIGIT_MODE_TEST").is_none() {
-            let root = std::env::temp_dir().join(format!("digit-mode-{}", std::process::id()));
+        if std::env::var_os("ALKYON_MODE_TEST").is_none() {
+            let root = std::env::temp_dir().join(format!("alkyon-mode-{}", std::process::id()));
             std::fs::create_dir(&root).unwrap();
             let out = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "modes::tests::commands_preserve_preferences_and_reject_invalid_edits", "--nocapture"])
-                .env("DIGIT_MODE_TEST", "1")
+                .env("ALKYON_MODE_TEST", "1")
                 .env("XDG_CONFIG_HOME", &root)
                 .output()
                 .unwrap();

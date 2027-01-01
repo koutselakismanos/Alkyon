@@ -152,7 +152,7 @@ pub(crate) fn shake(prefs: &toml::Table) -> String {
     } else {
         "tonumber(os.getenv(\"HYPRCURSOR_SIZE\") or os.getenv(\"XCURSOR_SIZE\")) or 24".to_string()
     };
-    include_str!("../../../data/hypr/digit-shake.lua").replace("@theme@", &theme).replace("@size@", &size)
+    include_str!("../../../data/hypr/alkyon-shake.lua").replace("@theme@", &theme).replace("@size@", &size)
 }
 
 pub(crate) fn niri(prefs: &toml::Table) -> Vec<String> {
@@ -221,7 +221,7 @@ mod tests {
              full = true\nrun(30, shake)\nassert(#said == 2, 'grew over a full-screen window')\n",
             shake(&"cursor_theme = 'My'\ncursor_size = 32".parse().unwrap())
         );
-        let path = std::env::temp_dir().join(format!("digit-shake-{}.lua", std::process::id()));
+        let path = std::env::temp_dir().join(format!("alkyon-shake-{}.lua", std::process::id()));
         std::fs::write(&path, script).unwrap();
         let ran = std::process::Command::new("lua").arg(&path).output();
         let _ = std::fs::remove_file(&path);
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn scans_cursor_folders_and_names_with_user_precedence() {
-        let root = std::env::temp_dir().join(format!("digit-cursors-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-cursors-{}", std::process::id()));
         let user = root.join("user");
         let system = root.join("system");
         for p in [

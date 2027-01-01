@@ -11,7 +11,7 @@ pub const LOOKS: [(&str, &str); 3] = [("solid", "Solid"), ("frosted", "Frosted")
 
 /// The shell's surfaces that are glass. What fills the screen or sits over games stays solid.
 const LAYERS: [&str; 12] = [
-    "digit", "digit-notice", "digit-control", "digit-dock", "digit-dock-menu", "digit-menu", "digit-launcher", "digit-switcher", "digit-spaces", "digit-dictate", "digit-helper", "digit-layouts",
+    "alkyon", "alkyon-notice", "alkyon-control", "alkyon-dock", "alkyon-dock-menu", "alkyon-menu", "alkyon-launcher", "alkyon-switcher", "alkyon-spaces", "alkyon-dictate", "alkyon-helper", "alkyon-layouts",
 ];
 
 /// Fainter than this is no glass: above every shadow a panel casts, below the panels themselves.
@@ -79,7 +79,7 @@ fn drawing(status: &str) -> bool {
 
 /// The HyprGlass library, where install.sh or a package puts it.
 pub fn plugin() -> Option<PathBuf> {
-    ["/usr/local/lib/digit/hyprglass.so", "/usr/lib/digit/hyprglass.so", "/usr/lib/hyprglass/hyprglass.so"].into_iter().map(PathBuf::from).find(|p| p.is_file())
+    ["/usr/local/lib/alkyon/hyprglass.so", "/usr/lib/alkyon/hyprglass.so", "/usr/lib/hyprglass/hyprglass.so"].into_iter().map(PathBuf::from).find(|p| p.is_file())
 }
 
 /// The panels' part of the Hyprland config. `windows`: windows are blurred too.
@@ -89,10 +89,10 @@ pub(crate) fn lua(look: Glass, windows: bool, light: bool, plugin: Option<&std::
     }
     let mut out = String::from("-- Settings > Appearance > Panels\n");
     if !windows {
-        out.push_str("hl.window_rule({ name = \"digit-clear-windows\", match = { class = \".*\" }, no_blur = true })\n");
+        out.push_str("hl.window_rule({ name = \"alkyon-clear-windows\", match = { class = \".*\" }, no_blur = true })\n");
     }
     // HyprGlass takes this blur's place on the surfaces it draws.
-    out.push_str(&format!("hl.layer_rule({{ name = \"digit-glass\", match = {{ namespace = \"^({})$\" }}, blur = true, ignore_alpha = {CUTOFF} }})\n", LAYERS.join("|")));
+    out.push_str(&format!("hl.layer_rule({{ name = \"alkyon-glass\", match = {{ namespace = \"^({})$\" }}, blur = true, ignore_alpha = {CUTOFF} }})\n", LAYERS.join("|")));
     let Some(plugin) = plugin.filter(|_| look == Glass::Liquid) else { return out };
     let theme = if light { "light" } else { "dark" };
     out.push_str(&format!(
@@ -134,12 +134,12 @@ mod tests {
 
     #[test]
     fn liquid_loads_the_plugin_only_when_it_is_there() {
-        let so = std::path::Path::new("/usr/local/lib/digit/hyprglass.so");
+        let so = std::path::Path::new("/usr/local/lib/alkyon/hyprglass.so");
         assert!(!lua(Glass::Liquid, false, false, None).contains("plugin"));
         assert!(!lua(Glass::Frosted, false, false, Some(so)).contains("plugin"));
         let liquid = lua(Glass::Liquid, false, true, Some(so));
         // The blur rule stays, for when the plugin can't run.
-        assert!(liquid.contains("ignore_alpha") && liquid.contains("default_theme = \"light\"") && liquid.contains("\"digit-dock\""));
+        assert!(liquid.contains("ignore_alpha") && liquid.contains("default_theme = \"light\"") && liquid.contains("\"alkyon-dock\""));
     }
 
     #[test]

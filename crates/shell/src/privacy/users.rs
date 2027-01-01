@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use std::rc::Rc;
 
 /// Programs that read the screen from the compositor itself, by what the kernel calls them (at
-/// most 15 letters). Digit's own recorder isn't told of here.
+/// most 15 letters). Alkyon's own recorder isn't told of here.
 const READERS: [(&str, &str); 5] = [("sunshine", "Sunshine"), ("wf-recorder", "wf-recorder"), ("wl-screenrec", "wl-screenrec"), ("wayvnc", "wayvnc"), ("gpu-screen-reco", "Screen recorder")];
 /// What hands the camera on to others, and isn't what uses it.
 const SERVERS: [&str; 2] = ["pipewire", "wireplumber"];
@@ -147,7 +147,7 @@ fn list(lights: &Lights, camera: Vec<String>, screen: Vec<String>) -> Vec<(Light
             crate::gsr::Mode::Stream => "Live stream",
         }.into()));
     }
-    // Digit's own recorder has its row; others are still told of.
+    // Alkyon's own recorder has its row; others are still told of.
     let screen: Vec<String> = screen.into_iter().filter(|n| lights.record.is_none() || n != "Screen recorder").collect();
     if lights.screen > 0 || lights.record.is_some() && !screen.is_empty() {
         out.push((Light::Screen, some(screen)));
@@ -189,7 +189,7 @@ mod tests {
     fn each_thing_in_use_has_a_row() {
         let mut l = Lights { mic: vec!["Discord".into(), "Firefox".into()], screen: 1, taped: true, ..Lights::default() };
         assert_eq!(list(&l, vec![], vec![]), [(Light::Mic, "Discord, Firefox".into()), (Light::Screen, "An app".into())]);
-        // Digit's own recorder is told of once, and whoever shares the screen besides it too.
+        // Alkyon's own recorder is told of once, and whoever shares the screen besides it too.
         let replay = crate::gsr::Mode::Replay;
         l.record = Some(replay);
         assert_eq!(list(&l, vec![], vec!["Screen recorder".into(), "Discord".into()]), [(Light::Mic, "Discord, Firefox, Screen recorder".into()), (Light::Record(replay), "Instant replay".into()), (Light::Screen, "Discord".into())]);

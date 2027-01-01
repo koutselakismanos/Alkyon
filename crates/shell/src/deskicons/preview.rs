@@ -272,7 +272,7 @@ fn show(d: &Rc<RefCell<Desktop>>, files: Vec<FileData>, more: usize) {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Bottom);
-    window.set_namespace(Some("digit-folder-preview"));
+    window.set_namespace(Some("alkyon-folder-preview"));
     window.set_monitor(Some(&monitor));
     window.set_keyboard_mode(KeyboardMode::None);
     window.set_exclusive_zone(-1);
@@ -280,7 +280,7 @@ fn show(d: &Rc<RefCell<Desktop>>, files: Vec<FileData>, more: usize) {
     window.set_anchor(Edge::Top, true);
     window.set_margin(Edge::Left, x);
     window.set_margin(Edge::Top, y);
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     window.set_default_size(w as i32, h as i32);
     let paint = Paint::new(w as i32, h as i32);
     window.set_child(Some(&paint));

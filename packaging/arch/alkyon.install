@@ -2,10 +2,10 @@ post_install() {
   cat <<'MSG'
 
 ------------------------------------------------------------------------
-  Digit needs Hyprland or niri to run.
+  Alkyon needs Hyprland or niri to run.
   If you have neither, don't forget to install one!
 
-  Then log out and pick "Hyprland with Digit" or "niri with Digit"
+  Then log out and pick "Hyprland with Alkyon" or "niri with Alkyon"
   on the login screen.
 ------------------------------------------------------------------------
 
@@ -13,7 +13,7 @@ MSG
 }
 
 pre_remove() {
-  if [ -x /usr/lib/digit/device-support ]; then
-    /usr/lib/digit/device-support cleanup || echo "Digit could not clean up all USB rules." >&2
+  if [ -x /usr/lib/alkyon/device-support ]; then
+    /usr/lib/alkyon/device-support cleanup || echo "Alkyon could not clean up all USB rules." >&2
   fi
 }

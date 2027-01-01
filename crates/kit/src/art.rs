@@ -410,7 +410,7 @@ mod tests {
         if !crate::alone("art::tests::styled_icon_has_no_light_line_around_it") || gtk::init().is_err() {
             return;
         }
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/icons/hicolor/scalable/apps/dev.digit.Terminal.svg");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/icons/hicolor/scalable/apps/dev.alkyon.Terminal.svg");
         let icon: gdk::Paintable = gtk::IconPaintable::for_file(&gtk::gio::File::for_path(&path), 64, 1).upcast();
         let widget = gtk::DrawingArea::new();
         for style in [Style::Light, Style::Graphite, Style::Mono, Style::Tinted] {
@@ -429,7 +429,7 @@ mod tests {
         if !crate::alone("art::tests::styled_icon_with_empty_text_is_drawn_without_aborting") || gtk::init().is_err() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("digit-art-text-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-art-text-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("empty-text.svg");
         std::fs::write(&path, crate::svgicon::EMPTY_TEXT_SVG).unwrap();

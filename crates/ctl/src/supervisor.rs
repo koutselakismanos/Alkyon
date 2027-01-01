@@ -103,7 +103,7 @@ impl Signals {
 fn record_crash(exit: ExitStatus, attempts: usize) -> io::Result<()> {
     let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
-        .ok_or_else(|| io::Error::other("No cache directory"))?.join("digit");
+        .ok_or_else(|| io::Error::other("No cache directory"))?.join("alkyon");
     fs::create_dir_all(&cache)?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
     let limited = attempts >= LIMIT;
@@ -138,8 +138,8 @@ fn watch(program: &Path, display: &Display, signals: &Signals) -> io::Result<()>
         if exit.success() || matches!(exit.signal(), Some(libc::SIGTERM | libc::SIGINT | libc::SIGHUP)) || !display.alive() { break; }
         if exit.code() == Some(shell_exit::RESTART) { continue; }
         let count = crashes.record(Instant::now());
-        if let Err(e) = record_crash(exit, count) { eprintln!("digitctl: cannot save crash report: {e}"); }
-        if count >= LIMIT { return Err(io::Error::other("Three crashes in 60 seconds. See digit doctor")); }
+        if let Err(e) = record_crash(exit, count) { eprintln!("alkyonctl: cannot save crash report: {e}"); }
+        if count >= LIMIT { return Err(io::Error::other("Three crashes in 60 seconds. See alkyon doctor")); }
         if signals.stop(Some(Duration::from_secs(count as u64)))? { break; }
     }
     Ok(())
@@ -147,11 +147,11 @@ fn watch(program: &Path, display: &Display, signals: &Signals) -> io::Result<()>
 
 pub fn run() -> Result<(), String> {
     // SAFETY: the kernel copies this static string into the current thread's name.
-    unsafe { libc::prctl(libc::PR_SET_NAME, c"digit-watch".as_ptr()); }
+    unsafe { libc::prctl(libc::PR_SET_NAME, c"alkyon-watch".as_ptr()); }
     let display = Display::current()?;
-    let program = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("digit");
+    let program = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("alkyon");
     let guard = fs::OpenOptions::new().create(true).truncate(false).write(true)
-        .mode(0o600).custom_flags(libc::O_NOFOLLOW).open(super::socket().with_file_name("digit-watch.guard"))
+        .mode(0o600).custom_flags(libc::O_NOFOLLOW).open(super::socket().with_file_name("alkyon-watch.guard"))
         .map_err(|e| e.to_string())?;
     guard.try_lock().map_err(|e| format!("Cannot supervise another shell: {e}"))?;
     if UnixStream::connect(super::socket()).is_ok() { return Err("Alkyon is already running".into()); }

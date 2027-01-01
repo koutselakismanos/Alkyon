@@ -103,7 +103,7 @@ pub fn want(app: &Rc<App>, on: bool) {
     if app.cava.borrow().is_some() {
         return;
     }
-    let path = glib::user_runtime_dir().join("digit-cava.conf");
+    let path = glib::user_runtime_dir().join("alkyon-cava.conf");
     if std::fs::write(&path, CONFIG).is_err() {
         return;
     }

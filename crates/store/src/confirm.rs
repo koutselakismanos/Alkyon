@@ -193,14 +193,14 @@ pub fn show(app: &gtk::Application, path: PathBuf) {
     window.set_application(Some(app));
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-install"));
+    window.set_namespace(Some("alkyon-install"));
     for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(e, true);
     }
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::Exclusive);
-    window.add_css_class("digit");
-    window.add_css_class("digit-dialog");
+    window.add_css_class("alkyon");
+    window.add_css_class("alkyon-dialog");
     window.add_css_class("install-sheet");
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     root.add_css_class("sheet-backdrop");

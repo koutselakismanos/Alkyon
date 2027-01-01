@@ -1,4 +1,4 @@
-//! Digit's own styles, where a line isn't on its own: letters that fly off to make the next line,
+//! Alkyon's own styles, where a line isn't on its own: letters that fly off to make the next line,
 //! words drawn out of stars that stay in the sky, lines in the grooves of a record, two voices on
 //! two sides, a word dropped on the empty screen, and what's left on it when the song is over.
 

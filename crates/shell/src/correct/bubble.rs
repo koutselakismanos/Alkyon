@@ -354,7 +354,7 @@ impl Bubble {
         let Ok(data) = image.data() else { return };
         // SAFETY: the name is a valid C string, and a descriptor it returns is ours alone.
         let file: OwnedFd = unsafe {
-            let fd = libc::memfd_create(c"digit-correct".as_ptr(), libc::MFD_CLOEXEC);
+            let fd = libc::memfd_create(c"alkyon-correct".as_ptr(), libc::MFD_CLOEXEC);
             if fd < 0 { return; }
             OwnedFd::from_raw_fd(fd)
         };

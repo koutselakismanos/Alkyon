@@ -125,9 +125,9 @@ fn main() {
         Some("doctor") => match &args[1..] {
             [] => print!("{}", kit::doctor::collect().text()),
             [flag] if flag == "--json" => println!("{}", kit::doctor::collect().json()),
-            [flag] if flag == "--help" => println!("usage: digit doctor [--json]"),
+            [flag] if flag == "--help" => println!("usage: alkyon doctor [--json]"),
             _ => {
-                eprintln!("usage: digit doctor [--json]");
+                eprintln!("usage: alkyon doctor [--json]");
                 std::process::exit(2);
             }
         },
@@ -151,23 +151,23 @@ fn main() {
         Some("supervise") if args.len() == 1 => {
             // Compatibility with existing session files. Replace this GTK process.
             use std::os::unix::process::CommandExt;
-            let ctl = std::env::current_exe().map(|p| p.with_file_name("digitctl")).unwrap_or_else(|_| "digitctl".into());
+            let ctl = std::env::current_exe().map(|p| p.with_file_name("alkyonctl")).unwrap_or_else(|_| "alkyonctl".into());
             let err = std::process::Command::new(ctl).arg("supervise").exec();
-            eprintln!("digit supervise: {err}");
+            eprintln!("alkyon supervise: {err}");
             std::process::exit(1);
         }
         Some("--supervised") if args.len() == 1 => run(true),
         None => run(false),
         Some(other) => {
-            eprintln!("digit: unknown command {other}\nusage: digit [--version | doctor [--json] | lock | supervise | release | key ACTION | theme [--scheme NAME] [IMAGE] | wallpaper IMAGE | msg open|close|toggle|note <words>]");
+            eprintln!("alkyon: unknown command {other}\nusage: alkyon [--version | doctor [--json] | lock | supervise | release | key ACTION | theme [--scheme NAME] [IMAGE] | wallpaper IMAGE | msg open|close|toggle|note <words>]");
             std::process::exit(2);
         }
     }
 }
 
-/// When digit was started from a terminal that later closes, stdout/stderr point at a dead
+/// When alkyon was started from a terminal that later closes, stdout/stderr point at a dead
 /// pty. Apps we launch inherit them, and Rust apps (LACT, …) panic on their first log line,
-/// so once the terminal hangs up both go to ~/.cache/digit/shell.log instead.
+/// so once the terminal hangs up both go to ~/.cache/alkyon/shell.log instead.
 fn outlive_terminal() {
     use std::io::IsTerminal;
     for (fd, tty) in [(1, std::io::stdout().is_terminal()), (2, std::io::stderr().is_terminal())] {
@@ -175,7 +175,7 @@ fn outlive_terminal() {
             continue;
         }
         glib_unix::unix_fd_add_local(fd, glib::IOCondition::HUP | glib::IOCondition::ERR, move |fd, _| {
-            let dir = glib::user_cache_dir().join("digit");
+            let dir = glib::user_cache_dir().join("alkyon");
             let _ = std::fs::create_dir_all(&dir);
             let file = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("shell.log"));
             let file = file.or_else(|_| std::fs::OpenOptions::new().write(true).open("/dev/null"));
@@ -188,21 +188,21 @@ fn outlive_terminal() {
     }
 }
 
-/// Started from the compositor, digit's stderr is /dev/null and GTK's warnings are lost; then they
-/// also go to ~/.cache/digit/shell.log, with when they came, so drawing faults leave a trace.
-/// Through GLib's log writer rather than fd 2, so apps digit starts keep their quiet stderr.
+/// Started from the compositor, alkyon's stderr is /dev/null and GTK's warnings are lost; then they
+/// also go to ~/.cache/alkyon/shell.log, with when they came, so drawing faults leave a trace.
+/// Through GLib's log writer rather than fd 2, so apps alkyon starts keep their quiet stderr.
 /// The log starts over (keeping one old copy) whenever it passes a megabyte, as it's written too.
 fn log_to_file() {
     use std::io::IsTerminal;
     if std::io::stderr().is_terminal() {
         return;
     }
-    let dir = glib::user_cache_dir().join("digit");
+    let dir = glib::user_cache_dir().join("alkyon");
     let _ = std::fs::create_dir_all(&dir);
     let Some(mut log) = Log::open(dir.join("shell.log")) else { return };
     let stamp = || glib::DateTime::now_local().ok().and_then(|d| d.format("%F %T").ok()).map(|s| s.to_string()).unwrap_or_default();
     let env = |key| std::env::var(key).unwrap_or_default();
-    log.write(&format!("\n{} digit {} started: GSK_RENDERER={} GDK_DISABLE={}\n", stamp(), env!("CARGO_PKG_VERSION"), env("GSK_RENDERER"), env("GDK_DISABLE")));
+    log.write(&format!("\n{} alkyon {} started: GSK_RENDERER={} GDK_DISABLE={}\n", stamp(), env!("CARGO_PKG_VERSION"), env("GSK_RENDERER"), env("GDK_DISABLE")));
     let log = std::sync::Arc::new(std::sync::Mutex::new(log));
     let out = log.clone();
     glib::log_set_writer_func(move |level, fields| {
@@ -271,8 +271,8 @@ impl Log {
 mod restart_tests {
     #[test]
     fn the_restart_waits_for_this_shell_and_quotes_its_path() {
-        let script = super::restart_script(42, std::path::Path::new("/home/a b/it's/digit"));
-        assert_eq!(script, "while kill -0 42 2>/dev/null; do sleep 0.05; done; exec '/home/a b/it'\\''s/digit'");
+        let script = super::restart_script(42, std::path::Path::new("/home/a b/it's/alkyon"));
+        assert_eq!(script, "while kill -0 42 2>/dev/null; do sleep 0.05; done; exec '/home/a b/it'\\''s/alkyon'");
     }
 }
 
@@ -282,7 +282,7 @@ mod log_tests {
 
     #[test]
     fn the_log_starts_over_once_it_passes_a_megabyte_keeping_one_old_copy() {
-        let dir = std::env::temp_dir().join(format!("digit-log-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-log-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("shell.log");
@@ -297,7 +297,7 @@ mod log_tests {
 
     #[test]
     fn the_log_comes_back_once_it_can_be_opened_again() {
-        let dir = std::env::temp_dir().join(format!("digit-log-back-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-log-back-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("shell.log");
         let mut log = Log { path: path.clone(), file: None, size: 0 };
@@ -313,7 +313,7 @@ mod log_tests {
     #[test]
     fn a_log_that_cannot_keep_an_old_copy_starts_over_in_place() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("digit-log-stuck-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-log-stuck-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("shell.log");
@@ -335,7 +335,7 @@ mod log_tests {
 
 fn run(supervised: bool) {
     if ipc::running() {
-        eprintln!("digit is already running");
+        eprintln!("alkyon is already running");
         std::process::exit(1);
     }
     if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
@@ -351,10 +351,10 @@ fn run(supervised: bool) {
     kit::app::tune_malloc();
     gpu::prepare();
     log_to_file();
-    gtk::init().expect("digit: no display");
+    gtk::init().expect("alkyon: no display");
     let css = gtk::CssProvider::new();
-    css.load_from_string("window.digit { background: transparent; } window.digit-wallpaper { background: black; } window.digit:drop(active), window.digit *:drop(active), window.digit *:drop(active):focus { box-shadow: none; outline: none; border-color: transparent; }");
-    let display = gdk::Display::default().expect("digit: no display");
+    css.load_from_string("window.alkyon { background: transparent; } window.alkyon-wallpaper { background: black; } window.alkyon:drop(active), window.alkyon *:drop(active), window.alkyon *:drop(active):focus { box-shadow: none; outline: none; border-color: transparent; }");
+    let display = gdk::Display::default().expect("alkyon: no display");
     gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     deskicons::style(&display);
     icons::install(&display);
@@ -438,11 +438,11 @@ fn run(supervised: bool) {
     watch_config(&app, refresh_devices);
     batterylog::start(&app);
     phone::refresh(&app);
-    // An update may bring new default shortcuts; regenerate digit's part of the Hyprland
+    // An update may bring new default shortcuts; regenerate alkyon's part of the Hyprland
     // config and have Hyprland read it again if anything changed.
     glib::spawn_future_local(async {
         if let Ok(Err(e)) = gtk::gio::spawn_blocking(kit::setup::sync_all).await {
-            eprintln!("digit: {e}");
+            eprintln!("alkyon: {e}");
         }
     });
     lock::watch(&app);
@@ -474,7 +474,7 @@ fn run(supervised: bool) {
     if app.cfg.wallpaper { wallpaper::watch_layout(&app); }
     if !kit::theme::state_dir().join("onboarded").exists() {
         glib::timeout_add_local_once(std::time::Duration::from_millis(2500), || {
-            let argv: [&std::ffi::OsStr; 2] = ["digit-settings".as_ref(), "welcome".as_ref()];
+            let argv: [&std::ffi::OsStr; 2] = ["alkyon-settings".as_ref(), "welcome".as_ref()];
             let _ = gtk::gio::Subprocess::newv(&argv, gtk::gio::SubprocessFlags::STDOUT_SILENCE | gtk::gio::SubprocessFlags::STDERR_SILENCE);
         });
     }
@@ -550,12 +550,12 @@ fn restart_script(pid: u32, program: &std::path::Path) -> String {
 }
 
 fn start_again() {
-    // A binary replaced while running reads as "digit (deleted)"; its folder is the same.
+    // A binary replaced while running reads as "alkyon (deleted)"; its folder is the same.
     let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
-    let program = dir.map_or_else(|| std::path::PathBuf::from("digit"), |d| d.join("digit"));
+    let program = dir.map_or_else(|| std::path::PathBuf::from("alkyon"), |d| d.join("alkyon"));
     let script = restart_script(std::process::id(), &program);
     if !kit::wm::spawn_sh(&script) && let Err(e) = std::process::Command::new("sh").args(["-c", &script]).spawn() {
-        eprintln!("digit: could not start again: {e}");
+        eprintln!("alkyon: could not start again: {e}");
     }
 }
 
@@ -567,10 +567,10 @@ mod libc_signal {
 /// Scale or mode changes keep the monitor but change its logical size; the notch, bar and
 /// wallpaper are sized when built, so that monitor's surfaces are rebuilt.
 fn watch_monitor(app: &Rc<App>, monitor: &gdk::Monitor) {
-    if kit::tag::has(monitor, "digit-watched") {
+    if kit::tag::has(monitor, "alkyon-watched") {
         return;
     }
-    kit::tag::set(monitor, "digit-watched", true);
+    kit::tag::set(monitor, "alkyon-watched", true);
     let pending = Rc::new(std::cell::Cell::new(0u32));
     for prop in ["geometry", "scale-factor", "scale"] {
         let (weak, pending) = (Rc::downgrade(app), pending.clone());
@@ -710,7 +710,7 @@ fn watch_config(app: &Rc<App>, refresh_devices: async_channel::Sender<()>) {
 
 fn run_lock() {
     if let Err(e) = lock::run() {
-        eprintln!("digit lock: {e}");
+        eprintln!("alkyon lock: {e}");
         std::process::exit(1);
     }
 }
@@ -727,7 +727,7 @@ fn key_cli(args: &[String]) {
     // A media key the shell didn't take: playerctl's most recent player, as before.
     if let Some(cmd) = media::Command::from_key(&action) {
         if let Err(e) = std::process::Command::new("playerctl").arg(cmd.playerctl()).status() {
-            eprintln!("digit: playerctl: {e}");
+            eprintln!("alkyon: playerctl: {e}");
         }
         return;
     }
@@ -736,7 +736,7 @@ fn key_cli(args: &[String]) {
 
 fn wallpaper_cli(args: &[String]) {
     let Some(path) = args.first().map(|p| std::fs::canonicalize(p).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| p.clone())) else {
-        eprintln!("usage: digit wallpaper IMAGE");
+        eprintln!("usage: alkyon wallpaper IMAGE");
         std::process::exit(2);
     };
     if ipc::running() {
@@ -747,7 +747,7 @@ fn wallpaper_cli(args: &[String]) {
         return;
     }
     if !wallpaper::remember(&path) {
-        eprintln!("digit: {path} is not a file");
+        eprintln!("alkyon: {path} is not a file");
         std::process::exit(1);
     }
     theme_cli(&[]);
@@ -765,13 +765,13 @@ fn theme_cli(args: &[String]) {
         }
     }
     if scheme.as_deref().is_some_and(|s| !kit::theme::SCHEMES.contains(&s)) {
-        eprintln!("digit: schemes: {}", kit::theme::SCHEMES.join(", "));
+        eprintln!("alkyon: schemes: {}", kit::theme::SCHEMES.join(", "));
         std::process::exit(2);
     }
     match theming::refresh(scheme.as_deref(), &cfg.scheme, image, true, None) {
         Some(t) => println!("{} {} {}", t.scheme, t.source, t.wallpaper),
         None => {
-            eprintln!("digit: no wallpaper to read");
+            eprintln!("alkyon: no wallpaper to read");
             std::process::exit(1);
         }
     }

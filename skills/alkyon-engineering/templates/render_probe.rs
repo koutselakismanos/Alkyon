@@ -8,7 +8,7 @@
 //   S=<scratchpad>; mkdir -p $S/probe/{config,data,cache}
 //   GDK_BACKEND=broadway BROADWAY_DISPLAY=:7 WAYLAND_DISPLAY= \
 //   XDG_CONFIG_HOME=$S/probe/config XDG_DATA_HOME=$S/probe/data XDG_CACHE_HOME=$S/probe/cache \
-//   PROBE=$S cargo test --release -p digit-settings probe -- --nocapture
+//   PROBE=$S cargo test --release -p alkyon-settings probe -- --nocapture
 //   pkill -x broadwayd
 #[cfg(test)]
 mod render_probe {

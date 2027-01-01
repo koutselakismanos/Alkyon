@@ -1,4 +1,4 @@
-//! Toolkit appearance shared by Digit apps and the owned desktop session.
+//! Toolkit appearance shared by Alkyon apps and the owned desktop session.
 
 /// Alkyon's own icon theme (packaging/icons.sh). Packages and plain Digit don't have it.
 pub const OWN_ICONS: &str = "Alkyon";
@@ -26,7 +26,7 @@ pub fn icon_theme(prefs: &toml::Table) -> String {
         .to_owned()
 }
 
-/// Update this process's GTK settings. Safe outside a Digit session.
+/// Update this process's GTK settings. Safe outside a Alkyon session.
 pub fn apply_gtk() {
     let Some(settings) = gtk::Settings::default() else {
         return;

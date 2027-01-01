@@ -1,11 +1,11 @@
 [package]
-name = "digit-shell"
+name = "alkyon-shell"
 version = "0.1.0"
 edition = "2024"
 license.workspace = true
 
 [[bin]]
-name = "digit"
+name = "alkyon"
 path = "src/main.rs"
 
 [dependencies]

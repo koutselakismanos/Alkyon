@@ -77,7 +77,7 @@ pub fn build() -> gtk::Widget {
             b.set_sensitive(true);
         });
     });
-    kit::tag::set(&scroll, "digit-wifi", page.clone());
+    kit::tag::set(&scroll, "alkyon-wifi", page.clone());
     watch(Rc::downgrade(&page));
     refresh(&page);
     scroll.upcast()

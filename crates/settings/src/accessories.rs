@@ -13,7 +13,7 @@ pub fn build() -> gtk::Widget {
     if let Some(monitor) = kit::device_support::watch(move || {
         if let Some(section) = weak.upgrade() { support(&section); }
     }) {
-        kit::tag::set(&section, "digit-receivers", monitor);
+        kit::tag::set(&section, "alkyon-receivers", monitor);
     }
     scroll.upcast()
 }

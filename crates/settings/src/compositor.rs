@@ -11,7 +11,7 @@ pub fn build() -> gtk::Widget {
     crate::desktop::session(&body, &prefs::read());
     let Some(kind) = kit::setup::kind() else {
         let card = ui::card();
-        let (row, _) = ui::row(Some("warning"), "digit can't change this compositor's settings", "These settings are written to Hyprland's or niri's config. Set them in your compositor's own config instead");
+        let (row, _) = ui::row(Some("warning"), "alkyon can't change this compositor's settings", "These settings are written to Hyprland's or niri's config. Set them in your compositor's own config instead");
         card.append(&row);
         body.append(&card);
         return scroll.upcast();
@@ -147,7 +147,7 @@ pub fn mouse_page() -> gtk::Widget {
     let (scroll, body) = ui::page("Mouse and touchpad", "");
     let Some(kind) = kit::setup::kind() else {
         let card = ui::card();
-        let (row, _) = ui::row(Some("warning"), "digit can't change this compositor's settings", "These settings are written to Hyprland's or niri's config. Set them in your compositor's own config instead");
+        let (row, _) = ui::row(Some("warning"), "alkyon can't change this compositor's settings", "These settings are written to Hyprland's or niri's config. Set them in your compositor's own config instead");
         card.append(&row);
         body.append(&card);
         return scroll.upcast();

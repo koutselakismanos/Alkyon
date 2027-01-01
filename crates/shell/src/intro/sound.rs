@@ -7,8 +7,8 @@ const STARTUP: &[u8] = include_bytes!("../../../../data/sounds/startup.ogg");
 
 /// The sound, set down where a player can read it. None when that fails: the animation is silent then.
 pub fn ready() -> Option<PathBuf> {
-    let path = glib::user_runtime_dir().join("digit-startup.ogg");
-    kit::atomic::write(&path, STARTUP).inspect_err(|e| eprintln!("digit: no startup sound: {e}")).ok()?;
+    let path = glib::user_runtime_dir().join("alkyon-startup.ogg");
+    kit::atomic::write(&path, STARTUP).inspect_err(|e| eprintln!("alkyon: no startup sound: {e}")).ok()?;
     Some(path)
 }
 
@@ -20,7 +20,7 @@ pub fn play(path: &std::path::Path) {
         let argv: Vec<_> = player.iter().map(std::ffi::OsStr::new).chain([path.as_os_str()]).collect();
         if crate::child::spawn(&argv, flags).is_ok() { return; }
     }
-    eprintln!("digit: no startup sound: neither pw-play nor paplay is there");
+    eprintln!("alkyon: no startup sound: neither pw-play nor paplay is there");
 }
 
 #[cfg(test)]

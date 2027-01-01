@@ -1,4 +1,4 @@
-//! Digit's folder artwork: the accent-colored folder with an optional glyph, used by Files and
+//! Alkyon's folder artwork: the accent-colored folder with an optional glyph, used by Files and
 //! the desktop.
 
 use crate::paint::{layout, mix, rgb, rounded, show};

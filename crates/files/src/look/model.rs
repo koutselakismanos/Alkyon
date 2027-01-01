@@ -108,7 +108,7 @@ fn jail(path: &Path, out: Option<&Path>, graphics: bool) -> Option<Command> {
 
 /// Writes a picture of `path`, `n` pixels wide, to `out`. Not on the GTK thread.
 pub fn picture(path: &Path, n: i32, out: &Path) -> bool {
-    let work = glib::user_cache_dir().join("digit/files/work").join(format!("{}-{}", std::process::id(), glib::random_int()));
+    let work = glib::user_cache_dir().join("alkyon/files/work").join(format!("{}-{}", std::process::id(), glib::random_int()));
     if std::fs::create_dir_all(&work).is_err() {
         return false;
     }
@@ -534,7 +534,7 @@ mod tests {
 
     #[test]
     fn a_model_is_drawn_in_the_sandbox_and_a_broken_one_is_told_apart() {
-        let dir = std::env::temp_dir().join(format!("digit-model-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-model-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (good, bad) = (dir.join("a b.stl"), dir.join("bad.step"));
         std::fs::write(&good, "solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 9 0 0\nvertex 0 9 0\nendloop\nendfacet\nendsolid a\n").unwrap();

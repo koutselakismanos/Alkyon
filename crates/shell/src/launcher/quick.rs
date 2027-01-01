@@ -213,7 +213,7 @@ impl Launcher {
             let mut s = self.0.borrow_mut();
             if let Some(who) = who {
                 if let Err(e) = kit::prefs::set(kit::ask::FROM, toml::Value::String(who.from_value().into())) {
-                    eprintln!("digit: could not save who answers: {e}");
+                    eprintln!("alkyon: could not save who answers: {e}");
                 }
                 s.ask.who = who;
             }

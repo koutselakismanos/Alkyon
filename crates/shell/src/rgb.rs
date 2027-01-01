@@ -15,7 +15,7 @@ pub fn start() {
     if !kit::rgb::enabled() || !kit::optional::present(&kit::optional::OPENRGB) { return }
     glib::spawn_future_local(async {
         if let Err(e) = kit::rgb::start_server().await {
-            eprintln!("digit: OpenRGB server: {e}");
+            eprintln!("alkyon: OpenRGB server: {e}");
         }
     });
     if kit::prefs::flag(&prefs, kit::rgb::LOGIN, false) {
@@ -43,7 +43,7 @@ fn schedule(login: bool) {
         glib::timeout_future(Duration::from_millis(if login { 2200 } else { 500 })).await;
         PENDING.set(false);
         if kit::optional::present(&kit::optional::OPENRGB) && let Err(e) = kit::rgb::restore(login).await {
-            eprintln!("digit: RGB lighting: {e}");
+            eprintln!("alkyon: RGB lighting: {e}");
         }
     });
 }

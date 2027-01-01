@@ -1,4 +1,4 @@
-//! How digit draws: which GTK renderer its programs use, and whether effects are reduced for
+//! How alkyon draws: which GTK renderer its programs use, and whether effects are reduced for
 //! slower graphics (no shadows, blur or frosted panels). Settings > Desktop sets both.
 
 use std::cell::Cell;
@@ -78,7 +78,7 @@ fn has_gpu() -> bool {
     std::fs::read_dir("/dev/dri").is_ok_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("renderD")))
 }
 
-/// The GSK renderer for a digit program: `env` (such as DIGIT_SETTINGS_RENDERER) wins, then the
+/// The GSK renderer for a alkyon program: `env` (such as ALKYON_SETTINGS_RENDERER) wins, then the
 /// Rendering setting. Automatic draws on the GPU when there is one and in software otherwise.
 pub fn renderer(env: &str) -> String {
     let r = resolve_renderer(env);
@@ -100,7 +100,7 @@ fn resolve_renderer(env: &str) -> String {
     }
 }
 
-/// Picks the renderer for a digit program (see [`renderer`]) and sets it up. Call it first thing
+/// Picks the renderer for a alkyon program (see [`renderer`]) and sets it up. Call it first thing
 /// in `main`, before GTK starts or any thread does.
 ///
 /// On NVIDIA, GTK's OpenGL renderer is kept on desktop OpenGL rather than its GLES API: glyphs

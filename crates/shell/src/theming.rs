@@ -102,7 +102,7 @@ fn gtk_css(t: &Theme, gtk4: bool) -> String {
 }
 
 fn niri_radius() -> u32 {
-    let path = kit::niriconf::dir().join("digit-decorations.kdl");
+    let path = kit::niriconf::dir().join("alkyon-decorations.kdl");
     std::fs::read_to_string(path)
         .ok()
         .and_then(|text| {
@@ -147,7 +147,7 @@ fn publish_qt_file(source: &PathBuf, target: &PathBuf, marker: &PathBuf) -> std:
 }
 
 fn remove_qt_publications(state: &std::path::Path) -> std::io::Result<()> {
-    for name in ["qt6ct.conf", "Digit.colors"] {
+    for name in ["qt6ct.conf", "Alkyon.colors"] {
         let marker = state.join(format!("published-{name}"));
         if let Ok(path) = std::fs::read_to_string(&marker) {
             match std::fs::remove_file(path) {
@@ -181,8 +181,8 @@ fn apply(t: &Theme, icons: bool) -> std::io::Result<()> {
 fn apply_owned(t: &Theme, icons: bool, prefs: &toml::Table, store: &kit::app_themes::Store, settings: &impl kit::app_themes::DesktopSettings, platform: kit::distro::QtPlatform) -> std::io::Result<()> {
     use kit::app_themes::{Toolkit, atomic_write};
     let gtk_result = store.apply(Toolkit::Gtk, kit::prefs::flag(prefs, "theme_gtk", false), settings, || {
-        let choice = kit::prefs::text(prefs, "gtk_theme", "digit");
-        let dynamic = choice == "digit";
+        let choice = kit::prefs::text(prefs, "gtk_theme", "alkyon");
+        let dynamic = choice == "alkyon";
         let roots = kit::app_themes::gtk_roots();
         let name = if dynamic { theme_name_in(roots, t.light).map(str::to_owned) } else { Some(choice) };
         for (index, version) in ["gtk-3.0", "gtk-4.0"].iter().enumerate() {
@@ -206,7 +206,7 @@ fn apply_owned(t: &Theme, icons: bool, prefs: &toml::Table, store: &kit::app_the
         || prefs
             .get("qt_colors")
             .and_then(toml::Value::as_str)
-            .is_some_and(|v| v != "digit")
+            .is_some_and(|v| v != "alkyon")
     {
         remove_qt_publications(&theme::state_dir().join("app-themes"))?;
     }
@@ -216,11 +216,11 @@ fn apply_owned(t: &Theme, icons: bool, prefs: &toml::Table, store: &kit::app_the
         let style = kit::app_themes::effective_qt_style(choice, &styles);
         let schemes = kit::qt_colors::schemes(platform);
         let colors = kit::qt_colors::effective(prefs.get("qt_colors").and_then(toml::Value::as_str), &schemes);
-        let palette = if colors == "digit" {
+        let palette = if colors == "alkyon" {
             let (accent, on_accent) = kit::style::theme_accent(t, Some(&kit::modes::accent(prefs)));
             let dir = theme::state_dir().join("app-themes");
-                let plain = dir.join("digit.conf");
-                let kde = dir.join("Digit.colors");
+                let plain = dir.join("alkyon.conf");
+                let kde = dir.join("Alkyon.colors");
                 atomic_write(
                     &plain,
                     kit::qt_colors::palette(t, &accent, &on_accent).as_bytes(),
@@ -232,12 +232,12 @@ fn apply_owned(t: &Theme, icons: bool, prefs: &toml::Table, store: &kit::app_the
                 let data_home = std::env::var_os("XDG_DATA_HOME")
                     .map(PathBuf::from)
                     .unwrap_or_else(|| glib::home_dir().join(".local/share"));
-                let published_plain = config_home.join("qt6ct/colors/Digit.conf");
-                let published_kde = data_home.join("color-schemes/Digit.colors");
+                let published_plain = config_home.join("qt6ct/colors/Alkyon.conf");
+                let published_kde = data_home.join("color-schemes/Alkyon.colors");
                 let plain_ok =
                     publish_qt_file(&plain, &published_plain, &dir.join("published-qt6ct.conf"))?;
                 let kde_ok = platform != kit::distro::QtPlatform::Kde
-                    || publish_qt_file(&kde, &published_kde, &dir.join("published-Digit.colors"))?;
+                    || publish_qt_file(&kde, &published_kde, &dir.join("published-Alkyon.colors"))?;
                 Some(
                     if platform == kit::distro::QtPlatform::Kde && kde_ok {
                         published_kde
@@ -261,9 +261,9 @@ fn apply_owned(t: &Theme, icons: bool, prefs: &toml::Table, store: &kit::app_the
         let path = store.config.join("qt6ct/qt6ct.conf");
         atomic_write(&path, qt_config_for(&read_ini(&path)?, &style, palette.as_deref(), icons).as_bytes())
     });
-    // Picking light or dark is asking every app to follow, also those Digit doesn't theme.
+    // Picking light or dark is asking every app to follow, also those Alkyon doesn't theme.
     let themed = kit::prefs::flag(prefs, "theme_gtk", false);
-    let scheme_result = if theme::color_mode_set(prefs) && (!themed || kit::prefs::text(prefs, "gtk_theme", "digit") == "digit") {
+    let scheme_result = if theme::color_mode_set(prefs) && (!themed || kit::prefs::text(prefs, "gtk_theme", "alkyon") == "alkyon") {
         settings.put("color-scheme", Some(if t.light { "'prefer-light'" } else { "'prefer-dark'" }))
     } else { Ok(()) };
     let icons_result = if icons { kit::appearance::apply_icons().map_err(std::io::Error::other) } else { Ok(()) };
@@ -275,8 +275,8 @@ fn read_ini(path: &std::path::Path) -> std::io::Result<String> {
 }
 
 fn write(t: &Theme, icons: bool) {
-    if let Err(e) = apply(t, icons) { eprintln!("digit: app themes: {e}"); }
-    if kit::setup::installed() && let Err(e) = kit::setup::apply() { eprintln!("digit: {e}"); }
+    if let Err(e) = apply(t, icons) { eprintln!("alkyon: app themes: {e}"); }
+    if kit::setup::installed() && let Err(e) = kit::setup::apply() { eprintln!("alkyon: {e}"); }
 }
 
 pub fn changed(icons: bool) {
@@ -291,7 +291,7 @@ pub fn cursor_changed() {
     glib::spawn_future_local(async {
         let _ = gtk::gio::spawn_blocking(|| {
             let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
-            if let Err(e) = kit::appearance::apply_cursor() { eprintln!("digit: {e}"); }
+            if let Err(e) = kit::appearance::apply_cursor() { eprintln!("alkyon: {e}"); }
         }).await;
     });
 }
@@ -340,7 +340,7 @@ pub fn refresh(chosen: Option<&str>, fallback: &str, image: Option<String>, forc
     let image = image.or_else(crate::wallpaper::current).or_else(crate::wallpaper::found).or_else(|| current.as_ref().map(|t| t.wallpaper.clone()))?;
     // An update may replace the bundled artwork in place.
     let modified = |p: &std::path::Path| p.metadata().ok()?.modified().ok();
-    let replaced = image.ends_with("/digit-still.png") && modified(image.as_ref()) > modified(&theme::path());
+    let replaced = image.ends_with("/alkyon-still.png") && modified(image.as_ref()) > modified(&theme::path());
     let fresh = match &current {
         Some(t) if !force && !replaced && t.wallpaper == image && t.scheme == scheme && t.light == light => {
             let mut cached = t.clone();
@@ -368,20 +368,20 @@ mod tests {
 
     // GLib caches XDG paths, so run each filesystem case in a fresh test process.
     fn isolated(name: &str, check: impl FnOnce(&std::path::Path)) {
-        if std::env::var("DIGIT_THEME_TEST").as_deref() == Ok(name) {
+        if std::env::var("ALKYON_THEME_TEST").as_deref() == Ok(name) {
             check(std::path::Path::new(&std::env::var("XDG_CONFIG_HOME").unwrap()));
             return;
         }
-        let root = std::env::temp_dir().join(format!("digit-themes-{name}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-themes-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let out = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", &format!("theming::tests::{name}"), "--nocapture"])
-            .env("DIGIT_THEME_TEST", name).env("XDG_CONFIG_HOME", root.join("config"))
+            .env("ALKYON_THEME_TEST", name).env("XDG_CONFIG_HOME", root.join("config"))
             .env("XDG_STATE_HOME", root.join("state")).env("XDG_DATA_HOME", root.join("data"))
             .env("XDG_DATA_DIRS", root.join("share")).env("HOME", &root).env("GSETTINGS_BACKEND", "memory")
             .env("GSETTINGS_SCHEMA_DIR", "/usr/share/glib-2.0/schemas")
             .env_remove("DBUS_SESSION_BUS_ADDRESS").env_remove("NIRI_SOCKET").env_remove("HYPRLAND_INSTANCE_SIGNATURE")
-            .env_remove("DIGIT_SESSION").env_remove("DISPLAY").env_remove("WAYLAND_DISPLAY").output().unwrap();
+            .env_remove("ALKYON_SESSION").env_remove("DISPLAY").env_remove("WAYLAND_DISPLAY").output().unwrap();
         std::fs::remove_dir_all(root).unwrap();
         assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     }
@@ -418,8 +418,8 @@ mod tests {
     }
 
     #[test]
-    fn gtk_switching_from_digit_to_named_restores_user_css_then_disable_restores_everything() {
-        isolated("gtk_switching_from_digit_to_named_restores_user_css_then_disable_restores_everything", |config| {
+    fn gtk_switching_from_alkyon_to_named_restores_user_css_then_disable_restores_everything() {
+        isolated("gtk_switching_from_alkyon_to_named_restores_user_css_then_disable_restores_everything", |config| {
             use kit::app_themes::{atomic_write, DesktopSettings, GSettings};
             let settings = GSettings::default();
             settings.put("gtk-theme", Some("'Original'")).unwrap();
@@ -465,8 +465,8 @@ mod tests {
             apply_owned(&theme(), false, &prefs, &store, &settings, QtPlatform::Kde).unwrap();
             assert!(plain.contains("custom_palette=false"));
             assert!(!plain.contains("color_scheme_path="));
-            assert!(!config.join("qt6ct/colors/digit.conf").exists());
-            assert!(!theme::state_dir().join("app-themes/digit.colors").exists());
+            assert!(!config.join("qt6ct/colors/alkyon.conf").exists());
+            assert!(!theme::state_dir().join("app-themes/alkyon.colors").exists());
             prefs.insert("qt_theme".into(), "Fusion".into());
             apply_owned(&theme(), false, &prefs, &store, &settings, QtPlatform::Kde).unwrap();
             let named = std::fs::read_to_string(&conf).unwrap();
@@ -484,8 +484,8 @@ mod tests {
     }
 
     #[test]
-    fn qt_colors_modes_regenerate_only_digit_and_apply_icons_on_enable() {
-        isolated("qt_colors_modes_regenerate_only_digit_and_apply_icons_on_enable", |config| {
+    fn qt_colors_modes_regenerate_only_alkyon_and_apply_icons_on_enable() {
+        isolated("qt_colors_modes_regenerate_only_alkyon_and_apply_icons_on_enable", |config| {
             use kit::{app_themes::{GSettings, Store, atomic_write}, distro::QtPlatform};
             let store = Store::default();
             let settings = GSettings::default();
@@ -499,14 +499,14 @@ mod tests {
             prefs.insert("theme_qt".into(), true.into());
             apply_owned(&theme(), false, &prefs, &store, &settings, QtPlatform::Qt6ct).unwrap();
             let dir = theme::state_dir().join("app-themes");
-            let plain = dir.join("digit.conf");
-            let kde = dir.join("Digit.colors");
+            let plain = dir.join("alkyon.conf");
+            let kde = dir.join("Alkyon.colors");
             let text = std::fs::read_to_string(&conf).unwrap();
             assert!(text.contains("icon_theme=Papirus\n"));
             assert!(text.contains("custom_palette=true\n"));
                 assert!(text.contains(&format!(
                     "color_scheme_path={}\n",
-                    config.join("qt6ct/colors/Digit.conf").display()
+                    config.join("qt6ct/colors/Alkyon.conf").display()
                 )));
             assert!(text.contains("extra=keep\n"));
             assert!(text.contains("general=User\n"));
@@ -523,7 +523,7 @@ mod tests {
             assert_ne!(std::fs::read(&plain).unwrap(), before);
                 assert!(std::fs::read_to_string(&conf).unwrap().contains(&format!(
                     "color_scheme_path={}\n",
-                    std::env::var("XDG_DATA_HOME").unwrap() + "/color-schemes/Digit.colors"
+                    std::env::var("XDG_DATA_HOME").unwrap() + "/color-schemes/Alkyon.colors"
                 )));
             prefs.insert("ui_accent".into(), "#ff9f43".into());
             apply_owned(&changed, false, &prefs, &store, &settings, QtPlatform::Kde).unwrap();
@@ -553,7 +553,7 @@ mod tests {
             apply_owned(&changed, false, &prefs, &store, &settings, QtPlatform::Qt6ct).unwrap();
                 assert!(std::fs::read_to_string(&conf).unwrap().contains(&format!(
                     "color_scheme_path={}\n",
-                    config.join("qt6ct/colors/Digit.conf").display()
+                    config.join("qt6ct/colors/Alkyon.conf").display()
                 )));
             prefs.insert("theme_qt".into(), false.into());
             apply_owned(&changed, false, &prefs, &store, &settings, QtPlatform::Kde).unwrap();
@@ -628,7 +628,7 @@ mod tests {
         use kit::app_themes::effective_qt_style;
         let styles = vec!["Fusion".into(), "Breeze".into(), "kvantum".into()];
         assert_eq!(effective_qt_style(None, &styles), "Breeze");
-        assert_eq!(effective_qt_style(Some("digit"), &styles), "Breeze");
+        assert_eq!(effective_qt_style(Some("alkyon"), &styles), "Breeze");
         assert_eq!(effective_qt_style(Some("Removed"), &styles), "Breeze");
         assert_eq!(effective_qt_style(Some("kvantum"), &styles), "kvantum");
         assert_eq!(effective_qt_style(None, &["Fusion".into()]), "Fusion");
@@ -685,7 +685,7 @@ mod tests {
 
     #[test]
     fn gtk_theme_selection_prefers_dark_and_leaves_missing_theme_alone() {
-        let root = std::env::temp_dir().join(format!("digit-gtk-theme-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-gtk-theme-{}", std::process::id()));
         let themes = root.join("themes");
         assert_eq!(theme_name_in(vec![themes.clone()], false), None);
         std::fs::create_dir_all(themes.join("adw-gtk3/gtk-3.0")).unwrap();

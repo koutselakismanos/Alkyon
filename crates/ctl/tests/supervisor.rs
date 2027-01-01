@@ -9,30 +9,30 @@ struct Session(PathBuf);
 
 impl Session {
     fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("digit-watch-{}-{name}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-watch-{}-{name}", std::process::id()));
         fs::create_dir(&root).unwrap();
         fs::create_dir(root.join("bin")).unwrap();
-        fs::copy(env!("CARGO_BIN_EXE_digitctl"), root.join("bin/digitctl")).unwrap();
+        fs::copy(env!("CARGO_BIN_EXE_alkyonctl"), root.join("bin/alkyonctl")).unwrap();
         drop(UnixListener::bind(root.join("display")).unwrap());
         Self(root)
     }
 
     fn launch(&self, script: &str) -> Child {
-        let shell = self.0.join("bin/digit");
+        let shell = self.0.join("bin/alkyon");
         fs::write(&shell, format!("#!/bin/sh\nset -e\ntest \"$1\" = --supervised\n{script}\n")).unwrap();
         fs::set_permissions(shell, fs::Permissions::from_mode(0o700)).unwrap();
         self.command().spawn().unwrap()
     }
 
     fn command(&self) -> Command {
-        let mut cmd = Command::new(self.0.join("bin/digitctl"));
+        let mut cmd = Command::new(self.0.join("bin/alkyonctl"));
         cmd.arg("supervise").env("XDG_RUNTIME_DIR", &self.0).env("XDG_CACHE_HOME", &self.0)
             .env("WAYLAND_DISPLAY", "display").current_dir(&self.0);
         cmd
     }
 
     fn report(&self) -> serde_json::Value {
-        serde_json::from_slice(&fs::read(self.0.join("digit/last-shell-crash.json")).unwrap()).unwrap()
+        serde_json::from_slice(&fs::read(self.0.join("alkyon/last-shell-crash.json")).unwrap()).unwrap()
     }
 }
 
@@ -59,7 +59,7 @@ fn restarts_only_after_crashes_or_an_explicit_restart() {
     assert!(wait(session.launch("kill -TERM $$")).success());
     assert!(wait(session.launch("if [ ! -e again ]; then touch again; exit 75; fi; touch ready")).success());
     assert!(session.0.join("ready").exists());
-    assert!(!session.0.join("digit/last-shell-crash.json").exists());
+    assert!(!session.0.join("alkyon/last-shell-crash.json").exists());
     assert!(wait(session.launch("if [ ! -e once ]; then touch once; kill -KILL $$; fi; touch recovered")).success());
     assert_eq!(session.report()["signal"], libc::SIGKILL);
     assert!(session.0.join("recovered").exists());

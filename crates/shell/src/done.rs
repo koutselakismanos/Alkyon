@@ -15,7 +15,7 @@ const COMMAND: u64 = 30;
 pub const DOWNLOADS: &str = "Downloads";
 
 pub fn chime() {
-    let path = glib::user_runtime_dir().join("digit-done.wav");
+    let path = glib::user_runtime_dir().join("alkyon-done.wav");
     if !path.exists() && kit::atomic::write(&path, CHIME).is_err() {
         return;
     }
@@ -47,7 +47,7 @@ fn line(command: &str) -> String {
     if flat.chars().count() <= 60 { flat } else { format!("{}…", flat.chars().take(59).collect::<String>()) }
 }
 
-/// `digit msg done <status> <seconds> <shell pid> <command…>`.
+/// `alkyon msg done <status> <seconds> <shell pid> <command…>`.
 pub async fn command(app: &Rc<App>, words: &[String]) -> String {
     let number = |i: usize| words.get(i).and_then(|w| w.parse::<u64>().ok());
     let (Some(status), Some(seconds), Some(pid)) = (number(0), number(1), number(2)) else { return "done <status> <seconds> <pid> <command>".into() };

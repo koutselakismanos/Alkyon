@@ -20,6 +20,6 @@ fn main() {
         archive.to_owned()
     };
     if matches!(hash.len(), 40 | 64) && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-        println!("cargo:rustc-env=DIGIT_COMMIT={}", &hash[..8]);
+        println!("cargo:rustc-env=ALKYON_COMMIT={}", &hash[..8]);
     }
 }
