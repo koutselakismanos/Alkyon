@@ -683,6 +683,12 @@ impl Notch {
                     // A dot in the workspace pill switches to its workspace.
                     let picked = target.hovered_space().and_then(|i| v.borrow().spaces().0.get(i).cloned());
                     if let Some(space) = picked {
+                        // The dot of the workspace you're on opens the overview.
+                        if space.active && kit::wm::which() == kit::wm::Wm::Hyprland {
+                            let (app, output) = { let v = v.borrow(); (v.app.clone(), v.output.clone()) };
+                            crate::spaces::show_on(&app, Some(output));
+                            return;
+                        }
                         glib::spawn_future_local(async move {
                             // The empty one after the last may not exist yet: make it on this screen.
                             let _ = gtk::gio::spawn_blocking(move || if space.filled || space.active { kit::wm::focus_space(space.id) } else { kit::wm::focus_space_index(space.idx, &space.output) }).await;

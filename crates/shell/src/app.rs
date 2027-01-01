@@ -856,6 +856,8 @@ impl App {
         let veiled = private(&self.running.borrow()) != private(&list);
         *self.running.borrow_mut() = list;
         crate::modes::changed();
+        // A window that came or went leaves the workspaces themselves as they were.
+        crate::overview::changed();
         if moved {
             if let Some(id) = now_focused.filter(|i| !i.is_empty()) {
                 let stamp = glib::real_time() / 1_000_000;

@@ -66,6 +66,7 @@ mod night;
 mod notch;
 mod notify;
 mod nvml;
+mod overview;
 mod paint;
 mod panel_corner;
 mod phone;
