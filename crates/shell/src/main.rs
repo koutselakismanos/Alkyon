@@ -1,6 +1,7 @@
 mod alone;
 mod app;
 mod appgrid;
+mod appwindows;
 mod appmenu;
 mod apps;
 mod art;
@@ -99,6 +100,7 @@ mod theming;
 mod tray;
 mod wallpaper;
 mod weather;
+mod winshot;
 
 use app::App;
 use gtk::{gdk, gio, glib, prelude::*};

@@ -440,6 +440,62 @@ fn niri_fullscreen(output: &str) -> Option<bool> {
     Some(ww >= w - 1.0 && wh >= h - 1.0)
 }
 
+/// The workspace that is kept empty to show the desktop.
+const DESKTOP: &str = "desktop";
+
+/// The workspace each screen showed before its desktop.
+static BEFORE_DESKTOP: Mutex<std::collections::BTreeMap<String, String>> = Mutex::new(std::collections::BTreeMap::new());
+
+/// Where showing or leaving the desktop goes from the workspace (`id`, `name`), and what to
+/// remember to come back to.
+fn desktop_step((id, name): (i64, &str), before: Option<String>) -> (String, Option<String>) {
+    if name == DESKTOP {
+        (before.unwrap_or_else(|| "1".into()), None)
+    } else {
+        let here = if id > 0 { id.to_string() } else { format!("name:{name}") };
+        (format!("name:{DESKTOP}"), Some(here))
+    }
+}
+
+/// Shows the desktop on `output`, or goes back to the workspace it showed before. Hyprland only.
+pub fn show_desktop(output: &str) -> bool {
+    if which() != Wm::Hyprland {
+        return false;
+    }
+    let Ok(mut before) = BEFORE_DESKTOP.lock() else { return false };
+    let Some(monitor) = hypr_outputs().into_iter().find(|m| text(m, "name") == output) else { return false };
+    let Some(active) = monitor.get("activeWorkspace") else { return false };
+    let active = (active.get("id").and_then(Value::as_i64).unwrap_or(0), text(active, "name"));
+    let quoted = |s: &str| serde_json::to_string(s).unwrap_or_default();
+    hypr_dispatch(&format!("focusmonitor {output}"), &format!("hl.dsp.focus({{ monitor = {} }})", quoted(output)));
+    let special = monitor.get("specialWorkspace").map(|s| text(s, "name")).unwrap_or_default();
+    if !special.is_empty() {
+        let closed = toggle_special(special.strip_prefix("special:").unwrap_or(&special));
+        // The desktop was under it: it shows now.
+        if active.1 == DESKTOP {
+            return closed;
+        }
+    }
+    let (to, remember) = desktop_step((active.0, &active.1), before.get(output).cloned());
+    let went = hypr_dispatch(&format!("focusworkspaceoncurrentmonitor {to}"), &format!("hl.dsp.focus({{ workspace = {}, on_current_monitor = true }})", quoted(&to)));
+    if went {
+        match remember {
+            Some(here) => before.insert(output.to_string(), here),
+            None => before.remove(output),
+        };
+    }
+    went
+}
+
+/// The windows on the desktop's workspace, which has no number of its own.
+pub fn desktop_windows() -> Vec<u64> {
+    if which() != Wm::Hyprland {
+        return Vec::new();
+    }
+    let clients = hypr_json("clients").and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    clients.iter().filter(|c| c.get("workspace").is_some_and(|w| text(w, "name") == DESKTOP)).filter_map(hex).collect()
+}
+
 /// A Hyprland special workspace (scratchpad) that currently holds windows.
 #[derive(Clone, Debug, Default)]
 pub struct Special {
@@ -459,6 +515,7 @@ pub fn specials() -> Vec<Special> {
         .and_then(|v| v.as_array().cloned())
         .unwrap_or_default()
         .iter()
+        .filter(|w| text(w, "name") != DESKTOP)
         .filter(|w| text(w, "name").starts_with("special:") || w.get("id").and_then(Value::as_i64).is_some_and(|i| i < 0))
         .map(|w| {
             let full = text(w, "name");
@@ -865,6 +922,14 @@ pub fn layouts() -> Option<(Vec<String>, usize)> {
 #[cfg(test)]
 mod minimized_tests {
     use super::*;
+
+    #[test]
+    fn the_desktop_is_left_for_the_workspace_it_covered() {
+        assert_eq!(desktop_step((3, "3"), None), ("name:desktop".into(), Some("3".into())));
+        assert_eq!(desktop_step((-5, "mail"), None).1, Some("name:mail".into()));
+        assert_eq!(desktop_step((-4, "desktop"), Some("3".into())), ("3".into(), None));
+        assert_eq!(desktop_step((-4, "desktop"), None), ("1".into(), None));
+    }
 
     #[test]
     fn the_center_floats_and_the_rest_of_the_screen_tiles() {
