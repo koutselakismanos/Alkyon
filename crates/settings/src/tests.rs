@@ -580,10 +580,10 @@ fn settings_controls_and_dialogs() {
 
     // The hot corners are four buttons on a picture of a screen, top left first; each opens a menu.
     let desktop_page = desktop::build("desktop", "Desktop", "");
-    let corners: Vec<gtk::Label> = widgets(&desktop_page).into_iter().filter_map(|w| w.downcast::<gtk::MenuButton>().ok()).filter_map(|b| b.child()?.downcast::<gtk::Label>().ok()).filter(|l| ["Nothing", "Workspaces", "Control Center"].contains(&l.text().as_str())).collect();
+    let corners: Vec<gtk::Label> = widgets(&desktop_page).into_iter().filter_map(|w| w.downcast::<gtk::MenuButton>().ok()).filter_map(|b| b.child()?.downcast::<gtk::Label>().ok()).filter(|l| kit::corners::Panel::ALL.iter().any(|p| p.label() == l.text())).collect();
     assert_eq!(corners.len(), 4);
     let (top_left, top_right) = (corners[0].clone(), corners[1].clone());
-    assert_eq!((top_left.text().as_str(), top_right.text().as_str()), ("Workspaces", "Nothing"));
+    assert_eq!((top_left.text().as_str(), top_right.text().as_str()), ("Workspaces", "This app's windows"));
     let menu = top_right.ancestor(gtk::MenuButton::static_type()).and_downcast::<gtk::MenuButton>().unwrap().popover().unwrap();
     let choose = widgets(&menu).into_iter().filter_map(|w| w.downcast::<gtk::Button>().ok()).find(|b| b.label().as_deref() == Some("Workspaces")).unwrap();
     choose.emit_clicked();

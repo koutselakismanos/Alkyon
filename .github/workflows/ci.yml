@@ -101,7 +101,7 @@ jobs:
         # The archive-sandbox job runs this test directly on the host.
         run: |
           runuser -u builder -- dbus-run-session -- xvfb-run -a cargo test --locked --workspace -- \
-            --skip unpack::sandbox::tests::an_extractor_writes_only_into_its_own_folder
+            --skip sandbox::tests::an_extractor_writes_only_into_its_own_folder
 
       - name: Clippy
         run: runuser -u builder -- cargo clippy --locked --workspace --all-targets -- --cap-lints warn

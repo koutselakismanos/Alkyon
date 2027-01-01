@@ -528,8 +528,9 @@ mod tests {
         }
     }
 
+    /// Everything is here, and a sandbox may start: a build container has bwrap but may forbid it.
     fn tools() -> bool {
-        ["7z", "bwrap", "tar", "gzip"].iter().all(|b| has(b))
+        ["7z", "tar", "gzip"].iter().all(|b| has(b)) && Command::new("bwrap").args(["--ro-bind", "/", "/", "--unshare-all", "true"]).output().is_ok_and(|o| o.status.success())
     }
     fn go() -> gio::Cancellable {
         gio::Cancellable::new()
