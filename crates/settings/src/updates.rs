@@ -1,15 +1,47 @@
-use crate::{flatpak, fw, pk, system, ui};
+use crate::{desktop, flatpak, fw, pk, prefs, system, ui};
 use gtk::{gio, glib, prelude::*};
+use kit::update::{self, Stage};
+use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
 
 #[derive(Clone, Copy)]
 enum Update {
     System(pk::Progress),
     Flatpak,
+    /// Alkyon itself: updating, or going back to the version of that time.
+    Alkyon(Option<i64>),
 }
 
 thread_local! {
     static ACTIVE: std::cell::Cell<Option<Update>> = const { std::cell::Cell::new(None) };
+    static ALKYON: RefCell<Alkyon> = RefCell::default();
+}
+
+/// How far an Alkyon update is, kept here so it survives the window.
+#[derive(Default)]
+struct Alkyon {
+    stage: Stage,
+    built: f64,
+    cancel: Option<update::Canceller>,
+    /// What to call the update that finished, until the shell is restarted.
+    done: Option<String>,
+    /// The running row's title, bar and Cancel, changed in place.
+    view: Option<(glib::WeakRef<gtk::Label>, glib::WeakRef<gtk::ProgressBar>, glib::WeakRef<gtk::Button>)>,
+}
+
+fn stage_title(stage: Stage) -> &'static str {
+    match stage {
+        Stage::Check => "Looking for the newest version…",
+        Stage::Tools => "Getting what it needs…",
+        Stage::Source => "Downloading…",
+        Stage::Build => "Building Alkyon…",
+        Stage::Install | Stage::Done => "Installing…",
+    }
+}
+
+fn finished_title(back: Option<i64>) -> String {
+    back.map_or_else(|| "Alkyon is updated".into(), |time| format!("You're back on {}", update::when(time)))
 }
 
 /// A new window gets a new activity bar, even when the transaction is still running.
@@ -17,7 +49,8 @@ pub fn show_progress() {
     match ACTIVE.get() {
         Some(Update::System(progress)) => ui::progress("Updating")(progress),
         Some(Update::Flatpak) => ui::busy("Updating Flatpak apps", None),
-        None => {}
+        // Its row has a bar of its own.
+        Some(Update::Alkyon(_)) | None => {}
     }
 }
 
@@ -35,18 +68,22 @@ fn start(update: Update, task: impl Future<Output = Result<(), String>> + 'stati
         ACTIVE.set(None);
         ui::end();
         let (success, failure) = match update {
-            Update::System(_) => ("Updates installed", "System update failed"),
-            Update::Flatpak => ("Flatpak apps updated", "Flatpak update failed"),
+            Update::System(_) => ("Updates installed".to_string(), "System update failed"),
+            Update::Flatpak => ("Flatpak apps updated".to_string(), "Flatpak update failed"),
+            Update::Alkyon(back) => (finished_title(back), "Alkyon update failed"),
         };
         if crate::main_window().is_some() {
             match result {
-                Ok(()) => ui::done(success),
+                Ok(()) => ui::done(&success),
+                // Cancelled, or there turned out to be nothing to do.
+                Err(e) if e.is_empty() => ui::quiet(),
                 Err(e) => ui::fail(&e),
             }
             crate::reload("updates");
         } else {
             let summary = match result {
-                Ok(()) => success,
+                Ok(()) => success.as_str(),
+                Err(e) if e.is_empty() => return,
                 Err(e) => {
                     eprintln!("alkyon-settings: {failure}: {e}");
                     failure
@@ -76,6 +113,13 @@ fn rolling() -> bool {
 
 pub fn build() -> gtk::Widget {
     let (scroll, body) = ui::page("Updates", "Nothing is installed without your confirmation. Packages must be signed by a trusted repository.");
+    if let Some(engine) = update::engine() {
+        body.append(&ui::heading("Alkyon"));
+        let card = ui::card();
+        body.append(&card);
+        card.set_sensitive(matches!(ACTIVE.get(), None | Some(Update::Alkyon(_))));
+        load_alkyon(&card, &engine);
+    }
     body.append(&ui::heading("System packages"));
     let sys = Rc::new(ui::card());
     body.append(&*sys);
@@ -99,6 +143,257 @@ pub fn build() -> gtk::Widget {
     }
     load_firmware(firm.clone());
     scroll.upcast()
+}
+
+/// The rows about Alkyon itself: where it stands, the version to go back to, the daily look.
+fn load_alkyon(card: &gtk::Box, engine: &Path) {
+    let (status, previous) = (ui::group(), ui::group());
+    card.append(&status);
+    card.append(&previous);
+    previous.set_visible(false);
+    let running = matches!(ACTIVE.get(), Some(Update::Alkyon(_)));
+    previous.set_sensitive(!running);
+    if running {
+        status.append(&running_row());
+    } else if let Some(title) = ALKYON.with_borrow(|a| a.done.clone()) {
+        status.append(&restart_row(&title));
+    } else {
+        check_alkyon(status, engine.to_path_buf());
+    }
+    load_previous(previous, engine.to_path_buf());
+    let (key, on) = update::daily(&prefs::read());
+    desktop::toggle(card, "notifications", "Look for updates every day", "Tells you in a notification. Nothing is installed until you press Update", key, on);
+}
+
+fn check_alkyon(holder: gtk::Box, engine: std::path::PathBuf) {
+    ui::clear(&holder);
+    holder.append(&ui::row(Some("system_update_alt"), "Checking for updates…", "").0);
+    glib::spawn_future_local(async move {
+        let answer = update::ask(&engine, &["update", "--check"]).await
+            .and_then(|text| update::check(&text).ok_or_else(|| "The check gave no answer. Try again.".to_string()));
+        ui::clear(&holder);
+        let again = {
+            let (holder, engine) = (holder.downgrade(), engine.clone());
+            let check = ui::button("Check", "");
+            check.connect_clicked(move |_| {
+                if let Some(holder) = holder.upgrade() { check_alkyon(holder, engine.clone()); }
+            });
+            check
+        };
+        let check = match answer {
+            Ok(check) => check,
+            Err(e) => {
+                let (row, end) = ui::row(Some("error"), "Could not check for updates", &e);
+                end.append(&again);
+                holder.append(&row);
+                return;
+            }
+        };
+        let have = check.have.as_ref().map(|(_, time)| update::when(*time));
+        match check.state {
+            update::State::Current => {
+                let (row, end) = ui::row(Some("check_circle"), "Alkyon is up to date", have.as_deref().unwrap_or(""));
+                end.append(&again);
+                holder.append(&row);
+            }
+            update::State::SignIn => {
+                let (row, end) = ui::row(Some("key"), "Sign in to GitHub to get updates", "Alkyon is private, so this computer signs in once");
+                let sign_in = ui::button("Sign in", "accent");
+                sign_in.connect_clicked(move |_| {
+                    let Some(engine) = engine.to_str() else { return };
+                    if let Err(e) = ui::terminal(&[engine, "sign-in"]) {
+                        ui::fail(&format!("Could not open a terminal: {e}"));
+                    }
+                });
+                end.append(&again);
+                end.append(&sign_in);
+                holder.append(&row);
+            }
+            update::State::New => {
+                let newest = check.newest.as_ref().map(|(_, time)| update::when(*time)).unwrap_or_default();
+                let sub = match have {
+                    Some(have) => format!("{newest} · you have {have}"),
+                    None => newest,
+                };
+                let (row, end) = ui::row(Some("system_update_alt"), "A new Alkyon is ready", &sub);
+                let go = ui::button("Update", "accent");
+                go.connect_clicked(|_| install(vec!["update".into()], None));
+                end.append(&again);
+                end.append(&go);
+                if check.changes.is_empty() {
+                    holder.append(&row);
+                } else {
+                    let block = ui::block();
+                    block.append(&row);
+                    block.append(&change_list(&check.changes));
+                    holder.append(&block);
+                }
+            }
+        }
+    });
+}
+
+/// Up to six changes, each with a dot, under the words of the row above.
+fn change_list(changes: &[String]) -> gtk::Box {
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    list.set_margin_start(WORDS_START);
+    list.set_margin_end(14);
+    list.set_margin_bottom(10);
+    for change in changes.iter().take(6) {
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let dot = ui::text("•", "sub");
+        dot.set_valign(gtk::Align::Start);
+        line.append(&dot);
+        let text = ui::text(change, "sub");
+        text.set_wrap(true);
+        text.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        line.append(&text);
+        list.append(&line);
+    }
+    if changes.len() > 6 {
+        list.append(&ui::text(&format!("and {} more", changes.len() - 6), "sub"));
+    }
+    list
+}
+
+/// Where a row's words start: its padding, its icon and the space after it.
+const WORDS_START: i32 = 52;
+
+fn running_row() -> gtk::Box {
+    let (stage, built) = ALKYON.with_borrow(|a| (a.stage, a.built));
+    let block = ui::block();
+    let (row, end) = ui::row(Some("system_update_alt"), stage_title(stage), "You can keep working. Your password is asked once, at the end");
+    let cancel = ui::button("Cancel", "");
+    cancel.connect_clicked(|b| {
+        if let Some(cancel) = ALKYON.with_borrow(|a| a.cancel.clone()) {
+            b.set_sensitive(false);
+            cancel.cancel();
+        }
+    });
+    end.append(&cancel);
+    block.append(&row);
+    let bar = gtk::ProgressBar::new();
+    bar.set_margin_start(WORDS_START);
+    bar.set_margin_end(14);
+    bar.set_margin_bottom(10);
+    block.append(&bar);
+    if let Some(title) = desktop::name_label(row.upcast_ref()) {
+        ALKYON.with_borrow_mut(|a| a.view = Some((title.downgrade(), bar.downgrade(), cancel.downgrade())));
+    }
+    draw_running(stage, built);
+    block
+}
+
+fn draw_running(stage: Stage, built: f64) {
+    ALKYON.with_borrow(|a| {
+        let Some((title, bar, cancel)) = &a.view else { return };
+        if let Some(title) = title.upgrade() { title.set_text(stage_title(stage)); }
+        let installing = matches!(stage, Stage::Install | Stage::Done);
+        if let Some(bar) = bar.upgrade() {
+            bar.set_fraction(if installing { 1.0 } else if stage == Stage::Build { built } else { 0.0 });
+        }
+        // Stopping halfway through would leave some of each version.
+        if installing && let Some(cancel) = cancel.upgrade() { cancel.set_sensitive(false); }
+    });
+}
+
+/// Runs the engine to update, or to go back to the version of time `back`.
+fn install(args: Vec<String>, back: Option<i64>) {
+    let Some(engine) = update::engine() else { return };
+    if ACTIVE.get().is_none() {
+        ALKYON.with_borrow_mut(|a| {
+            a.stage = if back.is_some() { Stage::Install } else { Stage::Check };
+            a.built = 0.0;
+            a.cancel = None;
+        });
+    }
+    start(Update::Alkyon(back), async move {
+        ALKYON.with_borrow_mut(|a| a.done = None);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let job = update::start(&engine, &args)?;
+        ALKYON.with_borrow_mut(|a| a.cancel = Some(job.canceller()));
+        let result = job.follow(|event| {
+            let (stage, built) = ALKYON.with_borrow_mut(|a| {
+                match event {
+                    update::Event::Stage(stage) => a.stage = stage,
+                    update::Event::Built(built) => a.built = built,
+                }
+                (a.stage, a.built)
+            });
+            draw_running(stage, built);
+        }).await;
+        ALKYON.with_borrow_mut(|a| {
+            a.cancel = None;
+            a.view = None;
+            match result {
+                Ok(true) => {
+                    a.done = Some(finished_title(back));
+                    Ok(())
+                }
+                // Signing in has its own row, which the check brings up.
+                Ok(false) | Err(update::Failure::SignIn | update::Failure::Cancelled) => Err(String::new()),
+                Err(update::Failure::Error(e)) => Err(e),
+            }
+        })
+    });
+}
+
+fn restart_row(title: &str) -> gtk::Box {
+    let (row, end) = ui::row(Some("check_circle"), title, "Restart the desktop parts to see it. Your windows stay open");
+    let restart = ui::button("Restart now", "accent");
+    restart.connect_clicked(|button| {
+        button.set_sensitive(false);
+        let button = button.clone();
+        glib::spawn_future_local(async move {
+            if restart_shell().await {
+                ALKYON.with_borrow_mut(|a| a.done = None);
+                crate::reload("updates");
+            } else {
+                button.set_sensitive(true);
+                ui::fail("Could not restart Alkyon. Log out and back in to see it");
+            }
+        });
+    });
+    end.append(&restart);
+    row
+}
+
+async fn restart_shell() -> bool {
+    let Some(alkyon) = update::program("alkyon") else { return false };
+    let argv: [&std::ffi::OsStr; 3] = [alkyon.as_os_str(), "msg".as_ref(), "restart".as_ref()];
+    let Ok(proc) = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE) else { return false };
+    let Ok((out, _)) = proc.communicate_utf8_future(None).await else { return false };
+    proc.is_successful() && out.is_some_and(|reply| reply.trim() == "ok")
+}
+
+/// The version before the one in use, and with a choice when more are kept.
+fn load_previous(holder: gtk::Box, engine: std::path::PathBuf) {
+    glib::spawn_future_local(async move {
+        let Ok(text) = update::ask(&engine, &["downgrade", "--list"]).await else { return };
+        let list = update::versions(&text);
+        let older = update::older(&list).to_vec();
+        let Some(first) = older.first() else { return };
+        let kept = "kept on this computer, so going back is quick";
+        let sub = if older.len() == 1 { format!("{} · {kept}", update::when(first.time)) } else { "Kept on this computer, so going back is quick".into() };
+        let (row, end) = ui::row(Some("history"), "Previous version", &sub);
+        let pick = (older.len() > 1).then(|| {
+            let labels: Vec<String> = older.iter().map(|v| update::when(v.time)).collect();
+            let pick = ui::dropdown(&labels.iter().map(String::as_str).collect::<Vec<_>>(), 0);
+            end.append(&pick);
+            pick
+        });
+        let back = ui::button("Go back", "");
+        back.connect_clicked(move |b| {
+            let Some(version) = older.get(pick.as_ref().map_or(0, |p| p.selected() as usize)) else { return };
+            let (id, time) = (version.id.clone(), version.time);
+            ui::confirm(ui::root(b), &format!("Go back to {}?", update::when(time)), "Your settings stay as they are. It asks for your password.", &[], "Go back", "accent", move || {
+                install(vec!["downgrade".into(), id], Some(time));
+            });
+        });
+        end.append(&back);
+        holder.append(&row);
+        holder.set_visible(true);
+    });
 }
 
 fn load_system(card: Rc<gtk::Box>, refresh: bool) {

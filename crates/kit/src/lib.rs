@@ -81,6 +81,7 @@ pub mod xkb;
 pub mod terminal;
 pub mod tether;
 pub mod theme;
+pub mod update;
 
 /// Runs the test `name` in a process of its own, and says whether this is that process: GTK
 /// belongs to one thread, and an abort there fails this test rather than every other one.

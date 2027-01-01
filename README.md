@@ -16,6 +16,26 @@ and [Tether](https://github.com/zackb/tether) for the iPhone in place of KDE Con
 curl -fsSLO https://raw.githubusercontent.com/koutselakismanos/Alkyon/main/install.sh && bash install.sh
 ```
 
+If GitHub shows Alkyon as private, that address doesn't work. Sign in once and use this instead:
+
+```bash
+sudo dnf -y install gh && gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git
+gh api repos/koutselakismanos/Alkyon/contents/install.sh -H "Accept: application/vnd.github.raw" > install.sh && bash install.sh
+```
+
+**Update and go back:** Settings > Updates has a button for each. In a terminal:
+
+```bash
+alkyon update             # shows what is new, builds it and installs it
+alkyon update --check     # only looks
+alkyon downgrade          # back to the version before, without building
+alkyon downgrade --list   # every version kept here; add one to the command to pick it
+```
+
+Two earlier versions stay in `~/.local/share/alkyon/versions`. Once a day Alkyon looks for a new one and tells you; nothing
+is installed until you ask. Settings > Updates > Look for updates every day turns that off. Your settings are not changed
+by going back.
+
 `bash install.sh --glass` rebuilds Liquid glass after a Hyprland update. `bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
 
 **Convert files:** right-click a file in Files and choose Convert To, or drop it on Convert in the notch's Tray. Pictures

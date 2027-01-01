@@ -1,0 +1,237 @@
+#!/bin/bash
+# What "alkyon update" and "alkyon downgrade" run, in the terminal and for Settings > Updates.
+#   alkyon-update update [--check]      build and install the newest Alkyon, or only look
+#   alkyon-update downgrade [VERSION]   put an earlier version back; --list shows them
+#   alkyon-update sign-in               sign in to GitHub, which a private Alkyon needs
+# install.sh runs "keep" after building, so going back needs no download and no building.
+# ALKYON_GUI=1 prints lines made for Settings and asks for the password in a window.
+set -euo pipefail
+repo=${ALKYON_REPO:-https://github.com/koutselakismanos/Alkyon}
+branch=${ALKYON_BRANCH:-main}
+cache=${XDG_CACHE_HOME:-$HOME/.cache}
+src=$cache/alkyon-src
+known=$cache/alkyon-versions.git
+kept=${XDG_DATA_HOME:-$HOME/.local/share}/alkyon/versions
+gui=${ALKYON_GUI:-}
+# The one in use and two to go back to.
+keep=3
+bin=$(cd -P "$(dirname "$0")" && pwd)
+
+die() { echo "$*" >&2; exit 1; }
+say() { [ -n "$gui" ] || echo "$*"; }
+# Lines for Settings: a name, then values, with tabs between.
+tell() { [ -z "$gui" ] || (IFS=$'\t'; echo "$*"); }
+as_root() { if [ -n "$gui" ]; then pkexec "$@"; else sudo "$@"; fi; }
+when() {
+    local format='%-d %B, %H:%M'
+    [ "$(date -d "@$1" +%Y)" = "$(date +%Y)" ] || format='%-d %B %Y, %H:%M'
+    LC_ALL=C date -d "@$1" +"$format"
+}
+# What is on the disk now, also when an older one is still running.
+in_use() { "$bin/alkyon" --version 2>/dev/null | sed -n 's/.*(\([0-9a-f]\{8,\}\)).*/\1/p' || true; }
+# Kept versions, newest first, each a folder called TIME-COMMIT.
+versions() {
+    [ -d "$kept" ] || return 0
+    find "$kept" -mindepth 1 -maxdepth 1 -type d -regextype posix-extended -regex '.*/[0-9]+-[0-9a-f]{40}' -printf '%f\n' | sort -rn
+}
+lock() {
+    mkdir -p "$cache"
+    exec 8>"$cache/alkyon-update.lock"
+    flock -n 8 || die "Alkyon is already being updated."
+}
+offline_git() { GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false git "$@"; }
+
+# Gets the list of versions, without their files. Fails with 3 when GitHub wants a sign-in.
+look() {
+    local error
+    [ -d "$known" ] || git init -q --bare "$known"
+    if ! error=$(LC_ALL=C offline_git -C "$known" fetch -q --no-tags --filter=tree:0 "$repo" "+refs/heads/$branch:refs/heads/newest" 2>&1); then
+        case $error in
+            *"could not read Username"*|*"Authentication failed"*|*"not found"*|*"error: 401"*|*"error: 403"*) return 3 ;;
+        esac
+        echo "$error" >&2
+        return 1
+    fi
+    git -C "$known" rev-parse -q --verify newest >/dev/null || return 1
+}
+# One line for each change after $1: a merge says it in its text, not in its title.
+changes() {
+    git -C "$known" log --first-parent --format='%s%x1f%b%x1e' "$1..newest" | awk 'BEGIN { RS = "\036"; FS = "\037" } {
+        sub(/^\n/, "", $1)
+        line = $1
+        if (line ~ /^Merge pull request/) { split($2, body, "\n"); if (body[1] != "") line = body[1] }
+        if (line != "" && line !~ /^Merge /) print line
+    }'
+}
+
+# Sets state (new, current or sign-in), have, newest and time.
+compare() {
+    local status=0
+    look || status=$?
+    have=$(in_use)
+    case $status in
+        0) ;;
+        3) state=sign-in; return ;;
+        *) die "Couldn't reach GitHub. Check the internet connection and try again." ;;
+    esac
+    newest=$(git -C "$known" rev-parse newest)
+    time=$(git -C "$known" log -1 --format=%ct newest)
+    state=new
+    if [ -n "$have" ] && git -C "$known" merge-base --is-ancestor newest "$have" 2>/dev/null; then state=current; fi
+}
+have_time() { git -C "$known" log -1 --format=%ct "$have" 2>/dev/null || true; }
+
+need_sign_in() {
+    tell state sign-in
+    say "Alkyon is private on GitHub, so this computer has to sign in once. Run: alkyon update --sign-in"
+}
+
+show() {
+    local old
+    old=$(have_time)
+    tell state "$state"
+    [ -z "$old" ] || tell have "$have" "$old"
+    tell newest "$newest" "$time"
+    if [ "$state" = current ]; then
+        say "You have the newest Alkyon${old:+, from $(when "$old")}."
+        return
+    fi
+    say "A new Alkyon is ready: $(when "$time")"
+    [ -n "$old" ] || return 0
+    changes "$have" | while IFS= read -r line; do
+        tell change "$line"
+        say "  • $line"
+    done
+}
+
+update() {
+    lock
+    tell stage check
+    compare
+    if [ "$state" = sign-in ]; then need_sign_in; exit 3; fi
+    show
+    [ "$state" = new ] || return 0
+    if [ -d "$kept/$time-$newest" ]; then
+        put "$time-$newest"
+    else
+        mkdir -p "$src"
+        cd "$src"
+        git init -q
+        offline_git fetch -q --depth 1 "$repo" "$newest" || die "Couldn't download the new Alkyon. Try again."
+        git checkout -qf --detach FETCH_HEAD
+        git clean -qfd -e target
+        # The new version knows best what it needs.
+        bash ./install.sh --update
+    fi
+    finished
+    say "Done. You can go back with: alkyon downgrade"
+}
+
+# Installs the kept version $1, with the installer it came with.
+put() {
+    tell stage install
+    as_root make -s -C "$kept/$1" install || die "It wasn't installed, so nothing changed."
+}
+finished() {
+    if [ -x "$bin/alkyon-settings" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then "$bin/alkyon-settings" --hypr-sync >/dev/null 2>&1 || true; fi
+    tell stage done
+    say "To see it now: alkyon msg restart. Your windows stay open."
+}
+
+list() {
+    local now v
+    now=$(in_use)
+    for v in $(versions); do
+        if [[ -n $now && ${v#*-} == "$now"* ]]; then
+            tell version "$v" "${v%%-*}" in-use
+            say "● $(when "${v%%-*}")   in use"
+        else
+            tell version "$v" "${v%%-*}" kept
+            say "  $(when "${v%%-*}")   kept"
+        fi
+    done
+}
+
+downgrade() {
+    local now v to= passed=
+    lock
+    now=$(in_use)
+    for v in $(versions); do
+        if [ -n "${1:-}" ]; then
+            if [[ $v == "$1" || ${v#*-} == "$1"* || $(when "${v%%-*}") == "$1" ]]; then to=$v; break; fi
+        elif [[ -n $now && ${v#*-} == "$now"* ]]; then
+            passed=yes
+        elif [ -n "$passed" ]; then
+            to=$v; break
+        fi
+    done
+    if [ -z "$to" ]; then
+        [ -z "${1:-}" ] || die "That version isn't on this computer. See them with: alkyon downgrade --list"
+        die "There is no earlier version on this computer yet. Each update keeps the one before it."
+    fi
+    if [[ -n $now && ${to#*-} == "$now"* ]]; then die "That is the version you have."; fi
+    say "Going back to $(when "${to%%-*}")"
+    put "$to"
+    # The one just left shouldn't be announced as new.
+    git -C "$known" rev-parse -q --verify newest >"$cache/alkyon-update.seen" 2>/dev/null || true
+    finished
+    say "Done. Nothing had to be built."
+}
+
+# In a folder that was just built: a copy of what "make install" needs.
+store() {
+    local id new old n=0 now
+    [ -x target/release/alkyon ] || die "Nothing is built here."
+    id=$(git log -1 --format=%ct-%H)
+    mkdir -p "$kept"
+    new=$(mktemp -d "$kept/.new.XXXXXXXX")
+    trap 'rm -rf -- "$new"' EXIT
+    mkdir -p "$new/target/release"
+    cp -a --reflink=auto Makefile LICENSE packaging data "$new/"
+    for b in target/release/alkyon{,ctl,-*}; do
+        if [ -f "$b" ] && [ -x "$b" ]; then cp -a --reflink=auto "$b" "$new/target/release/"; fi
+    done
+    for d in fonts icons; do
+        if [ -d "target/$d" ]; then cp -a --reflink=auto "target/$d" "$new/target/"; fi
+    done
+    chmod 755 "$new"
+    rm -rf -- "${kept:?}/$id"
+    mv -T -- "$new" "$kept/$id"
+    trap - EXIT
+    now=$(in_use)
+    # Until the new one is installed, the one in use is the one to go back to.
+    for old in $(versions); do
+        if [[ $old != "$id" && -n $now && ${old#*-} == "$now"* ]]; then n=1; fi
+    done
+    for old in $(versions); do
+        [ "$old" != "$id" ] || continue
+        if [[ -n $now && ${old#*-} == "$now"* ]]; then continue; fi
+        n=$((n + 1))
+        if [ "$n" -gt $((keep - 1)) ]; then rm -rf -- "${kept:?}/$old"; fi
+    done
+}
+
+sign_in() {
+    command -v gh >/dev/null || sudo dnf -y install gh
+    gh auth status --hostname github.com >/dev/null 2>&1 || gh auth login --hostname github.com --git-protocol https --web
+    gh auth setup-git --hostname github.com
+    look || die "GitHub still doesn't let this account see Alkyon."
+    say "Signed in. Now run: alkyon update"
+}
+
+usage() {
+    echo "usage: alkyon update [--check | --sign-in]"
+    echo "       alkyon downgrade [--list | VERSION]"
+}
+if [ "$(id -u)" = 0 ]; then die "Run this as yourself, not with sudo. It asks for your password when it needs it."; fi
+case "${1:-} ${2:-}" in
+    "update ") update ;;
+    "update --check") compare; if [ "$state" = sign-in ]; then need_sign_in; else show; fi ;;
+    "update --sign-in"|"sign-in ") sign_in ;;
+    "downgrade --list") list ;;
+    "downgrade --help"|"update --help") usage ;;
+    "downgrade -"*|"update "*) usage >&2; exit 2 ;;
+    "downgrade "*) downgrade "${2:-}" ;;
+    "keep ") store ;;
+    *) usage >&2; exit 2 ;;
+esac
