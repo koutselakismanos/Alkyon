@@ -49,7 +49,8 @@ uninstall:
 	rm -f "$(SHARE)/fish/vendor_conf.d/alkyon-done.fish"
 	for f in $(APPS); do rm -f "$(SHARE)/applications/dev.alkyon.$$f.desktop"; done
 	for f in $(ICONS); do rm -f "$(SHARE)/icons/hicolor/scalable/apps/$$f"; done
-	rm -rf "$(SHARE)/icons/Alkyon"
+	rm -rf "$(SHARE)/icons/Alkyon" "$(SHARE)/alkyon/sounds"
+	if [ -d "$(SHARE)/alkyon" ]; then rmdir --ignore-fail-on-non-empty "$(SHARE)/alkyon"; fi
 	for f in $(FONT_FILES) 'ReadexPro[HEXP,wght].ttf' 'Rubik[wght].ttf'; do rm -f "$(SHARE)/fonts/alkyon/$$f"; done
 	if [ -d "$(SHARE)/fonts/alkyon" ]; then rmdir --ignore-fail-on-non-empty "$(SHARE)/fonts/alkyon"; fi
 	@if $(PACKAGED); then echo "The login sessions stay: they belong to Alkyon's package."; else $(MAKE) --no-print-directory uninstall-system; fi

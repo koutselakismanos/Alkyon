@@ -1,5 +1,5 @@
-//! The small sounds for things you do: a screenshot, the Trash, the volume, the charger. Alkyon
-//! brings none of its own, so each one plays only when its file is in the sounds folder.
+//! The small sounds for things you do: a screenshot, the Trash, the volume, the charger. Each one
+//! plays only when its file is in the sounds folder, or was installed from data/sounds/mac.
 
 use gtk::{gio, glib};
 use std::ffi::OsStr;
@@ -31,9 +31,9 @@ pub fn on(t: &toml::Table) -> bool {
     crate::prefs::flag(t, KEY, true)
 }
 
-/// The file for `name` in the sounds folder.
+/// The file for `name`: yours from the sounds folder, else an installed one.
 pub fn find(name: &str) -> Option<PathBuf> {
-    find_in(&dir(), name)
+    find_in(&dir(), name).or_else(|| glib::system_data_dirs().iter().find_map(|d| find_in(&d.join("alkyon/sounds"), name)))
 }
 
 fn find_in(dir: &Path, name: &str) -> Option<PathBuf> {
