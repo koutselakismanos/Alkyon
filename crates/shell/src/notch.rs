@@ -17,6 +17,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 mod edit;
+mod formats;
 mod hide;
 mod input;
 mod island;
@@ -85,6 +86,10 @@ enum Hot {
     Clear,
     Device(usize),
     Sender(usize),
+    /// The Convert card, and what it turns into: a format, or the way back.
+    Convert,
+    Format(usize),
+    FormatBack,
     CallMute,
     CallOpen,
     CallSwitch,
@@ -117,7 +122,7 @@ impl Hot {
             Hot::Volume => 4,
             Hot::Tab(i) => if i < 2 { 5 + i } else { 11 },
             Hot::Gear => 7,
-            Hot::Day(_) | Hot::Tile(_) | Hot::Remove(_) | Hot::Clear | Hot::Device(_) | Hot::Tool(_) | Hot::Sender(_) | Hot::PhoneAction(_) | Hot::PhoneDismiss(_) | Hot::PhoneCall(..) | Hot::Lights | Hot::Edit | Hot::Done | Hot::Reset | Hot::Item(_) | Hot::Held(_) | Hot::Live(_) | Hot::Hide(_) => 9,
+            Hot::Day(_) | Hot::Tile(_) | Hot::Remove(_) | Hot::Clear | Hot::Device(_) | Hot::Convert | Hot::Format(_) | Hot::FormatBack | Hot::Tool(_) | Hot::Sender(_) | Hot::PhoneAction(_) | Hot::PhoneDismiss(_) | Hot::PhoneCall(..) | Hot::Lights | Hot::Edit | Hot::Done | Hot::Reset | Hot::Item(_) | Hot::Held(_) | Hot::Live(_) | Hot::Hide(_) => 9,
         }
     }
 }
@@ -134,12 +139,14 @@ const TABS: [(Tab, &str, &str); 3] = [(Tab::Nook, "lightbulb", "Nook"), (Tab::Tr
 #[derive(Clone, Copy, PartialEq)]
 enum Landing {
     Files,
+    Convert,
     Device(usize),
     Sender(usize),
 }
 
 enum DropLanding {
     Files,
+    Convert,
     Device(crate::share::Device),
     Sender(crate::share::Sender),
 }
@@ -150,6 +157,7 @@ impl DropLanding {
         match landing {
             Landing::Device(i) => devices.get(i).cloned().map_or(Self::Files, Self::Device),
             Landing::Sender(i) => crate::share::senders().get(i).cloned().map_or(Self::Files, Self::Sender),
+            Landing::Convert => Self::Convert,
             Landing::Files => Self::Files,
         }
     }
@@ -283,7 +291,7 @@ struct View {
     layout: kit::notch::Layout,
     edit: edit::Edit,
     /// How far the open tab's lists are scrolled.
-    scrolls: [scroll::Scroll; 3],
+    scrolls: [scroll::Scroll; 4],
     landing: Option<Landing>,
     dropping: bool,
     /// The part the files dragged over it would land on.
@@ -291,6 +299,8 @@ struct View {
     /// The tray's files on their way to their places.
     tiles: tray::Tiles,
     sweeps: devices::Sweeps,
+    /// What the Convert card has turned the column into.
+    formats: formats::Formats,
     badge: RefCell<Option<(String, Option<gdk::Paintable>)>>,
     strip: Option<crate::strip::Strip>,
     span: i32,
@@ -441,6 +451,7 @@ impl Notch {
             land: Default::default(),
             tiles: Default::default(),
             sweeps: Default::default(),
+            formats: Default::default(),
             badge: RefCell::new(None),
             strip,
             span: WIDTH as i32,
@@ -1100,6 +1111,7 @@ impl Notch {
                 }
                 v.day = 0;
                 v.scrolls = Default::default();
+                v.formats.back(App::now());
                 v.edit = edit::Edit::default();
             }
             if open {
@@ -1315,7 +1327,11 @@ impl View {
                 if crate::tray::len() > 0 && self.clear_rect().contains(x, y) {
                     return Some(Hot::Clear);
                 }
+                if self.formats.open && self.share_rect().contains(x, y) {
+                    return self.format_at(x, y);
+                }
                 match self.card_at(x, y)? {
+                    Landing::Convert => (crate::tray::len() > 0 || crate::convert::busy()).then_some(Hot::Convert),
                     Landing::Device(i) => (crate::tray::len() > 0).then_some(Hot::Device(i)),
                     Landing::Sender(i) => Some(Hot::Sender(i)),
                     Landing::Files => None,

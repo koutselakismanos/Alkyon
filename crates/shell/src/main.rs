@@ -22,6 +22,7 @@ mod compositor;
 mod config;
 mod confignote;
 mod control;
+mod convert;
 mod correct;
 mod corners;
 mod datepop;
@@ -388,6 +389,8 @@ fn run(supervised: bool) {
     load_palette(&app);
     watch_palette(&app);
     rgb::start();
+    // Asks the converters what they write, before a file needs to know.
+    gio::spawn_blocking(kit::convert::learn);
     match login {
         // The lock screen's unlock animation opens the desktop instead.
         Some(true) => (),

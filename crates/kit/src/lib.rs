@@ -19,6 +19,7 @@ pub mod clock;
 pub mod codes;
 pub mod color;
 pub mod control;
+pub mod convert;
 pub mod corners;
 pub mod distro;
 pub mod config;

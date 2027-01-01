@@ -25,12 +25,16 @@ pub struct Listing {
     /// Bumped whenever the folder changes, so late answers for an old folder are dropped.
     generation: Cell<u64>,
     loading_changed: RefCell<Vec<Box<dyn Fn()>>>,
+    /// Told an entry's name and its next one just before it's read again in place.
+    replacing: RefCell<Option<Replacing>>,
     /// How many of the folder before's entries still lead the list, kept showing until the new
     /// folder's are ready so the view swaps in one go instead of emptying and refilling.
     stale: Cell<u32>,
     /// The new folder's entries read while the old ones still show; `None` once swapped in.
     held: RefCell<Option<Vec<gio::FileInfo>>>,
 }
+
+type Replacing = Box<dyn Fn(&str, &str)>;
 
 /// How long the folder before stays on screen at most while the new one is read.
 const SWAP_WAIT: std::time::Duration = std::time::Duration::from_millis(150);
@@ -67,6 +71,7 @@ impl Listing {
             cancel: RefCell::new(None),
             generation: Cell::new(0),
             loading_changed: RefCell::new(Vec::new()),
+            replacing: RefCell::new(None),
             stale: Cell::new(0),
             held: RefCell::new(None),
         })
@@ -114,6 +119,18 @@ impl Listing {
 
     pub fn connect_loading_notify(&self, f: impl Fn() + 'static) {
         self.loading_changed.borrow_mut().push(Box::new(f));
+    }
+
+    pub fn connect_replacing(&self, f: impl Fn(&str, &str) + 'static) {
+        *self.replacing.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Puts `info` in the place of the entry at `at`, called `was` so far.
+    fn replace(&self, at: u32, was: &str, info: gio::FileInfo) {
+        if let Some(f) = self.replacing.borrow().as_ref() {
+            f(was, &info.name().to_string_lossy());
+        }
+        self.store.splice(at, 1, &[info]);
     }
 
     fn set_loading(&self, on: bool) {
@@ -316,12 +333,12 @@ impl Listing {
                 if let Some(at) = l.position(w) {
                     l.names.borrow_mut().remove(w);
                     l.names.borrow_mut().insert(name);
-                    l.store.splice(at, 1, &[info]);
+                    l.replace(at, w, info);
                     return;
                 }
             }
             match l.position(&name) {
-                Some(at) => l.store.splice(at, 1, &[info]),
+                Some(at) => l.replace(at, &name, info),
                 None => {
                     l.names.borrow_mut().insert(name);
                     l.store.append(&info);

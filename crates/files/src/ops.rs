@@ -68,6 +68,9 @@ pub fn detach(cmd: &mut std::process::Command) {
     }
 }
 
+pub use kit::convert::{claim, split_ext, unique};
+use kit::convert::exists;
+
 type State = Arc<(Mutex<Shared>, Condvar)>;
 
 pub enum Plan {
@@ -82,6 +85,8 @@ pub enum Plan {
     /// `out`, a name from [`claim`].
     Staged { argv: Vec<String>, cwd: PathBuf, stage: PathBuf, made: PathBuf, out: PathBuf },
     Native(Box<dyn FnOnce() -> Result<(), String> + Send>),
+    /// A file, and the extension of what [`kit::convert`] makes of it.
+    Convert(PathBuf, String),
 }
 
 thread_local! {
@@ -184,7 +189,8 @@ pub fn run(label: &str, plan: Plan) {
 /// other jobs are still going. A tool is given `password`, and `after` told whether it was wrong.
 fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box<dyn FnOnce(bool)>>) {
     let mut after = after;
-    let extracting = matches!(plan, Plan::Extract { .. });
+    // What these make is the thing to look at next.
+    let select = matches!(plan, Plan::Extract { .. } | Plan::Convert(..));
     let mut seen = std::collections::HashSet::new();
     let flights = match &plan {
         Plan::Trash(files) => crate::panes().iter().flat_map(|p| p.trash_flights(files)).filter(|flight| seen.insert(flight.uri.clone())).take(3).collect(),
@@ -243,7 +249,7 @@ fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box
             kit::done::notify("Files", "dev.digit.Files", summary, &what);
         }
         if let Some(u) = undo {
-            if extracting && let Undo::Created(files) = &u && let Some(file) = files.first() {
+            if select && let Undo::Created(files) = &u && let Some(file) = files.first() {
                 crate::select_later(file);
             }
             push_undo(u);
@@ -288,67 +294,9 @@ fn name(f: &gio::File) -> String {
     f.basename().map(|b| b.to_string_lossy().into_owned()).unwrap_or_else(|| f.uri().to_string())
 }
 
-pub fn unique(dir: &gio::File, wanted: impl AsRef<std::ffi::OsStr>) -> gio::File {
-    let wanted = wanted.as_ref();
-    let first = dir.child(std::path::Path::new(wanted));
-    if !exists(&first, None) {
-        return first;
-    }
-    let (stem, ext) = if let Some(text) = wanted.to_str() {
-        let (stem, ext) = split_ext(text);
-        (std::ffi::OsString::from(stem), std::ffi::OsString::from(ext))
-    } else {
-        let path = std::path::Path::new(wanted);
-        let mut ext = std::ffi::OsString::new();
-        if let Some(e) = path.extension() {
-            ext.push(".");
-            ext.push(e);
-        }
-        (path.file_stem().unwrap_or(wanted).to_os_string(), ext)
-    };
-    for n in 2..10_000 {
-        let mut candidate = stem.clone();
-        candidate.push(format!(" ({n})"));
-        candidate.push(&ext);
-        let candidate = dir.child(std::path::Path::new(&candidate));
-        if !exists(&candidate, None) {
-            return candidate;
-        }
-    }
-    first
-}
-
-/// [`unique`], and taken at once with an empty file: of two jobs that want one name, the second
-/// gets the next. The file is the caller's to fill, or to remove when nothing comes of it.
-pub fn claim(dir: &std::path::Path, wanted: &str) -> std::io::Result<PathBuf> {
-    let folder = gio::File::for_path(dir);
-    for _ in 0..100 {
-        let path = unique(&folder, wanted).path().ok_or_else(|| std::io::Error::other("no such folder"))?;
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(_) => return Ok(path),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Err(std::io::ErrorKind::AlreadyExists.into())
-}
-
 async fn unique_off_thread(dir: &gio::File, wanted: String) -> gio::File {
     let (folder, name) = (dir.clone(), wanted.clone());
     gio::spawn_blocking(move || unique(&folder, &name)).await.unwrap_or_else(|_| dir.child(wanted))
-}
-
-pub fn split_ext(name: &str) -> (String, String) {
-    for multi in [".tar.gz", ".tar.xz", ".tar.zst", ".tar.bz2"] {
-        if name.len() > multi.len() && name.to_lowercase().ends_with(multi) {
-            let at = name.len() - multi.len();
-            return (name[..at].to_string(), name[at..].to_string());
-        }
-    }
-    match name.rfind('.') {
-        Some(i) if i > 0 => (name[..i].to_string(), name[i..].to_string()),
-        _ => (name.to_string(), String::new()),
-    }
 }
 
 fn measure(f: &gio::File, cancel: &gio::Cancellable) -> u64 {
@@ -364,11 +312,6 @@ fn measure(f: &gio::File, cancel: &gio::Cancellable) -> u64 {
         }
     }
     sum
-}
-
-/// Also true for a symlink whose target is gone.
-fn exists(f: &gio::File, cancel: Option<&gio::Cancellable>) -> bool {
-    f.query_info("standard::name", gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS, cancel).is_ok()
 }
 
 /// The same file reached by two names: a symlink to it, or a hard link.
@@ -738,6 +681,16 @@ fn work_with(plan: Plan, password: Option<Secret>, st: &State, cancel: &gio::Can
             note(st, |s| s.now = "Working…".into());
             if let Err(e) = job() {
                 errors.push(e);
+            }
+        }
+        Plan::Convert(src, ext) => {
+            note(st, |s| {
+                s.now = src.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                s.total = 1000;
+            });
+            match kit::convert::convert(&src, &ext, cancel, &|part| note(st, |s| s.done = (part * 1000.0) as u64)) {
+                Ok(path) => note(st, |s| s.undo = Some(Undo::Created(vec![gio::File::for_path(path)]))),
+                Err(e) => errors.push(e),
             }
         }
         Plan::Run(argv, cwd, made) => {
@@ -1838,6 +1791,27 @@ mod tests {
                 assert!(s.undo.is_none() && s.errors.len() == usize::from(!cancel.is_cancelled()), "{argv:?} {staged} {:?}", s.errors);
             }
         }
+    }
+
+    #[test]
+    fn a_conversion_is_a_job_that_can_be_undone_and_says_why_it_failed() {
+        if glib::find_program_in_path("magick").is_none() {
+            return;
+        }
+        let t = Scratch::new("convert-job");
+        t.write("a.svg", r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#);
+        let st = state();
+        work(Plan::Convert(t.0.join("a.svg"), "png".into()), &st, &gio::Cancellable::new(), Vec::new());
+        assert_eq!(t.names(""), ["a.png", "a.svg"]);
+        {
+            let s = st.0.lock().unwrap();
+            assert!(s.errors.is_empty() && s.done == s.total);
+            assert!(matches!(&s.undo, Some(Undo::Created(files)) if files[0].equal(&file(&t.0.join("a.png")))));
+        }
+        let st = state();
+        work(Plan::Convert(t.0.join("a.png"), "docx".into()), &st, &gio::Cancellable::new(), Vec::new());
+        let s = st.0.lock().unwrap();
+        assert!(s.undo.is_none() && s.errors.len() == 1, "{:?}", s.errors);
     }
 
     #[test]
