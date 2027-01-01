@@ -59,6 +59,7 @@ mod lyrics;
 mod lyricwall;
 mod lyricwidget;
 mod layouts;
+mod level;
 mod lift;
 mod lock;
 mod media;

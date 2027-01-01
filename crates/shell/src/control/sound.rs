@@ -1,7 +1,7 @@
 //! Control Center's sound details, under the volume slider: the output and input devices to
 //! choose between and a mixer with each app that is playing.
 
-use super::{Control, Hit, State, bar_fill, fill, rounded};
+use super::{Control, Hit, State, fill, rounded};
 use crate::audio::{self, Channel, Device};
 use crate::draw::{self, Face};
 use crate::feel::{self, faint};
@@ -14,7 +14,7 @@ use std::time::Duration;
 const TOP: f64 = 4.0;
 const HEAD: f64 = 30.0;
 const DEVICE: f64 = 40.0;
-const APP: f64 = 54.0;
+const APP: f64 = 66.0;
 const NOTE: f64 = 36.0;
 /// Most apps the mixer lists before it would crowd the panel.
 const APPS: usize = 6;
@@ -128,7 +128,7 @@ impl State {
         self.sound.track = (sx, sw);
         for (i, ch) in self.sound.apps.iter().take(APPS).enumerate() {
             let (name, icon) = self.sound.faces.get(i).cloned().unwrap_or_default();
-            let mid = iy + APP / 2.0;
+            let mid = iy + 43.0;
             match icon {
                 Some(p) => draw::paintable(s, &p, cx + 6.0, mid - 14.0, 28.0),
                 None => draw::monogram(s, &canvas, &cfg, &name, cx + 6.0, mid - 14.0, 28.0, pal.ink_main.alpha(0.1), pal.ink_main),
@@ -137,25 +137,26 @@ impl State {
                 Some((r, v)) if r == i => v,
                 _ => ch.level,
             };
-            draw::text(s, &canvas, &cfg, &name, 13.0, Face::Text(540), pal.ink_main, sx, iy + 16.0, sw - 40.0, left);
-            draw::text(s, &canvas, &cfg, &format!("{:.0}%", level * 100.0), 12.0, Face::Number(500), pal.ink_meta, sx + sw - 40.0, iy + 16.0, 40.0, pango::Alignment::Right);
-            let ty = iy + 36.0;
-            let frac = level.clamp(0.0, 1.0);
-            fill(s, &rounded(sx, ty - 3.0, sw, 6.0, 3.0), pal.ink_main.alpha(0.12));
-            let quiet = self.feel.on(Hit::AppMute(i), ch.muted, now);
-            let tint = pal.ink_faint.mix(pal.accent, quiet);
-            bar_fill(s, sx, ty, sw * frac * (1.0 - quiet), tint);
+            let (bx, bw, h) = (sx, cx + cw - 6.0 - sx, crate::level::H);
+            draw::text(s, &canvas, &cfg, &name, 13.0, Face::Text(540), pal.ink_main, bx, iy + 12.0, bw, left);
+            let key = Hit::AppMute(i);
+            let quiet = self.feel.on(key, ch.muted, now);
             let hot = self.hover == Some(Hit::AppLevel(i)) || matches!(self.sound.sliding, Some((r, _)) if r == i);
-            let knob = 14.0 + 2.0 * self.feel.on(Hit::AppLevel(i), hot, now);
-            fill(s, &rounded(sx + sw * frac - knob / 2.0, ty - knob / 2.0, knob, knob, knob / 2.0), tint);
-            local.push((Hit::AppLevel(i), sx - 10.0, ty - 12.0, sw + 20.0, 24.0));
-            let (mx, my) = (cx + cw - 20.0, mid);
-            let (key, speaker) = (Hit::AppMute(i), if ch.muted { "volume_off" } else { "volume_up" });
-            feel::scaled(s, self.feel.scale(key, feel::SMALL, now), mx, my, || {
-                fill(s, &rounded(mx - 16.0, my - 16.0, 32.0, 32.0, 16.0), pal.ink_main.alpha(0.09 * self.feel.glow(key, now)));
-                feel::scaled(s, self.feel.icon(key, speaker, now), mx, my, || draw::icon(s, &canvas, &cfg, speaker, 19.0, false, super::RED.mix(pal.ink_meta, quiet), mx, my));
+            let speaker = crate::level::speaker(level, ch.muted);
+            crate::level::draw(s, &canvas, &cfg, &pal, crate::level::Bar {
+                x: bx,
+                w: bw,
+                mid,
+                h,
+                level: level.clamp(0.0, 1.0),
+                icon: speaker,
+                muted: quiet,
+                lit: self.feel.on(Hit::AppLevel(i), hot, now),
+                give: self.feel.scale(key, feel::SMALL, now) * self.feel.icon(key, speaker, now),
             });
-            local.push((Hit::AppMute(i), mx - 16.0, my - 16.0, 32.0, 32.0));
+            local.push((key, bx, mid - h / 2.0, h, h));
+            local.push((Hit::AppLevel(i), bx + h, mid - h / 2.0, bw - h, h));
+            self.sound.track = crate::level::travel(bx, bw, h);
             iy += APP;
         }
         s.pop();

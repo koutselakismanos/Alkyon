@@ -328,13 +328,6 @@ fn fill(s: &gtk::Snapshot, r: &gsk::RoundedRect, c: Rgb) {
     s.pop();
 }
 
-/// The filled part of a slider's track, from its start; nothing at all when there's none.
-fn bar_fill(s: &gtk::Snapshot, x: f64, mid: f64, w: f64, ink: Rgb) {
-    if w >= 1.0 {
-        fill(s, &rounded(x, mid - 3.0, w.max(6.0), 6.0, 3.0), ink);
-    }
-}
-
 fn ago(at: i64) -> String {
     let d = (glib::real_time() / 1_000_000 - at).max(0);
     match d {
@@ -1545,28 +1538,24 @@ impl State {
                     let (level, muted) = self.app.volume.get().unwrap_or((0.0, false));
                     let mid = y + SOUND / 2.0;
                     let quiet = self.feel.on(Hit::Mute, muted, now);
-                    let speaker = if muted { "volume_off" } else if level < 0.01 { "volume_mute" } else if level < 0.5 { "volume_down" } else { "volume_up" };
-                    let mx = x0 + 18.0;
-                    feel::scaled(s, self.feel.scale(Hit::Mute, feel::SMALL, now), mx, mid, || {
-                        fill(s, &rounded(x0, mid - 18.0, 36.0, 36.0, 18.0), pal.tile(0.06 + 0.06 * self.feel.glow(Hit::Mute, now)));
-                        feel::scaled(s, self.feel.icon(Hit::Mute, if muted { "muted" } else { "sound" }, now), mx, mid, || {
-                            draw::icon(s, &canvas, cfg, speaker, 20.0, true, pal.ink_meta.mix(pal.ink_main, quiet), mx, mid)
-                        });
-                    });
-                    hits.push((Hit::Mute, x0, mid - 18.0 + shift, 36.0, 36.0));
-                    let sx = x0 + 50.0;
-                    let sw = inner - 50.0 - 48.0 - 30.0;
+                    let speaker = crate::level::speaker(level, muted);
+                    // The capsule runs up to the chevron; its round end mutes.
+                    let (w, h) = (inner - 38.0, crate::level::H);
                     let shown = level.clamp(0.0, 1.0);
-                    let track = rounded(sx, mid - 3.0, sw, 6.0, 3.0);
-                    fill(s, &track, pal.ink_main.alpha(0.15));
-                    let fill_ink = pal.ink_meta.mix(pal.accent, quiet);
-                    // Muted, it runs dry; the knob keeps the level it comes back to.
-                    bar_fill(s, sx, mid, sw * shown * (1.0 - quiet), fill_ink);
-                    let knob_r = 7.0 + 2.0 * self.feel.on(Hit::Slider, self.dragging || self.hover == Some(Hit::Slider), now);
-                    fill(s, &rounded(sx + sw * shown - knob_r, mid - knob_r, 2.0 * knob_r, 2.0 * knob_r, knob_r), fill_ink);
-                    draw::text(s, &canvas, cfg, &format!("{}%", (level * 100.0).round()), 13.0, Face::Number(500), pal.ink_meta, sx + sw + 8.0, mid, 40.0, pango::Alignment::Right);
-                    hits.push((Hit::Slider, sx - 10.0, mid - 14.0 + shift, sw + 20.0, 28.0));
-                    self.slider = (sx, sw);
+                    crate::level::draw(s, &canvas, cfg, &pal, crate::level::Bar {
+                        x: x0,
+                        w,
+                        mid,
+                        h,
+                        level: shown,
+                        icon: speaker,
+                        muted: quiet,
+                        lit: self.feel.on(Hit::Slider, self.dragging || self.hover == Some(Hit::Slider), now),
+                        give: self.feel.scale(Hit::Mute, feel::SMALL, now) * self.feel.icon(Hit::Mute, if muted { "muted" } else { "sound" }, now),
+                    });
+                    hits.push((Hit::Mute, x0, mid - h / 2.0 + shift, h, h));
+                    hits.push((Hit::Slider, x0 + h, mid - h / 2.0 + shift, w - h, h));
+                    self.slider = crate::level::travel(x0, w, h);
                     self.draw_sound_more(s, now, x0 + inner - 15.0, mid, shift, &mut hits);
                     y += SOUND;
                     y += self.draw_sound(s, now, x0, y, inner, shift, &mut hits);

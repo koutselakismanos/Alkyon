@@ -23,7 +23,7 @@ const ROW: f64 = 34.0;
 const EDGE: f64 = 6.0;
 const HEADER: f64 = 44.0;
 const SLIDER: f64 = 44.0;
-const KNOB: f64 = 36.0;
+const KNOB: f64 = crate::level::H;
 const GROUP: f64 = 11.0;
 const CAPSULE_X: f64 = 10.0;
 
@@ -2478,7 +2478,8 @@ fn show_menu(st: &Shared, i: usize, sound: Vec<Channel>) {
 
 /// Where a pointer at `x` puts the volume: the fill's round end follows it.
 fn slider_level(x: f64) -> f64 {
-    ((x - CAPSULE_X - KNOB / 2.0) / (MENU_W - 2.0 * CAPSULE_X - KNOB)).clamp(0.0, 1.0)
+    let (from, length) = crate::level::travel(CAPSULE_X, MENU_W - 2.0 * CAPSULE_X, KNOB);
+    ((x - from) / length).clamp(0.0, 1.0)
 }
 
 /// Mutes the app, or gives it its sound back.
@@ -2713,28 +2714,19 @@ impl Menu {
 
     /// A thick capsule filled to the app's level: drag it, or press the speaker to mute.
     fn draw_volume(&self, s: &gtk::Snapshot, app: &App, i: usize, mid: f64, now: i64) {
-        let pal = app.glass_at(now);
-        let cfg = &app.cfg;
         let level = self.sound.iter().map(|c| c.level).fold(0.0, f64::max).clamp(0.0, 1.0);
         let muted = self.sound.iter().all(|c| c.muted);
-        let (x, w, y) = (CAPSULE_X, MENU_W - 2.0 * CAPSULE_X, mid - KNOB / 2.0);
-        let track = draw::round(x, y, w, KNOB, KNOB / 2.0);
-        let lit = self.feel.glow(i, now);
-        draw::fill(s, &track, pal.ink_main.alpha(0.09 + 0.05 * lit));
-        // Muted, the fill runs dry and only the speaker's circle stays.
-        let filled = if muted { KNOB } else { KNOB + (w - KNOB) * level };
-        let fill = draw::round(x, y, filled, KNOB, KNOB / 2.0);
-        let (back, on) = if muted { (pal.risk, pal.on_accent) } else { (pal.accent, pal.on_accent) };
-        draw::fill(s, &fill, back);
-        let speaker = if muted { "volume_off" } else if level < 0.01 { "volume_mute" } else if level < 0.5 { "volume_down" } else { "volume_up" };
-        draw::icon(s, &self.paint, cfg, speaker, 20.0, true, on, x + KNOB / 2.0, mid);
-        let value = if muted { "Muted".to_string() } else { format!("{:.0}%", level * 100.0) };
-        let number = |ink| draw::text(s, &self.paint, cfg, &value, 13.0, Face::Number(500), ink, x, mid, w - 14.0, pango::Alignment::Right);
-        number(pal.ink_meta);
-        // Where the fill runs under the number, it changes ink with it.
-        s.push_rounded_clip(&fill);
-        number(on);
-        s.pop();
+        crate::level::draw(s, &self.paint, &app.cfg, &app.glass_at(now), crate::level::Bar {
+            x: CAPSULE_X,
+            w: MENU_W - 2.0 * CAPSULE_X,
+            mid,
+            h: KNOB,
+            level,
+            icon: crate::level::speaker(level, muted),
+            muted: f64::from(u8::from(muted)),
+            lit: self.feel.glow(i, now),
+            give: 1.0,
+        });
     }
 }
 

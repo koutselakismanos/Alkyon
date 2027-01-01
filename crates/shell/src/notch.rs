@@ -158,7 +158,6 @@ impl DropLanding {
 struct Tuner {
     icon: Rect,
     track: Rect,
-    label: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]

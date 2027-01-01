@@ -187,12 +187,11 @@ impl View {
         let (_, _, r0, _) = self.wings(&Head::Open, now);
         let r1 = self.vol_right(now);
         let mid = self.header() / 2.0;
-        let label = self.text_width("100%", 15.0, Face::Number(560)).ceil() + 2.0;
-        let x = r0 + 28.0;
+        let (x, h) = (r0 - 2.0, crate::level::SLIM);
+        let (from, length) = crate::level::travel(x, (r1 - x).max(h + 20.0), h);
         Some(Tuner {
-            icon: Rect { x: r0 - 2.0, y: mid - 13.0, w: 26.0, h: 26.0 },
-            track: Rect { x, y: mid - 2.0, w: (r1 - label - 10.0 - x).max(20.0), h: 4.0 },
-            label,
+            icon: Rect { x, y: mid - h / 2.0, w: h, h },
+            track: Rect { x: from, y: mid - h / 2.0, w: length, h },
         })
     }
 
@@ -203,7 +202,7 @@ impl View {
         let r1 = self.vol_right(now);
         let t = self.tune.value(now).clamp(0.0, 1.0);
         let glow = self.glow[4].value(now).clamp(0.0, 1.0);
-        let icon = if muted { "volume_off" } else if level < 0.5 { "volume_down" } else { "volume_up" };
+        let icon = crate::level::speaker(level, muted);
         let quiet = self.feel.on(Hot::Volume, muted, now);
         let give = self.feel.scale(Hot::Volume, feel::SMALL, now) * self.feel.icon(Hot::Volume, if muted { "muted" } else { "sound" }, now);
         if t < 0.99 {
@@ -226,22 +225,20 @@ impl View {
         let Some(tuner) = self.tuner(now) else { return };
         if t > 0.01 {
             s.push_opacity(t);
-            let ink = pal.ink_meta.mix(pal.ink_main, quiet);
-            let ix = tuner.icon.x + tuner.icon.w / 2.0;
-            feel::scaled(s, give, ix, mid, || self.icon(s, icon, 18.0, false, ink, ix, mid));
-            let end = tuner.track.x + tuner.track.w;
-            let w = tuner.track.w * (0.3 + 0.7 * t);
-            let track = Rect { x: end - w, w, ..tuner.track };
-            let value = level.clamp(0.0, 1.0);
-            // Muted, it runs dry; the knob keeps the level it comes back to.
-            self.bar(s, &track, value * (1.0 - quiet), pal.ink_main.alpha(0.15), ink);
-            let r = if self.sliding { 6.5 } else { 5.0 + glow };
-            let knob = graphene::Rect::new((track.x + track.w * value - r) as f32, (mid - r) as f32, (2.0 * r) as f32, (2.0 * r) as f32);
-            s.push_rounded_clip(&gsk::RoundedRect::from_rect(knob, r as f32));
-            s.append_color(&ink.rgba(), &knob);
-            s.pop();
-            let percent = format!("{}%", (value * 100.0).round());
-            self.text(s, &percent, 15.0, Face::Number(560), ink, r1 - tuner.label, mid, tuner.label, pango::Alignment::Right);
+            let end = tuner.track.x + tuner.track.w + tuner.icon.w / 2.0;
+            // It grows out of the number's end as it appears.
+            let w = (end - tuner.icon.x) * (0.3 + 0.7 * t);
+            crate::level::draw(s, &self.canvas, &self.app.cfg, &pal, crate::level::Bar {
+                x: end - w,
+                w,
+                mid,
+                h: crate::level::SLIM,
+                level: level.clamp(0.0, 1.0),
+                icon,
+                muted: quiet,
+                lit: if self.sliding { 1.0 } else { glow },
+                give,
+            });
             s.pop();
         }
     }
@@ -329,17 +326,18 @@ impl View {
                 s.pop();
             }
             Head::Peek(Peek::Volume { level, muted }) => {
-                let icon = if *muted { "volume_off" } else if *level < 0.5 { "volume_down" } else { "volume_up" };
-                self.icon(s, icon, 18.0, false, pal.ink_main, self.lead(l0, 18.0) + 9.0, mid);
-                self.text(s, if *muted { "Muted" } else { "Volume" }, 15.0, REST, pal.ink_meta, l0 + 24.0, mid, left - 24.0, start);
-                let value = self.meter.value(now).clamp(0.0, 1.0);
-                let percent = format!("{}%", (value * 100.0).round());
-                // Size the label for the widest value so "100%" never ellipsizes and the meter
-                // does not change length while the number animates.
-                let label = self.text_width("100%", 15.0, Face::Number(560)).ceil() + 2.0;
-                self.text(s, &percent, 15.0, Face::Number(560), pal.ink_main, r1 - label, mid, label, end);
-                let track = Rect { x: r0, y: mid - 1.5, w: (right - label - 8.0).max(0.0), h: 3.0 };
-                self.bar(s, &track, value, pal.ink_main.alpha(0.15), pal.ink_main);
+                self.text(s, "Volume", 15.0, REST, pal.ink_meta, self.lead(l0, 18.0), mid, left, start);
+                crate::level::draw(s, &self.canvas, &self.app.cfg, &pal, crate::level::Bar {
+                    x: r0,
+                    w: right,
+                    mid,
+                    h: crate::level::SLIM,
+                    level: self.meter.value(now).clamp(0.0, 1.0),
+                    icon: crate::level::speaker(*level, *muted),
+                    muted: f64::from(u8::from(*muted)),
+                    lit: 0.0,
+                    give: 1.0,
+                });
             }
             Head::Peek(Peek::Track { title, artist }) => {
                 let (rect, r) = self.cover(l0, mid);

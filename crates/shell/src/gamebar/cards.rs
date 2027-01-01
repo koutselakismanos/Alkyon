@@ -12,6 +12,8 @@ use std::collections::HashMap;
 const TAB_H: f64 = 30.0;
 const PILL_H: f64 = 32.0;
 const ROW: f64 = 54.0;
+/// A mixer row: a name over its volume capsule.
+const MIX_ROW: f64 = 66.0;
 const BT_ROW: f64 = 50.0;
 const AIM_ROW: f64 = 42.0;
 /// Width of the label column in the crosshair card; the choices start after it.
@@ -142,7 +144,13 @@ pub fn head_items(kind: Kind, w: f64) -> Vec<Item> {
 
 /// The mixer slider's left edge and width inside the card.
 pub fn slider(w: f64) -> (f64, f64) {
-    (PAD + 44.0, w - 2.0 * PAD - 44.0 - 44.0)
+    let (x, bw) = capsule(w);
+    crate::level::travel(x, bw, crate::level::H)
+}
+
+/// A mixer row's capsule: its left end and width, right of the app's icon.
+fn capsule(w: f64) -> (f64, f64) {
+    (PAD + 42.0, w - 2.0 * PAD - 42.0)
 }
 
 /// The field the notes are typed into, inside the card.
@@ -161,8 +169,8 @@ pub fn height(st: &State, kind: Kind) -> f64 {
         Kind::Resources => HEAD + 2.0 + TAB_H + 14.0 + VALUE_H + GRAPH_H + PAD,
         Kind::Mixer => {
             let apps = d.mix.as_ref().map_or(0, |m| m.apps.len());
-            let rows = mix_rows(d) as f64 * ROW + if apps == 0 { 40.0 } else { 0.0 };
-            HEAD + 2.0 + TAB_H + 10.0 + rows.max(ROW) + 8.0
+            let rows = mix_rows(d) as f64 * MIX_ROW + if apps == 0 { 40.0 } else { 0.0 };
+            HEAD + 2.0 + TAB_H + 10.0 + rows.max(MIX_ROW) + 8.0
         }
         Kind::Media => {
             if st.app.media.borrow().bus.is_some() {
@@ -239,11 +247,11 @@ pub fn items(st: &State, kind: Kind, w: f64) -> Vec<Item> {
         }
         Kind::Mixer => {
             out = tab_items(st, &["Output", "Input"], Hit::MixTab);
-            let (sx, sw) = slider(w);
+            let (x, bw) = capsule(w);
             for row in 0..mix_rows(d) {
-                let y = HEAD + 2.0 + TAB_H + 10.0 + row as f64 * ROW;
-                out.push(item(Hit::Level(row), sx - 6.0, y + 26.0, sw + 12.0, 22.0));
-                out.push(item(Hit::Mute(row), w - PAD - 36.0, y + 9.0, 36.0, 36.0));
+                let y = HEAD + 2.0 + TAB_H + 10.0 + row as f64 * MIX_ROW;
+                out.push(item(Hit::Level(row), x + crate::level::H, y + 25.0, bw - crate::level::H, crate::level::H));
+                out.push(item(Hit::Mute(row), x, y + 25.0, crate::level::H, crate::level::H));
             }
         }
         Kind::Media => {
@@ -514,11 +522,11 @@ pub fn draw(st: &State, s: &gtk::Snapshot, kind: Kind, pal: &Palette, w: f64, h:
                 return;
             };
             let input = d.mix_tab == 1;
-            let (sx, sw) = slider(w);
+            let (bx, bw) = capsule(w);
             let scale = st.paint.scale_factor();
             for row in 0..mix_rows(d) {
                 let Some(ch) = d.channel(row) else { continue };
-                let y = top + row as f64 * ROW;
+                let y = top + row as f64 * MIX_ROW;
                 let (name, icon) = if row == 0 { (ch.name.clone(), None) } else {
                     d.faces.borrow_mut().entry((ch.name.clone(), ch.binary.clone())).or_insert_with(|| {
                         let icon = [ch.name.to_lowercase(), ch.binary.clone()].into_iter().filter(|id| !id.is_empty()).find_map(|id| draw::app_icon(&st.app.apps, &id, 32, scale));
@@ -526,47 +534,41 @@ pub fn draw(st: &State, s: &gtk::Snapshot, kind: Kind, pal: &Palette, w: f64, h:
                     }).clone()
                 };
                 if row == 0 {
-                    draw::fill(s, &draw::round(PAD, y + 9.0, 34.0, 34.0, 17.0), pal.accent.alpha(0.18));
-                    ink.icon(if input { "mic" } else { "speaker" }, 19.0, true, pal.accent, PAD + 17.0, y + 26.0);
+                    draw::fill(s, &draw::round(PAD, y + 26.0, 34.0, 34.0, 17.0), pal.accent.alpha(0.18));
+                    ink.icon(if input { "mic" } else { "speaker" }, 19.0, true, pal.accent, PAD + 17.0, y + 43.0);
                 } else {
                     match icon {
-                        Some(p) => draw::paintable(s, &p, PAD + 1.0, y + 10.0, 32.0),
-                        None => draw::monogram(s, &st.paint, &st.app.cfg, &name, PAD + 1.0, y + 10.0, 32.0, pal.ink_main.alpha(0.1), pal.ink_main),
+                        Some(p) => draw::paintable(s, &p, PAD + 1.0, y + 27.0, 32.0),
+                        None => draw::monogram(s, &st.paint, &st.app.cfg, &name, PAD + 1.0, y + 27.0, 32.0, pal.ink_main.alpha(0.1), pal.ink_main),
                     }
                 }
                 let level = match d.sliding {
                     Some((r, v)) if r == row => v,
                     _ => ch.level,
                 };
-                ink.text(&name, 13.0, Face::Text(if row == 0 { 600 } else { 540 }), pal.ink_main, sx, y + 16.0, sw - 44.0, left);
-                ink.text(&format!("{:.0}%", level * 100.0), 12.0, Face::Number(520), pal.ink_meta, sx + sw - 44.0, y + 16.0, 44.0, pango::Alignment::Right);
-                let ty = y + 36.0;
-                let frac = level.clamp(0.0, 1.0);
-                draw::fill(s, &draw::round(sx, ty - 3.0, sw, 6.0, 3.0), pal.ink_main.alpha(0.12));
+                ink.text(&name, 13.0, Face::Text(if row == 0 { 600 } else { 540 }), pal.ink_main, bx, y + 12.0, bw, left);
                 let mute = Hit::Mute(row);
                 let quiet = st.feel.on(mute, ch.muted, now);
-                let tint = pal.ink_faint.mix(pal.accent, quiet);
-                let full = sw * frac * (1.0 - quiet);
-                if full >= 1.0 {
-                    draw::fill(s, &draw::round(sx, ty - 3.0, full.max(6.0), 6.0, 3.0), tint);
-                }
                 let held = ink.hot(Hit::Level(row)) || matches!(d.sliding, Some((r, _)) if r == row);
-                let knob = 14.0 + 2.0 * st.feel.on(Hit::Level(row), held, now);
-                draw::fill(s, &draw::round(sx + sw * frac - knob / 2.0, ty - knob / 2.0, knob, knob, knob / 2.0), tint);
                 let glyph = match (input, ch.muted) {
-                    (false, false) => "volume_up",
-                    (false, true) => "volume_off",
+                    (false, muted) => crate::level::speaker(level, muted),
                     (true, false) => "mic",
                     (true, true) => "mic_off",
                 };
-                let (cx, cy) = (w - PAD - 18.0, y + 27.0);
-                feel::scaled(s, st.feel.scale(mute, feel::SMALL, now), cx, cy, || {
-                    draw::fill(s, &draw::round(cx - 18.0, cy - 18.0, 36.0, 36.0, 18.0), pal.ink_main.alpha(0.09 * ink.glow(mute)));
-                    feel::scaled(s, st.feel.icon(mute, glyph, now), cx, cy, || ink.icon(glyph, 20.0, false, RED.mix(pal.ink_meta, quiet), cx, cy));
+                crate::level::draw(s, &st.paint, &st.app.cfg, &pal, crate::level::Bar {
+                    x: bx,
+                    w: bw,
+                    mid: y + 43.0,
+                    h: crate::level::H,
+                    level: level.clamp(0.0, 1.0),
+                    icon: glyph,
+                    muted: quiet,
+                    lit: st.feel.on(Hit::Level(row), held, now),
+                    give: st.feel.scale(mute, feel::SMALL, now) * st.feel.icon(mute, glyph, now),
                 });
             }
             if mix.apps.is_empty() {
-                let y = top + mix_rows(d) as f64 * ROW;
+                let y = top + mix_rows(d) as f64 * MIX_ROW;
                 ink.text(if input { "No apps are listening" } else { "No apps are playing" }, 13.0, Face::Text(500), pal.ink_meta, 0.0, y + 18.0, w, pango::Alignment::Center);
             }
         }
