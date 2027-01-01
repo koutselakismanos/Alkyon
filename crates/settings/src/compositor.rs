@@ -134,7 +134,7 @@ pub fn typing(body: &gtk::Box) {
     let f = |k: &str, d: f64| prefs::get_f64(&t, k, d);
     body.append(&ui::heading("Typing"));
     let kb = ui::card();
-    let switch = choice(&kb, "swap_horiz", "Switch layouts with", &kit::keybinds::shown("notch").map(|k| format!("{k} also opens the notch")).unwrap_or_default(), "hypr_layout_switch", &[("none", "Nothing"), ("alt_shift", "Alt+Shift"), ("ctrl_shift", "Ctrl+Shift"), ("win_space", "Super+Space"), ("caps", "Caps Lock")], &s("hypr_layout_switch", "none"));
+    let switch = choice(&kb, "swap_horiz", "Switch layouts with", &kit::keybinds::shown("launcher").map(|k| format!("{k} also opens Spotlight")).unwrap_or_default(), "hypr_layout_switch", &[("none", "Nothing"), ("alt_shift", "Alt+Shift"), ("ctrl_shift", "Ctrl+Shift"), ("win_space", "Super+Space"), ("caps", "Caps Lock")], &s("hypr_layout_switch", "none"));
     kb.prepend(&crate::layouts::tile(&switch.row));
     choice(&kb, "keyboard_capslock", "Caps Lock", "", "hypr_caps", &[("normal", "Caps Lock"), ("escape", "Escape"), ("ctrl", "Ctrl"), ("swapescape", "Swap with Escape")], &s("hypr_caps", "normal"));
     slider(&kb, "timer", "Repeat delay", "Milliseconds", "hypr_repeat_delay", (150.0, 800.0, 10.0), f("hypr_repeat_delay", 300.0), 300.0, 0);

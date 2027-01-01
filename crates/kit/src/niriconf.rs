@@ -82,6 +82,8 @@ fn action(b: &Bind) -> Option<String> {
     Some(match &b.act {
         // niri has no per-workspace layouts, and hides windows from sharing only by rule.
         Act::Ctl(args) if matches!(args.as_str(), "key workspace-layout" | "key hide-share" | "key show-desktop") => return None,
+        // niri doesn't say where windows are, so none can be picked by its place.
+        Act::Ctl(args) if args.starts_with("key window-") => return None,
         Act::Ctl(args) => spawn(program("digitctl", args)),
         Act::Run(cmd) => {
             let (name, rest) = cmd.split_once(' ').unwrap_or((cmd, ""));
@@ -148,6 +150,8 @@ pub fn render_keybinds(binds: &[Bind]) -> String {
         .filter(|b| action(b).is_some())
         .map(|b| keybinds::normalize(&b.keys))
         .collect();
+    // niri's own overview keeps its keys from a default of digit's on the same ones.
+    let overview: Vec<String> = binds.iter().filter(|b| matches!(b.act, Act::Window(Win::Overview))).map(|b| keybinds::normalize(&b.keys)).collect();
     let mut placed: Vec<String> = Vec::new();
     let mut group = "";
     for b in binds {
@@ -156,7 +160,8 @@ pub fn render_keybinds(binds: &[Bind]) -> String {
         let Some(act) = action(b) else { continue };
         let k = keybinds::normalize(&b.keys);
         let own = keybinds::changed(&b.id) || b.id.starts_with("custom-");
-        if placed.contains(&k) || (!own && taken.contains(&k)) {
+        let overviews = !matches!(b.act, Act::Window(Win::Overview)) && overview.contains(&k);
+        if placed.contains(&k) || (!own && (taken.contains(&k) || overviews)) {
             continue;
         }
         placed.push(k.clone());

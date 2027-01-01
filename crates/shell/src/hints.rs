@@ -1,5 +1,5 @@
-//! Holding Super shows what the keys do: a card of shortcuts, how to reach the windows beside
-//! the focused one, and what the hot corners and the notch open. It takes no input.
+//! Holding Super shows what the keys do: a key on every window in view that goes to it, a card
+//! of shortcuts, and what the hot corners and the notch open. It takes no input.
 
 use crate::app::App;
 use crate::config::Dock;
@@ -24,22 +24,25 @@ const INSET: f64 = 14.0;
 /// x, y, width and height.
 type Rect = (f64, f64, f64, f64);
 
-/// The directions as [`neighbours`] orders them, each with its shortcut and arrow.
-const WAYS: [(&str, &str); 4] = [("focus-left", "arrow_back"), ("focus-right", "arrow_forward"), ("focus-up", "arrow_upward"), ("focus-down", "arrow_downward")];
+/// The room left between two window cards.
+const GAP: f64 = 10.0;
 
 struct Seen {
     output: Option<String>,
     outputs: Vec<kit::wm::Output>,
     windows: Vec<kit::wm::Win>,
-    spaces: Vec<kit::wm::Ws>,
+    view: Vec<kit::wm::InView>,
 }
 
-/// A chip over a window: its centre on the screen, and an arrow or the app's name.
+/// A card over a window: its centre on the screen, the app's name and the key that goes there.
+/// The focused window's also says what else the keys do to it.
 struct Chip {
     at: (f64, f64),
-    mark: String,
+    name: String,
+    key: Option<String>,
     keys: String,
     focused: bool,
+    floating: bool,
 }
 
 struct State {
@@ -81,7 +84,11 @@ pub fn show(app: &Rc<App>) {
     let asked = ask();
     let app = app.clone();
     glib::spawn_future_local(async move {
-        let read = || Seen { output: kit::wm::focused_output(), outputs: kit::wm::outputs(), windows: kit::wm::windows(), spaces: kit::wm::workspaces() };
+        let read = || {
+            let output = kit::wm::focused_output();
+            let view = output.as_deref().map(kit::wm::in_view).unwrap_or_default();
+            Seen { output, outputs: kit::wm::outputs(), windows: kit::wm::windows(), view }
+        };
         // A moving pointer may be dragging a window with Super held: the hints wait for it to rest.
         let mut at = None;
         loop {
@@ -183,7 +190,7 @@ fn open(app: &Rc<App>, seen: Seen, asked: u64) {
         open: true,
         fade,
         keys: shortcuts(),
-        chips: chips(app, &seen, &name, origin, (size.width() as f64, size.height() as f64)),
+        chips: chips(app, &seen, origin),
         corners,
         notch,
         top: f64::from(if app.dock() == Dock::Screen { app.reserve() } else { app.cfg.bar_height }.max(0)),
@@ -255,12 +262,11 @@ fn shortcuts() -> Vec<(String, &'static str)> {
     let mut out: Vec<(String, &'static str)> = [
         ("launcher", "Spotlight"),
         ("spaces", "Workspaces"),
-        ("windows", "Switch windows"),
+        ("windows", "Switch apps"),
+        ("app-windows", "This app's windows"),
         ("appgrid", "All apps"),
         ("terminal", "Terminal"),
         ("files", "Files"),
-        ("close", "Close window"),
-        ("float", "Float or tile"),
         ("maximize", "Maximize"),
         ("scratchpad", "Scratchpad"),
         ("to-scratchpad", "Send to scratchpad"),
@@ -284,65 +290,50 @@ fn shortcuts() -> Vec<(String, &'static str)> {
     out
 }
 
-/// A chip for the focused window of `output`'s workspace and for each tiled window one step
-/// from it.
-fn chips(app: &App, seen: &Seen, output: &str, origin: (f64, f64), screen: (f64, f64)) -> Vec<Chip> {
-    let Some(focused) = seen.windows.iter().find(|w| w.focused && !w.minimized && w.output == output) else { return Vec::new() };
-    let Some(rect) = focused.rect else { return Vec::new() };
-    let local = |r: Rect| (r.0 - origin.0, r.1 - origin.1, r.2, r.3);
-    let centre = |r: Rect| (r.0 + r.2 / 2.0, r.1 + r.3 / 2.0);
-    let visible = |r: Rect| {
-        let (x, y) = centre(r);
-        x >= 0.0 && y >= 0.0 && x <= screen.0 && y <= screen.1
-    };
-    // A window of a special workspace has no number; it shows only while that covers the other.
-    let active = seen.spaces.iter().find(|s| s.active && s.output == output);
-    let special = focused.space == 0 && active.is_some_and(|s| s.covered);
-    if !special && active.is_some_and(|s| s.id != focused.space) {
-        return Vec::new();
-    }
+/// A card for each window in view that has a key, and the focused one whether it has or not.
+fn chips(app: &App, seen: &Seen, origin: (f64, f64)) -> Vec<Chip> {
     let actions = [("close", "Close"), ("float", "Float"), ("fullscreen", "Fullscreen")];
-    let keys = actions.iter().filter_map(|(id, what)| Some(format!("{} {what}", keybinds::shown(id)?))).collect::<Vec<_>>().join("  ·  ");
-    let mut out = vec![Chip { at: centre(local(rect)), mark: app.apps.display_name(&focused.app_id), keys, focused: true }];
-    if special || focused.fullscreen {
-        return out;
-    }
-    let others: Vec<Rect> = seen
-        .windows
+    let actions = actions.iter().filter_map(|(id, what)| Some(format!("{} {what}", keybinds::shown(id)?.trim_start_matches("Super+")))).collect::<Vec<_>>().join("  ·  ");
+    seen.view
         .iter()
-        .filter(|w| w.id != focused.id && !w.floating && !w.minimized && w.output == output && w.space == focused.space)
-        .filter_map(|w| w.rect.map(local))
-        .filter(|r| visible(*r))
-        .collect();
-    for (found, (id, arrow)) in neighbours(local(rect), &others).into_iter().zip(WAYS) {
-        if let (Some(i), Some(keys)) = (found, keybinds::shown(id)) {
-            out.push(Chip { at: centre(others[i]), mark: arrow.into(), keys, focused: false });
-        }
-    }
-    out
+        .enumerate()
+        .filter_map(|(i, v)| {
+            let w = seen.windows.iter().find(|w| w.id == v.id)?;
+            let key = keybinds::shown(&format!("window-{}", i + 1)).map(letter);
+            let keys = if w.focused { actions.clone() } else { String::new() };
+            let at = (v.rect.0 - origin.0 + v.rect.2 / 2.0, v.rect.1 - origin.1 + v.rect.3 / 2.0);
+            (w.focused || key.is_some()).then(|| Chip { at, name: app.apps.display_name(&w.app_id), key, keys, focused: w.focused, floating: w.floating })
+        })
+        .collect()
 }
 
-/// Which of `others` lies one step left, right, up and down of `a`, chosen as the focus
-/// shortcuts choose (digit-keybinds.lua's `nearest`): past `a`'s edge that way, sharing some of
-/// its side before not, then the nearest.
-fn neighbours(a: Rect, others: &[Rect]) -> [Option<usize>; 4] {
-    std::array::from_fn(|way| {
-        others
-            .iter()
-            .enumerate()
-            .filter_map(|(i, b)| {
-                let across = if way < 2 { (a.1 + a.3).min(b.1 + b.3) - a.1.max(b.1) } else { (a.0 + a.2).min(b.0 + b.2) - a.0.max(b.0) };
-                let ahead = match way {
-                    0 => a.0 - (b.0 + b.2 / 2.0),
-                    1 => b.0 + b.2 / 2.0 - (a.0 + a.2),
-                    2 => a.1 - (b.1 + b.3 / 2.0),
-                    _ => b.1 + b.3 / 2.0 - (a.1 + a.3),
-                };
-                (ahead > 0.0).then(|| (across <= 0.0, ahead + (-across).max(0.0), i))
-            })
-            .min_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)))
-            .map(|(_, _, i)| i)
-    })
+/// Super is held already, so Super and a key reads as the key alone.
+fn letter(keys: String) -> String {
+    match keys.strip_prefix("Super+") {
+        Some(key) if !key.contains('+') => key.to_string(),
+        _ => keys,
+    }
+}
+
+/// Where cards go: each of `cards` (centre, width and height) where it wants to be, or else as
+/// near as it can without covering one placed before it or anything in `taken`.
+fn spread(cards: &[((f64, f64), (f64, f64))], taken: &[Rect], screen: (f64, f64)) -> Vec<(f64, f64)> {
+    let mut taken = taken.to_vec();
+    cards
+        .iter()
+        .map(|&((cx, cy), (w, h))| {
+            let clamp = |x: f64, y: f64| (x.clamp(INSET, (screen.0 - w - INSET).max(INSET)).round(), y.clamp(INSET, (screen.1 - h - INSET).max(INSET)).round());
+            let ideal = clamp(cx - w / 2.0, cy - h / 2.0);
+            let free = |(x, y): (f64, f64)| taken.iter().all(|t| x >= t.0 + t.2 || x + w <= t.0 || y >= t.1 + t.3 || y + h <= t.1);
+            // Only the edges of what is in the way are worth trying.
+            let xs: Vec<f64> = std::iter::once(ideal.0).chain(taken.iter().flat_map(|t| [t.0 - w - GAP, t.0 + t.2 + GAP])).collect();
+            let ys: Vec<f64> = std::iter::once(ideal.1).chain(taken.iter().flat_map(|t| [t.1 - h - GAP, t.1 + t.3 + GAP])).collect();
+            let far = |p: (f64, f64)| (p.0 - ideal.0).hypot(p.1 - ideal.1);
+            let at = xs.iter().flat_map(|&x| ys.iter().map(move |&y| clamp(x, y))).filter(|&p| free(p)).min_by(|&a, &b| far(a).total_cmp(&far(b))).unwrap_or(ideal);
+            taken.push((at.0, at.1, w, h));
+            at
+        })
+        .collect()
 }
 
 impl State {
@@ -377,8 +368,11 @@ impl State {
         let cw = widths.iter().map(|(a, b)| a + 8.0 + b).sum::<f64>() + 28.0 * (COLUMNS - 1) as f64 + 32.0;
         let ch = self.keys.len().div_ceil(COLUMNS) as f64 * 30.0 + 24.0;
         let (cx, cy) = (((w - cw) / 2.0).round(), h - self.bottom - ch);
+        // What the window cards keep clear of.
+        let mut taken: Vec<Rect> = Vec::new();
         if !self.keys.is_empty() {
             slab(cx, cy, cw, ch, 24.0, pal.body);
+            taken.push((cx, cy, cw, ch));
             let mut x = cx + 16.0;
             for (c, (key, label)) in widths.into_iter().enumerate() {
                 for (row, (keys, what)) in self.keys.iter().skip(c).step_by(COLUMNS).enumerate() {
@@ -390,35 +384,12 @@ impl State {
             }
         }
 
-        // Over the windows; one that would fall on the card stands just above it.
-        for chip in &self.chips {
-            let (width, height) = if chip.focused {
-                ((wide(&chip.mark, 15.0, Face::Text(600)).max(wide(&chip.keys, 12.0, Face::Text(500))) + 36.0).min(w - 2.0 * INSET), 60.0)
-            } else {
-                ((wide(&chip.keys, 12.0, Face::Text(560)) + 20.0).max(56.0), 84.0)
-            };
-            let x = chip.at.0 - width / 2.0;
-            let mut y = chip.at.1 - if chip.focused { height / 2.0 } else { 28.0 };
-            if x < cx + cw && x + width > cx && y < cy + ch && y + height > cy {
-                y = cy - height - 8.0;
-            }
-            if chip.focused {
-                slab(x, y, width, height, 20.0, pal.accent);
-                draw::text(s, &self.paint, cfg, &chip.mark, 15.0, Face::Text(600), pal.on_accent, x + 18.0, y + 20.0, width - 36.0, pango::Alignment::Center);
-                draw::text(s, &self.paint, cfg, &chip.keys, 12.0, Face::Text(500), pal.on_accent, x + 18.0, y + 41.0, width - 36.0, pango::Alignment::Center);
-            } else {
-                slab(chip.at.0 - 28.0, y, 56.0, 56.0, 18.0, chip_fill);
-                draw::icon(s, &self.paint, cfg, &chip.mark, 26.0, false, pal.ink_main, chip.at.0.round(), (y + 28.0).round());
-                slab(x, y + 60.0, width, 24.0, 12.0, chip_fill);
-                text(&chip.keys, 12.0, Face::Text(560), pal.ink_main, chip.at.0, y + 72.0);
-            }
-        }
-
         for (corner, name) in &self.corners {
             let width = wide(name, 12.5, Face::Text(560)) + 24.0;
             let x = if corner.is_left() { INSET } else { w - INSET - width };
             let y = if corner.is_top() { self.top + INSET } else { h - INSET - 30.0 };
             slab(x, y, width, 30.0, 15.0, chip_fill);
+            taken.push((x, y, width, 30.0));
             text(name, 12.5, Face::Text(560), pal.ink_main, x + width / 2.0, y + 15.0);
         }
 
@@ -427,8 +398,40 @@ impl State {
             let width = cap(keys) + label + 24.0;
             let (x, y) = (((w - width) / 2.0).round(), self.top + 10.0);
             slab(x, y, width, 34.0, 17.0, chip_fill);
+            taken.push((x, y, width, 34.0));
             keycap(keys, x + 6.0, y + 17.0);
             draw::text(s, &self.paint, cfg, "Notch", 13.0, Face::Text(450), pal.ink_sec, x + cap(keys) + 14.0, y + 17.0, label + 2.0, pango::Alignment::Left);
+        }
+
+        // Over the windows, clear of everything above. The focused one is placed first and then
+        // the floating ones, which lie on top, so those keep the middle of their window.
+        let mut order: Vec<&Chip> = self.chips.iter().collect();
+        order.sort_by_key(|c| (!c.focused, !c.floating));
+        let cap_width = |c: &Chip| c.key.as_ref().map_or(0.0, |k| (wide(k, 26.0, Face::Text(620)) + 24.0).max(56.0));
+        let cards: Vec<_> = order
+            .iter()
+            .map(|c| {
+                let width = cap_width(c).max(wide(&c.name, 13.0, Face::Text(560)).min(180.0)).max(wide(&c.keys, 12.0, Face::Text(500))) + 28.0;
+                let height = 44.0 + if c.key.is_some() { 64.0 } else { 0.0 } + if c.keys.is_empty() { 0.0 } else { 22.0 };
+                (c.at, (width.max(104.0).min(w - 2.0 * INSET), height))
+            })
+            .collect();
+        for ((chip, (_, (width, height))), (x, y)) in order.iter().zip(&cards).zip(spread(&cards, &taken, (w, h))) {
+            let (width, height) = (*width, *height);
+            let mid = x + width / 2.0;
+            let (fill, ink, faint) = if chip.focused { (pal.accent, pal.on_accent, pal.on_accent) } else { (chip_fill, pal.ink_main, pal.ink_sec) };
+            slab(x, y, width, height, 22.0, fill);
+            let mut top = y + 14.0;
+            if let Some(key) = &chip.key {
+                let cap = cap_width(chip);
+                slab(mid - cap / 2.0, top, cap, 56.0, 16.0, ink.alpha(if chip.focused { 0.2 } else { 0.1 }));
+                text(key, 26.0, Face::Text(620), ink, mid, top + 28.0);
+                top += 64.0;
+            }
+            draw::text(s, &self.paint, cfg, &chip.name, 13.0, Face::Text(560), ink, x + 14.0, top + 8.0, width - 28.0, pango::Alignment::Center);
+            if !chip.keys.is_empty() {
+                draw::text(s, &self.paint, cfg, &chip.keys, 12.0, Face::Text(500), faint, x + 14.0, top + 30.0, width - 28.0, pango::Alignment::Center);
+            }
         }
         s.pop();
     }
@@ -438,22 +441,31 @@ impl State {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_grid_of_windows_has_one_neighbour_each_way_it_has_windows() {
-        let others = [(500.0, 0.0, 500.0, 500.0), (0.0, 500.0, 500.0, 500.0), (500.0, 500.0, 500.0, 500.0)];
-        assert_eq!(neighbours((0.0, 0.0, 500.0, 500.0), &others), [None, Some(0), None, Some(1)]);
+    fn apart(cards: &[((f64, f64), (f64, f64))], at: &[(f64, f64)]) -> bool {
+        let rects: Vec<Rect> = cards.iter().zip(at).map(|(c, p)| (p.0, p.1, c.1.0, c.1.1)).collect();
+        rects.iter().enumerate().all(|(i, a)| rects[i + 1..].iter().all(|b| a.0 >= b.0 + b.2 || b.0 >= a.0 + a.2 || a.1 >= b.1 + b.3 || b.1 >= a.1 + a.3))
     }
 
     #[test]
-    fn the_nearest_window_wins_and_one_alongside_beats_a_nearer_diagonal_one() {
-        let a = (0.0, 0.0, 300.0, 600.0);
-        assert_eq!(neighbours(a, &[(600.0, 0.0, 300.0, 600.0), (300.0, 0.0, 300.0, 600.0)])[1], Some(1));
-        assert_eq!(neighbours(a, &[(300.0, 700.0, 100.0, 100.0), (900.0, 0.0, 300.0, 600.0)])[1], Some(1));
+    fn cards_stay_on_their_windows_until_they_would_cover_each_other() {
+        let cards = [((400.0, 400.0), (100.0, 100.0)), ((900.0, 400.0), (100.0, 100.0))];
+        assert_eq!(spread(&cards, &[], (1600.0, 1000.0)), [(350.0, 350.0), (850.0, 350.0)]);
+        let stacked = [((800.0, 500.0), (140.0, 130.0)); 4];
+        let at = spread(&stacked, &[], (1600.0, 1000.0));
+        assert_eq!(at[0], (730.0, 435.0));
+        assert!(apart(&stacked, &at), "{at:?}");
     }
 
     #[test]
-    fn a_window_covered_by_the_focused_one_is_not_a_neighbour() {
-        assert_eq!(neighbours((0.0, 0.0, 1000.0, 1000.0), &[(0.0, 0.0, 500.0, 1000.0), (500.0, 0.0, 500.0, 1000.0)]), [None; 4]);
-        assert_eq!(neighbours((0.0, 0.0, 10.0, 10.0), &[]), [None; 4]);
+    fn cards_keep_clear_of_what_is_taken_and_stay_on_the_screen() {
+        let at = spread(&[((800.0, 900.0), (100.0, 100.0)), ((0.0, 0.0), (100.0, 100.0))], &[(500.0, 800.0, 600.0, 200.0)], (1600.0, 1000.0));
+        assert_eq!(at, [(750.0, 690.0), (14.0, 14.0)]);
+    }
+
+    #[test]
+    fn super_and_a_key_reads_as_the_key() {
+        assert_eq!(letter("Super+A".into()), "A");
+        assert_eq!(letter("Super+Shift+A".into()), "Super+Shift+A");
+        assert_eq!(letter("F1".into()), "F1");
     }
 }

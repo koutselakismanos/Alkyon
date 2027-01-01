@@ -155,10 +155,13 @@ Log out and select **Hyprland with Digit** or **niri with Digit** on the login s
 
 | Shortcut | Action |
 | --- | --- |
-| `Alt+Space` | Search apps, windows and files with Spotlight |
-| `Super+Space` | Open the notch |
+| `Super+Space` or `Alt+Space` | Search apps, windows and files with Spotlight |
+| `Super` | Tap for workspaces; hold for a key on every window |
+| `Super+Tab` | Switch apps |
+| ``Super+` `` | Switch this app's windows |
+| `Super+N` | Open the notch |
 | `Alt+C` | Open Control Center to switch modes |
-| `Super+W` | Choose a wallpaper |
+| `Super+Shift+W` | Choose a wallpaper |
 | `Alt+,` | Open Settings |
 | `Super+K` | Show your shortcuts |
 

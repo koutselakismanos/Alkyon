@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 mod hypr_preview;
+mod hypr_view;
 mod niri_preview;
+pub use hypr_view::{InView, in_view};
 use hypr_preview::HyprPreview;
 use niri_preview::NiriPreview;
 
