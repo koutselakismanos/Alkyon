@@ -16,6 +16,7 @@ pub fn build() -> gtk::Widget {
     crate::compositor::typing(&body);
     cheat_sheet(&body);
     crate::speech::section(&body);
+    mistakes(&body);
     // Only what the compositor can do: niri has no scratchpad or pinned windows, for one.
     // Going to and moving to workspaces are set as a whole, at the top of their group.
     let all: Vec<Bind> = keybinds::all().into_iter().filter(kit::setup::supports).filter(|b| !numbered(b)).collect();
@@ -60,6 +61,50 @@ pub fn build() -> gtk::Widget {
         });
     });
     scroll.upcast()
+}
+
+/// Fixing what is typed: small mistakes, and words in the wrong keyboard language.
+fn mistakes(body: &gtk::Box) {
+    use kit::typing;
+    body.append(&ui::heading("Typing mistakes"));
+    let card = ui::card();
+    let t = crate::prefs::read();
+    if let Some(rival) = typing::rival() {
+        let (row, _) = ui::row(Some("warning"), &format!("Off while {rival} runs"), "Only one input method works at a time. Remove it to have mistakes fixed");
+        card.append(&row);
+    }
+    crate::desktop::toggle(&card, "spellcheck", "Fix small mistakes as you type", "In English and Greek. Backspace right after a fix takes it back", typing::FIX, typing::fix(&t));
+    crate::desktop::toggle(&card, "match_case", "Start sentences with a capital", "Along with the fixes, after a full stop", typing::SENTENCES, typing::sentences(&t));
+    let sub = match keybinds::shown("fix-language") {
+        _ if kit::xkb::chosen(&t).len() < 2 => "Add a second layout above, then one shortcut changes γεια typed as geia".into(),
+        Some(keys) => format!("{keys} changes geia to γεια, and the layout with it. Again puts it back"),
+        None => "Give it keys under Shell".into(),
+    };
+    let (row, _) = ui::row(Some("translate"), "Words in the wrong language", &sub);
+    card.append(&row);
+    let apps = crate::modes::catalog();
+    crate::modes::app_list(&card, &apps, "block", "Never fix mistakes in", "Terminals and code editors are already left alone", &kit::prefs::list(&t, typing::SKIP), |next| {
+        crate::desktop::save(typing::SKIP, toml::Value::Array(next.into_iter().map(toml::Value::String).collect()))
+    });
+    let words = typing::words();
+    if !words.is_empty() {
+        let (row, _) = ui::row(Some("book"), "Words left alone", "You took their fixes back");
+        card.append(&row);
+        for word in words {
+            let (item, end) = ui::row(None, &word, "");
+            item.add_css_class("nested");
+            let remove = kit::app::control("close", "on-hover");
+            remove.set_tooltip_text(Some("Fix this word again"));
+            let gone = item.downgrade();
+            remove.connect_clicked(move |_| match typing::forget(&word) {
+                Ok(()) => if let Some(item) = gone.upgrade() { item.set_visible(false) },
+                Err(e) => ui::fail(&e),
+            });
+            end.append(&remove);
+            card.append(&item);
+        }
+    }
+    body.append(&card);
 }
 
 /// The cheat sheet for looking shortcuts up, and how it opens.

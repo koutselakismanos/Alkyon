@@ -461,6 +461,16 @@ impl View {
                 self.text(s, who, 15.0, POINT, pal.ink_main, tx, mid, (l0 + left - tx).max(0.0), start);
                 self.text(s, "Incoming", 14.0, REST, pal.green(), r0, mid, right, end);
             }
+            Head::Peek(Peek::Code { code, from }) => {
+                let tx = self.badge(s, l0, mid, 22.0, ACTION_BLUE, "password", 14.0);
+                self.text(s, from, 15.0, REST, pal.ink_main, tx, mid, (l0 + left - tx).max(0.0), start);
+                let pill = Rect { x: r0 + right - 58.0, y: mid - 11.0, w: 58.0, h: 22.0 };
+                s.push_rounded_clip(&gsk::RoundedRect::from_rect(pill.graphene(), (pill.h / 2.0) as f32));
+                s.append_color(&ACTION_BLUE.rgba(), &pill.graphene());
+                s.pop();
+                self.text(s, "Paste", 13.0, POINT, Rgb::new(1.0, 1.0, 1.0), pill.x, mid, pill.w, pango::Alignment::Center);
+                self.text(s, code, 17.0, Face::Number(620), pal.ink_main, r0, mid, (right - pill.w - 10.0).max(0.0), end);
+            }
             Head::Peek(Peek::Note { text }) => {
                 self.text(s, text, 15.0, POINT, pal.ink_main, l0, mid, left, start);
             }
