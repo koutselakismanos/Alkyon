@@ -5,6 +5,7 @@ mod appwindows;
 mod appmenu;
 mod apps;
 mod art;
+mod ask;
 mod auth;
 mod bars;
 mod audio;

@@ -142,6 +142,7 @@ when. Whoever is asked also sees your IP address, as with any web request.
 | A request for the speech engine and model | GitHub | You press **Download** under **Settings > Keyboard > Speak to type** | Not pressing it |
 | A request for the picture | The address it was dragged from | You drop a picture from a browser on the tray | |
 | Searches and requests for apps and updates | Your distribution's repositories, Flathub, the AUR, and GitHub or the address in an AppImage for its updates | You use Store or look for updates in Settings | |
+| A question you ask | Claude, through your own Claude Code | **Settings > Spotlight > Answers from** is Claude (it's This computer by default), and you press Enter on a question; or you pick Continue in Claude | Answers from: This computer, which asks a model running here |
 | This computer's name, and the files you chose | Devices on your network, over LocalSend or Tether | You open the share panel, and send | |
 
 A calendar's password is kept in `~/.local/share/digit/calendars.toml`, which only your user

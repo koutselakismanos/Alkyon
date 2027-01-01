@@ -52,6 +52,7 @@ fn row_words(title: &str) -> &'static str {
         "Open Settings as a window" | "Open it as a window" => "overlay ordinary",
         "Smooth scrolling" => "mouse wheel glide",
         "Smooth caret" => "cursor spotlight typing blink",
+        "Answers from" | "Set up" | "Claude model" | "Local model" | "Offer answers in search" => "ai llm chatbot question ollama claude",
         "Widget animations" => "clock digits roll rings",
         "Clock format" => "time 12 24 hour am pm",
         "Unlock animation" => "lock screen wallpaper clock",

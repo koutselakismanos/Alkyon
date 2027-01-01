@@ -16,6 +16,8 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
+mod quick;
+
 const PAD: f64 = 40.0;
 const WIDTH: f64 = 680.0;
 const BAR: f64 = 56.0;
@@ -46,15 +48,17 @@ enum Mode {
     Web,
     Clip,
     Emoji,
+    Ask,
 }
 
-const MODES: [(Mode, &str, &str, &str); 6] = [
-    (Mode::Apps, "apps", "Search applications", "Applications"),
-    (Mode::Windows, "select_window", "Search windows", "Windows"),
+const MODES: [(Mode, &str, &str, &str); 7] = [
+    (Mode::Apps, "apps", "Search apps", "Applications"),
+    (Mode::Windows, "select_window", "Find windows", "Windows"),
     (Mode::Calc, "calculate", "Calculate", "Calculator"),
-    (Mode::Clip, "content_paste", "Search your clipboard", "Clipboard"),
+    (Mode::Clip, "content_paste", "Clipboard", "Clipboard"),
     (Mode::Emoji, "mood", "Search emoji", "Emoji"),
-    (Mode::Web, "travel_explore", "Search the web", "Web search"),
+    (Mode::Web, "travel_explore", "Search web", "Web search"),
+    (Mode::Ask, "chat_bubble", "Ask anything", "Quick ask"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -71,6 +75,7 @@ enum Kind {
     Scope,
     Settings,
     Prism,
+    Ask,
 }
 
 impl Kind {
@@ -88,6 +93,7 @@ impl Kind {
             Kind::Scope => "Search in apps",
             Kind::Settings => "Settings",
             Kind::Prism => "Minecraft",
+            Kind::Ask => "Quick ask",
         }
     }
 }
@@ -112,6 +118,8 @@ enum Act {
     More(usize),
     Scope(usize, String),
     Spawn(Vec<String>),
+    /// Asks the question here; with someone, switches to that answerer first.
+    Ask(String, Option<kit::ask::Who>),
 }
 
 const PAGES: [(&str, &str, &str, &str, &str); 23] = [
@@ -130,7 +138,7 @@ const PAGES: [(&str, &str, &str, &str, &str); 23] = [
     ("desktop", "Desktop", "Settings", "wallpaper", "desktop clock widget weather city screen corners hot corner music glow"),
     ("modes", "Modes", "Settings", "tune", "modes focus profiles work gaming sleep automation schedule"),
     ("calendars", "Calendars", "Settings", "calendar_month", "calendar calendars events agenda subscribe ics ical webcal caldav google outlook nextcloud"),
-    ("spotlight", "Spotlight", "Settings", "search", "spotlight search launcher caret clipboard history minecraft prism"),
+    ("spotlight", "Spotlight", "Settings", "search", "spotlight search launcher caret clipboard history minecraft prism ask ai question"),
     ("compositor", "Windows", "Settings", "select_window", "windows compositor hyprland niri setup gaps layout tiling floating placement mouse touchpad animations"),
     ("keyboard", "Keyboard shortcuts", "Settings", "keyboard", "keyboard shortcuts keybinds hotkeys keys"),
     ("shortcuts", "Shortcut cheat sheet", "What each key does", "quick_reference_all", "cheat sheet cheatsheet shortcuts keybinds hotkeys keys help"),
@@ -283,6 +291,8 @@ enum Line {
     Item(usize),
     /// A copied color, with chips that copy it in other formats.
     Palette(usize),
+    /// Quick ask's answer, with its height.
+    Answer(f64),
 }
 
 impl Line {
@@ -291,6 +301,7 @@ impl Line {
             Line::Head(_) => HEAD,
             Line::Item(_) => ROW,
             Line::Palette(_) => CARD_H,
+            Line::Answer(h) => *h,
         }
     }
 
@@ -409,6 +420,7 @@ struct State {
     asking: u64,
     terms: Vec<String>,
     moved: bool,
+    ask: quick::Ask,
 }
 
 #[derive(Clone)]
@@ -648,6 +660,7 @@ impl Launcher {
             asking: 0,
             terms: Vec::new(),
             moved: false,
+            ask: quick::Ask::default(),
         }));
         *canvas.imp().state.borrow_mut() = Rc::downgrade(&state);
         let weak = Rc::downgrade(&state);
@@ -690,7 +703,7 @@ impl Launcher {
                 gdk::Key::Page_Up => me.step_selection(-6),
                 gdk::Key::n if ctrl => me.step_selection(1),
                 gdk::Key::p if ctrl => me.step_selection(-1),
-                gdk::Key::_1 | gdk::Key::_2 | gdk::Key::_3 | gdk::Key::_4 | gdk::Key::_5 if ctrl => {
+                gdk::Key::_1 | gdk::Key::_2 | gdk::Key::_3 | gdk::Key::_4 | gdk::Key::_5 | gdk::Key::_6 | gdk::Key::_7 if ctrl => {
                     let i = (key.to_unicode().and_then(|c| c.to_digit(10)).unwrap_or(1) - 1) as usize;
                     let m = MODES[i].0;
                     me.set_mode(if mode == m { Mode::All } else { m });
@@ -888,6 +901,7 @@ impl Launcher {
         {
             let mut s = self.0.borrow_mut();
             s.providers = found_in;
+            s.ask.read(&table);
             s.scopes = scopes;
             s.settings.refresh();
             s.found.clear();
@@ -958,6 +972,7 @@ impl Launcher {
             s.fade.go(0.0, now, 200, motion::STANDARD);
             s.rise.go(0.0, now, motion::PANEL_CLOSE_MS, motion::LEAVE);
             s.caret_shown = false;
+            s.ask.stop();
             if let Some(id) = s.caret_blink.take() { id.remove(); }
             (s.window.clone(), s.caret_paint.clone(), s.scrim.take())
         };
@@ -1180,6 +1195,10 @@ impl Launcher {
             mode = Mode::Emoji;
             query = rest.trim().to_string();
         }
+        if mode == Mode::All && let Some(rest) = raw.trim_start().strip_prefix("ask ") {
+            mode = Mode::Ask;
+            query = rest.trim().to_string();
+        }
         let run = mode == Mode::All && raw.starts_with('$');
         if run {
             query = raw[1..].trim().to_string();
@@ -1201,6 +1220,7 @@ impl Launcher {
             Vec::new()
         };
         let mut s = self.0.borrow_mut();
+        s.ask_follow(mode, &query);
         let apps = s.app.apps.list();
         let mut items: Vec<Item> = Vec::new();
         if prism {
@@ -1351,6 +1371,12 @@ impl Launcher {
                 let top = if mode == Mode::Web { 2000 } else { -1000 };
                 items.push(Item { kind: Kind::Web, act: Act::Open(url), title: query.clone(), detail: "Search the web".into(), look: Look::Symbol("travel_explore".into()), score: top });
             }
+            if mode == Mode::All && !query.is_empty() {
+                items.extend(s.ask_offer(&query));
+            }
+            if mode == Mode::Ask {
+                items = s.ask_items(&query);
+            }
         }
         if mode == Mode::Clip {
             items = clips;
@@ -1401,6 +1427,9 @@ impl Launcher {
         } else {
             lines.extend((0..items.len().min(200)).map(Line::Item));
         }
+        if mode == Mode::Ask {
+            s.ask_lines(&mut lines);
+        }
         let placeholder = MODES.iter().find(|m| m.0 == mode).map(|m| m.2).unwrap_or("Search");
         let ask = (mode == Mode::All && !run && query.chars().count() >= 2 && !s.providers.is_empty() && s.found_q != query).then(|| query.clone());
         if s.found_q != query {
@@ -1431,7 +1460,10 @@ impl Launcher {
             s.bubbles.go(if bubbles { 1.0 } else { 0.0 }, now, 180, motion::STANDARD);
             s.bar.go(if bubbles { NARROW } else { WIDTH }, now, 260, motion::DEFAULT_SPATIAL);
         }
-        s.scroll.set(0.0);
+        // An answer finishing mustn't lose the place in it.
+        if !(mode == Mode::Ask && s.ask.answering()) {
+            s.scroll.set(0.0);
+        }
         drop(s);
         field.set_placeholder_text(Some(placeholder));
         if let Some(q) = ask {
@@ -1552,6 +1584,12 @@ impl Launcher {
             if i >= s.items.len() {
                 return;
             }
+            if let Act::Ask(question, who) = &s.items[i].act {
+                let (question, who) = (question.clone(), who.clone());
+                drop(s);
+                self.quick_ask(question, who);
+                return;
+            }
             let item = s.items.swap_remove(i);
             s.lines.clear();
             (item.act, s.app.clone())
@@ -1640,6 +1678,8 @@ impl Launcher {
                 }
             }
             Act::Clear => crate::clip::clear(),
+            // Handled above: asking keeps Spotlight open.
+            Act::Ask(..) => {}
             Act::Open(url) => {
                 if let Some(display) = gdk::Display::default() {
                     let context = display.app_launch_context();
@@ -1833,6 +1873,7 @@ impl State {
             || (self.caret_shown && !self.caret.settled(now))
             || !self.clear_glow.settled(now)
             || self.feel.busy(now)
+            || (self.open && self.ask.thinking() && !motion::reduced())
             || self.app.palette_moving(now);
         if !moving && !self.open && self.window.is_visible() {
             let window = self.window.clone();
@@ -1855,6 +1896,7 @@ impl State {
             self.providers.clear();
             self.scopes.clear();
             self.prism.clear();
+            self.ask.forget();
             self.region = (0, 0, 0, 0);
             draw::forget(&self.canvas);
             App::trim();
@@ -1907,7 +1949,8 @@ impl State {
             s.push_opacity(shown);
             let rise = if self.open { self.rise.value(now) } else { 1.0 };
             for (i, (mode, icon, _, _)) in MODES.iter().enumerate() {
-                let enter = ((rise - 0.1 * i as f64) / 0.6).clamp(0.0, 1.0);
+                // Spaced so the last one is fully in when the rise ends.
+                let enter = ((rise - 0.4 / (MODES.len() - 1) as f64 * i as f64) / 0.6).clamp(0.0, 1.0);
                 if enter < 0.01 {
                     continue;
                 }
@@ -2042,6 +2085,7 @@ impl State {
             }
             match self.lines[li] {
                 Line::Palette(c) => self.draw_card(s, pal, top, c, covered(top, h)),
+                Line::Answer(_) => self.draw_answer(s, pal, now, top),
                 Line::Head(ref title) => {
                     draw::text(s, &canvas, cfg, title, 12.5, Face::Text(560), pal.ink_meta, PAD + INSET + 14.0, top + HEAD / 2.0 + 3.0, WIDTH - 60.0, pango::Alignment::Left);
                 }
