@@ -374,6 +374,7 @@ impl State {
         let (px, py, pw, ph) = self.panel();
         let shape = draw::round(px, py, pw, ph, 28.0);
         s.push_opacity(fade);
+        draw::edge(s, &shape, None, pal.body);
         draw::fill(s, &shape, pal.body);
         s.push_rounded_clip(&shape);
         let row = self.items.len().min(MAX) as f64 * CELL;

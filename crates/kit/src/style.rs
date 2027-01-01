@@ -66,26 +66,69 @@ pub struct Look {
     pub surface: String,
     pub accent: Option<String>,
     pub dense: bool,
+    pub light: bool,
+}
+
+/// The accents as they're drawn on light surfaces: the same colors, deep enough to read there.
+const LIGHT_ACCENTS: [(&str, &str); 9] = [
+    ("#eff1f5", "#1d1d1f"),
+    ("#ff6b6b", "#e5484d"),
+    ("#ff9f43", "#d9730d"),
+    ("#f7d154", "#b38600"),
+    ("#4cd486", "#1f9d55"),
+    ("#4fb3ff", "#0a7cff"),
+    ("#7c83ff", "#5b5bd6"),
+    ("#c77dff", "#a144e0"),
+    ("#ff7ab6", "#d6409f"),
+];
+
+/// How strongly light text and shapes of a picked accent stand out on white, at least.
+const ACCENT_LC: f64 = 55.0;
+
+/// A picked accent as it is drawn: itself on dark surfaces, a deeper one on light surfaces.
+fn shown_accent(value: &str, light: bool) -> Option<Rgb> {
+    if !hex_ok(value) {
+        return None;
+    }
+    let accent = Rgb::hex(value)?;
+    if !light {
+        return Some(accent);
+    }
+    if let Some((_, deep)) = LIGHT_ACCENTS.iter().find(|a| a.0.eq_ignore_ascii_case(value)) {
+        return Rgb::hex(deep);
+    }
+    let (white, black) = (Rgb::new(1.0, 1.0, 1.0), Rgb::new(0.0, 0.0, 0.0));
+    (0..=20).map(|i| black.mix(accent, f64::from(i) * 0.05)).find(|c| crate::palette::apca(*c, white) >= ACCENT_LC)
+}
+
+pub(crate) fn hex_of(c: Rgb) -> String {
+    let byte = |v: f64| (v * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", byte(c.r), byte(c.g), byte(c.b))
 }
 
 fn hex_ok(h: &str) -> bool {
     h.len() == 7 && h.starts_with('#') && h[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
-pub fn custom_accent(value: &str) -> Option<(Rgb, &'static str)> {
-    if !hex_ok(value) {
-        return None;
-    }
-    let accent = Rgb::hex(value)?;
+/// The accent picked as `value` and what's drawn on it, for light or dark surfaces.
+pub fn custom_accent(value: &str, light: bool) -> Option<(Rgb, &'static str)> {
+    let accent = shown_accent(value, light)?;
     let lum = 0.2126 * accent.r + 0.7152 * accent.g + 0.0722 * accent.b;
-    Some((accent, if lum > 0.55 { "#141414" } else { "#ffffff" }))
+    // Deep accents are all near the middle, where white reads best.
+    let dark_ink = if light { crate::palette::apca(Rgb::new(1.0, 1.0, 1.0), accent).abs() < 45.0 } else { lum > 0.55 };
+    Some((accent, if dark_ink { "#141414" } else { "#ffffff" }))
 }
 
 /// Shared dynamic toolkit accent, including the GTK foreground contrast rule.
 pub fn theme_accent(t: &crate::theme::Theme, custom: Option<&str>) -> (String, String) {
-    let accent = custom.filter(|v| hex_ok(v)).map(str::to_lowercase).unwrap_or_else(|| t.hex("primary"));
-    let on = custom_accent(&accent).map(|(_, on)| on.to_owned()).unwrap_or_else(|| t.hex("on_primary"));
-    (accent, on)
+    match custom.and_then(|v| custom_accent(v, t.light)) {
+        Some((accent, on)) => (hex_of(accent), on.to_owned()),
+        None => {
+            let accent = t.hex("primary");
+            let on = custom_accent(&accent, false).map(|(_, on)| on.to_owned()).unwrap_or_else(|| t.hex("on_primary"));
+            (accent, on)
+        }
+    }
 }
 
 pub const ROUND_PRESET: f64 = 1.3;
@@ -104,6 +147,7 @@ pub fn look() -> Look {
         surface: crate::prefs::text(&t, "ui_surface", "black"),
         accent: hex_ok(&accent).then(|| accent.to_lowercase()),
         dense: crate::prefs::text(&t, "ui_density", "comfortable") == "compact",
+        light: crate::theme::light(),
     }
 }
 
@@ -118,9 +162,9 @@ pub fn ink() -> Ink {
         risk: pick("error", "#f2b8b5"),
     };
     if let Some(a) = look().accent {
-        if let Some((_, on_accent)) = custom_accent(&a) {
+        if let Some((accent, on_accent)) = custom_accent(&a, theme.as_ref().is_some_and(|t| t.light)) {
             ink.on_accent = on_accent.into();
-            ink.accent = a;
+            ink.accent = hex_of(accent);
         }
     }
     ink
@@ -128,37 +172,80 @@ pub fn ink() -> Ink {
 
 const CARD_TINT: f64 = 0.085;
 
-fn card_base(surface: &str) -> &'static str {
-    match surface {
-        "graphite" => "#1b1b1f",
-        "tinted" => "#0e0e0e",
-        _ => "#0f0f0f",
+/// What each app surface is called: Black and Graphite are White and Silver when light.
+pub fn surface_name(surface: &str, light: bool) -> &'static str {
+    match (surface, light) {
+        ("tinted", _) => "Tinted",
+        ("graphite", false) => "Graphite",
+        ("graphite", true) => "Silver",
+        (_, false) => "Black",
+        (_, true) => "White",
     }
 }
 
-pub fn card_color(surface: &str, accent: Rgb) -> Rgb {
-    let base = Rgb::hex(card_base(surface)).expect("valid card color");
-    if surface == "tinted" { accent.mix(base, CARD_TINT) } else { base }
+fn card_base(surface: &str, light: bool) -> &'static str {
+    match (surface, light) {
+        ("graphite", false) => "#1b1b1f",
+        ("tinted", false) => "#0e0e0e",
+        (_, false) => "#0f0f0f",
+        // Silver lifts white cards off grey, and White sets grey ones into white.
+        ("graphite", true) => "#ffffff",
+        ("tinted", true) => "#ffffff",
+        (_, true) => "#f4f4f6",
+    }
+}
+
+pub fn card_color(surface: &str, accent: Rgb, light: bool) -> Rgb {
+    let base = Rgb::hex(card_base(surface, light)).expect("valid card color");
+    match (surface, light) {
+        ("tinted", false) => accent.mix(base, CARD_TINT),
+        ("tinted", true) => accent.mix(base, CARD_TINT_LIGHT),
+        _ => base,
+    }
 }
 
 /// Behind everything in a Graphite window, and what Graphite shell surfaces are.
 const GRAPHITE_BASE: &str = "#121214";
+/// The same in Silver.
+const SILVER_BASE: &str = "#eeeef1";
 /// The near-black a Tinted window's background mixes the accent into, by `BASE_TINT`.
 const TINTED_BASE: &str = "#050505";
 const BASE_TINT: f64 = 0.05;
+/// A light Tinted window: white that takes the accent, its cards less of it.
+const TINTED_BASE_LIGHT: &str = "#f7f7f8";
+const BASE_TINT_LIGHT: f64 = 0.09;
+const CARD_TINT_LIGHT: f64 = 0.02;
 
 /// A window's background in each app surface. The shell's surfaces (notch, dock, menus and
 /// panels) are these too, so Black, Graphite and Tinted look the same in the shell and the apps.
-pub fn base_color(surface: &str, accent: Rgb) -> Rgb {
-    match surface {
-        "graphite" => Rgb::hex(GRAPHITE_BASE).expect("valid base color"),
-        "tinted" => accent.mix(Rgb::hex(TINTED_BASE).expect("valid base color"), BASE_TINT),
-        _ => Rgb::new(0.0, 0.0, 0.0),
+pub fn base_color(surface: &str, accent: Rgb, light: bool) -> Rgb {
+    let hex = |h: &str| Rgb::hex(h).expect("valid base color");
+    match (surface, light) {
+        ("graphite", false) => hex(GRAPHITE_BASE),
+        ("graphite", true) => hex(SILVER_BASE),
+        ("tinted", false) => accent.mix(hex(TINTED_BASE), BASE_TINT),
+        ("tinted", true) => accent.mix(hex(TINTED_BASE_LIGHT), BASE_TINT_LIGHT),
+        (_, false) => Rgb::new(0.0, 0.0, 0.0),
+        (_, true) => Rgb::new(1.0, 1.0, 1.0),
     }
 }
 
+/// The colors of a window's background, cards, raised parts, popovers and fields.
 pub fn surfaces(look: &Look, accent: &str) -> [String; 5] {
-    let card = card_base(&look.surface);
+    let card = card_base(&look.surface, look.light);
+    if look.light {
+        return match look.surface.as_str() {
+            "graphite" => [SILVER_BASE.into(), card.into(), "#ffffff".into(), "#ffffff".into(), "#ffffff".into()],
+            "tinted" => [
+                format!("mix({TINTED_BASE_LIGHT}, {accent}, {BASE_TINT_LIGHT})"),
+                format!("mix({card}, {accent}, {CARD_TINT_LIGHT})"),
+                "#ffffff".into(),
+                format!("mix(#ffffff, {accent}, 0.02)"),
+                format!("mix(#ffffff, {accent}, 0.02)"),
+            ],
+            _ => ["#ffffff".into(), card.into(), "#ffffff".into(), "#ffffff".into(), "#ededf0".into()],
+        };
+    }
     match look.surface.as_str() {
         "graphite" => [GRAPHITE_BASE.into(), card.into(), "#25252a".into(), "#1f1f24".into(), "#202025".into()],
         "tinted" => [
@@ -170,6 +257,12 @@ pub fn surfaces(look: &Look, accent: &str) -> [String; 5] {
         ],
         _ => ["#000000".into(), card.into(), "#171717".into(), format!("mix(#101010, {accent}, 0.035)"), "#111111".into()],
     }
+}
+
+/// How black the shadow under a floating surface is: one of the shell's `dark` alphas, lighter
+/// under light surfaces, which need less of it to stand out.
+pub fn shadow(dark: f64, light: bool) -> f64 {
+    if light { dark * 0.6 } else { dark }
 }
 
 /// Parts of GTK's own widgets that a desktop theme may paint in ways digit's controls never
@@ -279,8 +372,8 @@ pub fn css() -> String {
     let (main, meta, accent, on_accent, risk) = (&i.main, &i.meta, &i.accent, &i.on_accent, &i.risk);
     let font = crate::prefs::text(&crate::prefs::read(), "font", "Readex Pro").replace(['"', '\\', ';', '{', '}'], "");
     let glyphs = glyph_family();
-    let switch = crate::switch::css(main, accent, on_accent);
     let lk = look();
+    let switch = crate::switch::css(main, accent, on_accent, lk.light);
     let [base, card, raised, pop, field] = surfaces(&lk, accent);
     let px = |v: f64| format!("{}px", (v * lk.round).round());
     let previews: String = ["black", "graphite", "tinted"]
@@ -294,7 +387,15 @@ pub fn css() -> String {
     // Glyph tiles round with Roundness too, like the rows and cards around them.
     let (r_tile, r_tile_small) = (px(8.0), px(7.0));
     let roles = crate::theme::load().and_then(|t| t.shell_roles()).unwrap_or_default();
-    let faint = crate::palette::Palette::new(roles, card_color(&lk.surface, Rgb::hex(accent).unwrap_or(roles.primary))).ink_faint.rgba().to_string();
+    let faint = crate::palette::Palette::new(roles, card_color(&lk.surface, Rgb::hex(accent).unwrap_or(roles.primary), lk.light)).ink_faint.rgba().to_string();
+    let good = if lk.light { "#17863d" } else { "#63d47a" };
+    let shade = |dark: f64| format!("rgba(0,0,0,{:.3})", shadow(dark, lk.light));
+    let (shade_pop, shade_seg) = (shade(0.55), shade(0.45));
+    // The chosen part of a segmented button: lifted off its track, white when that's light.
+    let seg_on = if lk.light { "#ffffff".to_string() } else { format!("alpha({main}, 0.15)") };
+    let swatches: String = ACCENTS.iter().filter_map(|(value, _)| {
+        Some(format!(".sw-{} {{ background: {}; }}\n", value.strip_prefix('#')?, hex_of(shown_accent(value, lk.light)?)))
+    }).collect();
     let row_y = if lk.dense { "7px" } else { "11px" };
     format!(
         r#"
@@ -321,7 +422,7 @@ check:checked, radio:checked, checkbutton check:checked, checkbutton radio:check
 link, button.link, label link {{ color: {accent}; }}
 window, popover, tooltip, dialog {{ font-family: "{font}", sans-serif; --r-card: {r_card}; --r-row: {r_row}; --r-ctl: {r_ctl}; --r-pop: {r_pop}; --r-dialog: {r_dialog}; --r-hero: {r_hero}; --row-y: {row_y}; }}
 @keyframes digit-pop {{ from {{ opacity: 0; transform: translateY(-6px) scale(0.97); }} to {{ opacity: 1; transform: none; }} }}
-popover > contents, popover.menu > contents, popover.menu-pop > contents {{ background: @d_pop; color: {main}; border-radius: var(--r-pop); padding: 6px; border: none; box-shadow: 0 16px 36px rgba(0,0,0,0.55), 0 0 0 1px alpha({main}, 0.08); animation: digit-pop 170ms cubic-bezier(0.05, 0.7, 0.1, 1.0); }}
+popover > contents, popover.menu > contents, popover.menu-pop > contents {{ background: @d_pop; color: {main}; border-radius: var(--r-pop); padding: 6px; border: none; box-shadow: 0 16px 36px {shade_pop}, 0 0 0 1px alpha({main}, 0.08); animation: digit-pop 170ms cubic-bezier(0.05, 0.7, 0.1, 1.0); }}
 popover > arrow {{ background: @d_pop; border: none; box-shadow: none; }}
 popover.menu-pop listview {{ background: transparent; padding: 0; }}
 popover.menu-pop listview > row {{ border-radius: max(4px, calc(var(--r-pop) - 6px)); padding: 8px 10px 8px 12px; margin: 1px 0; min-height: 20px; background: transparent; transition: background-color 120ms ease; }}
@@ -341,7 +442,7 @@ dropdown.picker arrow {{ -gtk-icon-size: 0; min-width: 0; min-height: 0; margin:
 .seg > button:hover {{ color: {main}; }}
 .seg > button .sym {{ font-size: 18px; }}
 .seg > button:checked .sym {{ font-variation-settings: "FILL" 1; }}
-.seg > button:checked {{ background: alpha({main}, 0.15); color: {main}; box-shadow: 0 1px 4px rgba(0,0,0,0.45), inset 0 0 0 1px alpha({main}, 0.06); }}
+.seg > button:checked {{ background: {seg_on}; color: {main}; box-shadow: 0 1px 4px {shade_seg}, inset 0 0 0 1px alpha({main}, 0.06); }}
 popover.menu-pop .pop-menu {{ min-width: 220px; }}
 popover.menu-pop button.pop-item {{ background: transparent; border: none; box-shadow: none; border-radius: max(4px, calc(var(--r-pop) - 6px)); padding: 7px 12px; min-height: 22px; color: {main}; transition: background-color 120ms ease; }}
 popover.menu-pop button.pop-item:hover, popover.menu-pop button.pop-item:focus-visible {{ background: alpha({main}, 0.07); }}
@@ -361,10 +462,10 @@ window.digit-dialog, window.digit-dialog.background {{ background: transparent; 
 .dialog label.dialog-title {{ font-size: 18px; font-weight: 650; }}
 .sheet-backdrop {{ background: rgba(0,0,0,0.42); }}
 .overlay-backdrop {{ background: rgba(0,0,0,0.5); }}
-.overlay-card {{ background: @d_base; color: {main}; font-family: "Readex Pro", sans-serif; border-radius: var(--r-dialog); box-shadow: 0 24px 60px rgba(0,0,0,0.55), 0 0 0 1px alpha({main}, 0.07); }}
+.overlay-card {{ background: @d_base; color: {main}; font-family: "Readex Pro", sans-serif; border-radius: var(--r-dialog); box-shadow: 0 24px 60px {shade_pop}, 0 0 0 1px alpha({main}, 0.07); }}
 /* A widget's settings: the same sheet over Settings or alone over the desktop, lifted by its
    shadow, no edge drawn around it. */
-.dialog.widget-sheet {{ background: @d_base; color: {main}; box-shadow: 0 24px 60px rgba(0,0,0,0.55); }}
+.dialog.widget-sheet {{ background: @d_base; color: {main}; box-shadow: 0 24px 60px {shade_pop}; }}
 .side {{ background: @d_base; padding: 16px 12px; }}
 .controls {{ margin: 10px 12px 0 0; }}
 button.ctl {{ background: transparent; border: none; box-shadow: none; outline: none; border-radius: 999px; min-width: 32px; min-height: 32px; padding: 0; color: {meta}; }}
@@ -422,10 +523,10 @@ entry.side-search {{ margin: 0 2px 10px 2px; }}
 .hero {{ font-size: 34px; font-weight: 650; }}
 .dim {{ color: {meta}; }}
 .warn {{ color: {risk}; }}
-.good {{ color: #63d47a; }}
+.good {{ color: {good}; }}
 .badge {{ background: alpha({main}, 0.10); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 520; }}
 .badge.warn {{ background: alpha({risk}, 0.16); color: {risk}; }}
-.badge.good {{ background: alpha(#63d47a, 0.14); color: #63d47a; }}
+.badge.good {{ background: alpha({good}, 0.14); color: {good}; }}
 .badge.accent {{ background: alpha({accent}, 0.18); color: {accent}; }}
 button.pill {{ background: alpha({main}, 0.10); color: {main}; border-radius: 999px; padding: 6px 16px; border: none; box-shadow: none; outline: none; font-weight: 520; min-height: 22px; }}
 button.pill:hover {{ background: alpha({main}, 0.16); }}
@@ -442,7 +543,7 @@ scale slider {{ background: #ffffff; border: none; box-shadow: none; min-width: 
 dropdown > button {{ background: alpha({main}, 0.10); border-radius: var(--r-ctl); border: none; box-shadow: none; color: {main}; padding: 4px 12px; }}
 progressbar trough {{ background: alpha({main}, 0.12); min-height: 4px; border-radius: 4px; border: none; }}
 progressbar progress {{ background: {accent}; min-height: 4px; border-radius: 4px; border: none; }}
-.swatch {{ min-width: 22px; min-height: 22px; padding: 0; border-radius: 999px; border: none; box-shadow: inset 0 0 0 1px alpha(#ffffff, 0.16); transition: box-shadow 160ms ease; }}
+.swatch {{ min-width: 22px; min-height: 22px; padding: 0; border-radius: 999px; border: none; box-shadow: inset 0 0 0 1px alpha({main}, 0.16); transition: box-shadow 160ms ease; }}
 .swatch:checked {{ box-shadow: 0 0 0 2px @d_card, 0 0 0 4px {main}; }}
 .swatch .sym {{ font-size: 15px; color: {main}; }}
 .accent-swatches > flowboxchild {{ padding: 6px; background: transparent; }}
@@ -465,16 +566,7 @@ progressbar progress {{ background: {accent}; min-height: 4px; border-radius: 4p
 .surf-line {{ background: alpha({main}, 0.45); border-radius: 3px; }}
 .surf-pill {{ background: {accent}; border-radius: 3px; }}
 {previews}.sw-wallpaper {{ background: alpha({main}, 0.12); }}
-.sw-eff1f5 {{ background: #eff1f5; }}
-.sw-ff6b6b {{ background: #ff6b6b; }}
-.sw-ff9f43 {{ background: #ff9f43; }}
-.sw-f7d154 {{ background: #f7d154; }}
-.sw-4cd486 {{ background: #4cd486; }}
-.sw-4fb3ff {{ background: #4fb3ff; }}
-.sw-7c83ff {{ background: #7c83ff; }}
-.sw-c77dff {{ background: #c77dff; }}
-.sw-ff7ab6 {{ background: #ff7ab6; }}
-.welcome-hero {{ font-size: 36px; font-weight: 700; margin-top: 10px; }}
+{swatches}.welcome-hero {{ font-size: 36px; font-weight: 700; margin-top: 10px; }}
 .welcome-title {{ font-size: 24px; font-weight: 650; }}
 /* The shortcut cheat sheet: compact rows, each key a small cap. */
 .cheat-head {{ padding: 16px 16px 10px 24px; }}
@@ -493,7 +585,7 @@ button.style-card {{ background: @d_card; border-radius: var(--r-card); padding:
 button.style-card:hover {{ background: mix(@d_card, {main}, 0.04); }}
 button.style-card:checked {{ background: alpha({accent}, 0.10); box-shadow: inset 0 0 0 2px {accent}; }}
 .hero-card {{ background: linear-gradient(120deg, alpha({accent}, 0.16), alpha({accent}, 0.03) 55%, @d_card); border-radius: var(--r-hero); padding: 22px 24px; margin-top: 6px; box-shadow: inset 0 0 0 1px alpha({accent}, 0.10); }}
-.hero-mark {{ background: alpha(#ffffff, 0.04); border-radius: max(6px, calc(var(--r-hero) - 4px)); padding: 14px; box-shadow: inset 0 0 0 1px alpha(#ffffff, 0.06); }}
+.hero-mark {{ background: alpha({main}, 0.04); border-radius: max(6px, calc(var(--r-hero) - 4px)); padding: 14px; box-shadow: inset 0 0 0 1px alpha({main}, 0.06); }}
 .distro-logo {{ -gtk-icon-shadow: 0 2px 8px rgba(0,0,0,0.35); }}
 .activity {{ background: @d_raised; border-radius: var(--r-pop); padding: 12px 16px; margin: 0 32px 18px 32px; }}
 expander-widget title {{ color: {meta}; font-size: 13px; }}
@@ -559,7 +651,7 @@ mod tests {
     #[test]
     fn white_accent_uses_dark_text() {
         let white = ACCENTS.iter().find(|(_, name)| *name == "White").unwrap().0;
-        let (color, ink) = custom_accent(white).unwrap();
+        let (color, ink) = custom_accent(white, false).unwrap();
         assert_eq!(color, Rgb::hex("#eff1f5").unwrap());
         assert_eq!(ink, "#141414");
     }
@@ -567,16 +659,37 @@ mod tests {
     #[test]
     fn shell_surfaces_take_the_app_window_colors() {
         let accent = Rgb::hex("#ff0000").unwrap();
-        assert_eq!(base_color("black", accent), Rgb::new(0.0, 0.0, 0.0));
-        assert_eq!(base_color("graphite", accent), Rgb::hex("#121214").unwrap());
+        assert_eq!(base_color("black", accent, false), Rgb::new(0.0, 0.0, 0.0));
+        assert_eq!(base_color("graphite", accent, false), Rgb::hex("#121214").unwrap());
         // The app CSS writes the same as mix(base, accent, tint).
-        let tinted = base_color("tinted", accent);
+        let tinted = base_color("tinted", accent, false);
         let base = Rgb::hex(TINTED_BASE).unwrap();
         assert!((tinted.r - (base.r * (1.0 - BASE_TINT) + BASE_TINT)).abs() < 1e-9);
         assert!((tinted.g - base.g * (1.0 - BASE_TINT)).abs() < 1e-9);
-        let look = Look { round: 1.0, surface: "graphite".into(), accent: None, dense: false };
+        let look = Look { round: 1.0, surface: "graphite".into(), accent: None, dense: false, light: false };
         assert_eq!(surfaces(&look, "#ff0000")[0], GRAPHITE_BASE);
         let look = Look { surface: "tinted".into(), ..look };
         assert_eq!(surfaces(&look, "#ff0000")[0], format!("mix({TINTED_BASE}, #ff0000, {BASE_TINT})"));
+    }
+
+    #[test]
+    fn light_surfaces_are_light_and_keep_text_and_accents_readable() {
+        use crate::palette::{Palette, Roles, apca};
+        let (white, ink) = (Rgb::new(1.0, 1.0, 1.0), Rgb::hex("#1b1b1f").unwrap());
+        for (value, name) in ACCENTS.iter().skip(1).copied().chain([("#ffff00", "Yellow"), ("#00ffee", "Cyan"), ("#102040", "Navy")]) {
+            let (accent, on) = custom_accent(value, true).unwrap();
+            assert!(apca(accent, white).abs() >= 50.0, "{name} on white");
+            assert!(apca(Rgb::hex(on).unwrap(), accent).abs() >= 50.0, "ink on {name}");
+            for surface in ["black", "graphite", "tinted"] {
+                let (base, card) = (base_color(surface, accent, true), card_color(surface, accent, true));
+                let p = Palette::new(Roles { on_surface: ink, light: true, ..Roles::default() }, base);
+                assert!(p.light());
+                for ground in [base, card] {
+                    assert!(apca(p.ink_main, ground) >= 85.0 && apca(p.ink_meta, ground) >= 60.0, "{surface} {name}");
+                }
+                assert!(apca(p.green(), base) >= 50.0);
+            }
+        }
+        assert_eq!(custom_accent("#102040", true).unwrap().0, Rgb::hex("#102040").unwrap(), "deep enough as it is");
     }
 }

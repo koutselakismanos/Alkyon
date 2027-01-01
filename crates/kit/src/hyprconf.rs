@@ -487,7 +487,7 @@ fn compositor_with(t: &toml::Table, motion: bool, reduced: bool) -> String {
         let (active, inactive) = if c == "default" {
             ("rgba(595959ff)".to_string(), "rgba(5959591a)".to_string())
         } else {
-            (format!("rgba({}ff)", crate::niriconf::accent().trim_start_matches('#')), "rgba(ffffff14)".to_string())
+            (format!("rgba({}ff)", crate::niriconf::accent().trim_start_matches('#')), if crate::theme::light() { "rgba(00000014)" } else { "rgba(ffffff14)" }.to_string())
         };
         general.push(format!("col = {{ active_border = {}, inactive_border = {} }}", lua_str(&active), lua_str(&inactive)));
     }

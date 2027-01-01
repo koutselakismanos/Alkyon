@@ -82,6 +82,7 @@ fn row_words(title: &str) -> &'static str {
         "Lock at login" => "lock screen password startup autologin sign in",
         "Unlock GNOME Keyring" => "lock screen password wallet secrets saved",
         "Night Light" => "warm evening eyes blue",
+        "Light and dark" => "light mode dark mode automatic theme white bright appearance",
         "Warmth" => "color temperature night",
         "Weather city" => "location forecast widget",
         "Desktop icons" => "folder files wallpaper",

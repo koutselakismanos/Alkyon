@@ -389,9 +389,10 @@ pub fn shell_surface(surface: &'static str) -> gtk::DrawingArea {
         cr.scale(k, k);
         let accent = named(a, "d_accent", (0.82, 0.74, 1.0));
         let on_accent = named(a, "d_on_accent", (0.1, 0.1, 0.1));
+        let light = crate::theme::light();
         let tone = crate::palette::Rgb::new(accent.0, accent.1, accent.2);
         let rgb = |c: crate::palette::Rgb| (c.r, c.g, c.b);
-        let (body, card) = (rgb(crate::style::base_color(surface, tone)), rgb(crate::style::card_color(surface, tone)));
+        let (body, card) = (rgb(crate::style::base_color(surface, tone, light)), rgb(crate::style::card_color(surface, tone, light)));
         let fill = |x: f64, y: f64, w: f64, h: f64, r: f64, (cr_, cg, cb): (f64, f64, f64), alpha: f64| {
             cr.set_source_rgba(cr_, cg, cb, alpha);
             rounded(cr, x, y, w, h, r);
@@ -401,14 +402,14 @@ pub fn shell_surface(surface: &'static str) -> gtk::DrawingArea {
         // far in from the left as from the top.
         let (px, py) = (14.0, 14.0);
         fill(px, py, TW - px + 12.0, TH - py + 12.0, 11.0, body, 1.0);
-        let white = (1.0, 1.0, 1.0);
+        let ink = if light { (0.11, 0.11, 0.13) } else { (1.0, 1.0, 1.0) };
         // The weather: a cloud, the temperature, the sky and the place.
         // Inset from the panel's edges as much on the left as on top.
-        fill(px + 5.0, py + 7.0, 9.0, 5.0, 2.5, white, 0.9);
-        fill(px + 7.0, py + 5.0, 5.0, 5.0, 2.5, white, 0.9);
-        fill(px + 17.0, py + 5.5, 11.0, 6.0, 1.5, white, 0.92);
-        fill(px + 31.0, py + 5.5, 9.0, 2.2, 1.1, white, 0.8);
-        fill(px + 31.0, py + 9.5, 20.0, 1.6, 0.8, white, 0.45);
+        fill(px + 5.0, py + 7.0, 9.0, 5.0, 2.5, ink, 0.9);
+        fill(px + 7.0, py + 5.0, 5.0, 5.0, 2.5, ink, 0.9);
+        fill(px + 17.0, py + 5.5, 11.0, 6.0, 1.5, ink, 0.92);
+        fill(px + 31.0, py + 5.5, 9.0, 2.2, 1.1, ink, 0.8);
+        fill(px + 31.0, py + 9.5, 20.0, 1.6, 0.8, ink, 0.45);
         // Four tiles: the top two on, in the accent, the others cards.
         let (pad, gap, th) = (5.0, 4.0, 15.0);
         let tw = (TW - px - 2.0 * pad - gap) / 2.0;
@@ -416,7 +417,7 @@ pub fn shell_surface(surface: &'static str) -> gtk::DrawingArea {
             let on = i < 2;
             let (x, y) = (px + pad + col * (tw + gap), py + 16.0 + row * (th + gap));
             fill(x, y, tw, th, 6.0, if on { accent } else { card }, 1.0);
-            let (ink, soft) = if on { (on_accent, 0.8) } else { (white, 0.9) };
+            let (ink, soft) = if on { (on_accent, 0.8) } else { (ink, 0.9) };
             fill(x + 4.5, y + th / 2.0 - 2.5, 5.0, 5.0, 2.5, ink, soft * 0.8);
             fill(x + 13.0, y + 4.5, 16.0, 2.4, 1.2, ink, soft);
             fill(x + 13.0, y + 9.5, 11.0, 1.8, 0.9, ink, soft * 0.6);

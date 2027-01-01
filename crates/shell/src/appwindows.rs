@@ -381,7 +381,7 @@ impl State {
             match &item.picture {
                 Some(t) => s.append_texture(t, &graphene::Rect::new(x as f32, y as f32, pw as f32, ph as f32)),
                 None => {
-                    draw::fill(s, &shape, pal.body.alpha(1.0).mix(pal.ink_main, 0.08));
+                    draw::fill(s, &shape, pal.body.alpha(1.0).mix(pal.ink_main, 0.92));
                     let size = ICON.min(pw).min(ph);
                     let (ix, iy) = ((x + (pw - size) / 2.0).round(), (y + (ph - size) / 2.0).round());
                     match &item.icon {

@@ -261,8 +261,8 @@ impl View {
                 }
             }
             Head::Call => {
-                let tx = self.badge(s, l0, mid, 22.0, GREEN, "call", 14.0);
-                self.text(s, &self.call_time(now), 15.0, Face::Number(560), GREEN, tx, mid, (l0 + left - tx).max(0.0), start);
+                let tx = self.badge(s, l0, mid, 22.0, pal.green(), "call", 14.0);
+                self.text(s, &self.call_time(now), 15.0, Face::Number(560), pal.green(), tx, mid, (l0 + left - tx).max(0.0), start);
             }
             Head::Open => {
                 let _ = (l0, left, r0, right);
@@ -423,7 +423,7 @@ impl View {
                 self.text(s, name, 14.0, REST, pal.ink_meta, l0 + 28.0, mid, left - 28.0, start);
                 match (battery, on) {
                     (Some(b), true) => {
-                        let ring = if *b <= 20 { RED } else { GREEN };
+                        let ring = if *b <= 20 { RED } else { pal.green() };
                         let cx = r1 - 11.0;
                         let path = |frac: f64| {
                             let pb = gsk::PathBuilder::new();
@@ -442,7 +442,7 @@ impl View {
                         s.append_stroke(&path(1.0), &stroke, &ring.alpha(0.25).rgba());
                         s.append_stroke(&path((*b as f64 / 100.0).clamp(0.02, 1.0)), &stroke, &ring.rgba());
                     }
-                    (_, true) => self.text(s, "Connected", 14.0, POINT, GREEN, r0, mid, right, end),
+                    (_, true) => self.text(s, "Connected", 14.0, POINT, pal.green(), r0, mid, right, end),
                     (_, false) => self.text(s, "Disconnected", 14.0, REST, pal.ink_faint, r0, mid, right, end),
                 }
             }
@@ -457,9 +457,9 @@ impl View {
                 self.text(s, who, 15.0, POINT, color.mix(pal.ink_main, 0.55), r0, mid, right, end);
             }
             Head::Peek(Peek::Call { who }) => {
-                let tx = self.badge(s, l0, mid, 22.0, GREEN, "call", 14.0);
+                let tx = self.badge(s, l0, mid, 22.0, pal.green(), "call", 14.0);
                 self.text(s, who, 15.0, POINT, pal.ink_main, tx, mid, (l0 + left - tx).max(0.0), start);
-                self.text(s, "Incoming", 14.0, REST, GREEN, r0, mid, right, end);
+                self.text(s, "Incoming", 14.0, REST, pal.green(), r0, mid, right, end);
             }
             Head::Peek(Peek::Note { text }) => {
                 self.text(s, text, 15.0, POINT, pal.ink_main, l0, mid, left, start);

@@ -95,7 +95,7 @@ async fn focused_output() -> Option<String> {
     gio::spawn_blocking(kit::wm::focused_output).await.ok().flatten()
 }
 
-const HELP: &str = "mode [list|status|set NAME [--duration 2h]|toggle [NAME]|off|wallpaper NAME] | open | close | toggle | tray | phone | notch edit | note <words> | dnd [on|off|toggle|status] | night [on|off|toggle|status] | awake [on|off|toggle|status] | power [status|next|saver|balanced|performance] | volume [up|down|mute|<0-150>] | mic | brightness up|down | screenshot | pick | lock [preview] | session | control [sound|modes] | spaces | clipboard | settings | launcher [text] | menu <logo|app|window|date|N|traymenu N> | dock show|hide|toggle | trash-fly <pid> <x> <y> <size> [icon...] | layout <name> | wallpaper <image> | wallpaper-on <output> <image> | demo <peek> | gamebar [toggle|open|close|status] | record [panel|start|stop|toggle|pause|replay [on|off|toggle]|replay-save [seconds]|stream [on|off|toggle]|settings|status] | status | key <action>";
+const HELP: &str = "mode [list|status|set NAME [--duration 2h]|toggle [NAME]|off|wallpaper NAME] | open | close | toggle | tray | phone | notch edit | note <words> | dnd [on|off|toggle|status] | night [on|off|toggle|status] | light [on|off|toggle|status] | awake [on|off|toggle|status] | power [status|next|saver|balanced|performance] | volume [up|down|mute|<0-150>] | mic | brightness up|down | screenshot | pick | lock [preview] | session | control [sound|modes] | spaces | clipboard | settings | launcher [text] | menu <logo|app|window|date|N|traymenu N> | dock show|hide|toggle | trash-fly <pid> <x> <y> <size> [icon...] | layout <name> | wallpaper <image> | wallpaper-on <output> <image> | demo <peek> | gamebar [toggle|open|close|status] | record [panel|start|stop|toggle|pause|replay [on|off|toggle]|replay-save [seconds]|stream [on|off|toggle]|settings|status] | status | key <action>";
 
 async fn handle(app: &Rc<App>, words: &[String]) -> String {
     let verb = words.first().map(String::as_str).unwrap_or("");
@@ -339,6 +339,10 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
                     app.request(Peek::Mode { icon: "light_mode", label: "Night Light", on: !on });
                     "ok".into()
                 }
+                "light" => {
+                    crate::theming::set_light(app, !app.light());
+                    "ok".into()
+                }
                 _ if crate::media::Command::from_key(action).is_some() => crate::media::key(app, action).into(),
                 _ if crate::brightness::step(app, action) => "ok".into(),
                 _ if crate::audio::press(app, action) => "ok".into(),
@@ -407,10 +411,11 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
                 }
             }
         }
-        "dnd" | "night" | "awake" => {
+        "dnd" | "night" | "awake" | "light" => {
             let current = match verb {
                 "dnd" => app.dnd.get(),
                 "night" => crate::night::active(app),
+                "light" => app.light(),
                 _ => app.awake.borrow().as_ref().is_some_and(|a| a.on()),
             };
             let want = match words.get(1).map(String::as_str).unwrap_or("toggle") {
@@ -429,6 +434,7 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
                     crate::night::force(app, want);
                     app.request(Peek::Mode { icon: "light_mode", label: "Night Light", on: want });
                 }
+                "light" => crate::theming::set_light(app, want),
                 _ => {
                     crate::awake::set(app, want);
                     app.request(Peek::Mode { icon: "coffee", label: "Keep awake", on: want });
@@ -490,6 +496,7 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
             let idle = crate::idle::plan();
             serde_json::json!({
                 "dnd": app.dnd.get(),
+                "light_mode": app.light(),
                 "night_light": crate::night::active(app),
                 "keep_awake": app.awake.borrow().as_ref().is_some_and(|a| a.on()),
                 "power_mode": app.power.borrow().profiles.as_ref().map(|p| p.active.clone()),
