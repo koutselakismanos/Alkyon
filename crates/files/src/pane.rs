@@ -1,4 +1,4 @@
-use crate::{ops, search, thumbs};
+use crate::{ops, order as orders, search, thumbs};
 use gtk::{gdk, gio, glib, pango, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -88,6 +88,10 @@ pub struct Pane {
     hush: Cell<bool>,
     /// The items on screen were taken in before a change, and glide once it's laid out.
     gliding: Cell<bool>,
+    /// The list's sort is being set to the folder's order, not clicked.
+    sorting: Cell<bool>,
+    /// A just-made item is being named: that isn't a rename to offer to undo.
+    naming_new: Cell<bool>,
 }
 
 /// What a folder opened in the list holds: its listing, through the same filter and order as
@@ -510,16 +514,36 @@ impl Pane {
             layer,
             hush: Cell::new(false),
             gliding: Cell::new(false),
+            sorting: Cell::new(false),
+            naming_new: Cell::new(false),
         });
         *told.borrow_mut() = Rc::downgrade(&p);
         let columns = p.build_columns();
         if let Some(cs) = p.list.sorter() {
             multi.append(cs);
         }
+        // Files of one size, time or kind go by name.
+        multi.append(sorter(|a, b| order(key(a), key(b))));
         if let Some(c) = columns.first() {
             p.list.sort_by_column(Some(c), gtk::SortType::Ascending);
         }
         *p.columns.borrow_mut() = columns;
+        // Each folder's order is in place before its items show, so none re-sort before the eyes.
+        p.apply_order();
+        let me = p.weak();
+        p.dir.connect_swapping_in(move || {
+            if let Some(p) = me.upgrade() {
+                p.apply_order();
+            }
+        });
+        if let Some(cs) = p.list.sorter() {
+            let me = p.weak();
+            cs.connect_changed(move |s, _| {
+                if let (Some(p), Some(s)) = (me.upgrade(), s.downcast_ref::<gtk::ColumnViewSorter>()) {
+                    p.clicked_order(s);
+                }
+            });
+        }
         p.grid.set_factory(Some(&p.grid_factory()));
         p.drag_from(p.grid.upcast_ref());
         p.drag_from(p.list.upcast_ref());
@@ -567,6 +591,7 @@ impl Pane {
     fn cancel_rename(&self) {
         self.rename_generation.set(self.rename_generation.get().wrapping_add(1));
         self.renaming.borrow_mut().take();
+        self.naming_new.set(false);
         if let Some(label) = self.rename_label.borrow_mut().take().and_then(|w| w.upgrade()) { label.set_opacity(1.0); }
         self.editor_frame.set_visible(false);
     }
@@ -574,7 +599,7 @@ impl Pane {
     fn commit_rename(&self) {
         let info = self.renaming.borrow().clone();
         let Some(info) = info else { return };
-        if ops::rename(&info, self.editor_text().as_str()) {
+        if ops::rename(&info, self.editor_text().as_str(), !self.naming_new.get()) {
             self.cancel_rename();
         } else {
             self.editor.add_css_class("error");
@@ -713,7 +738,7 @@ impl Pane {
             l.set_lines(2);
             l.set_ellipsize(pango::EllipsizeMode::End);
             l.set_justify(gtk::Justification::Center);
-            l.set_max_width_chars(16);
+            l.set_max_width_chars(14);
             l.set_width_chars(10);
             b.append(&frame);
             b.append(&l);
@@ -1473,6 +1498,7 @@ impl Pane {
         glib::idle_add_local_once(move || {
             if let Some(p) = me.upgrade() {
                 p.start_rename(info);
+                p.naming_new.set(true);
             }
         });
     }
@@ -1939,9 +1965,31 @@ impl Pane {
         }
     }
 
-    pub fn sort_by(&self, column: usize, descending: bool) {
-        if let Some(c) = self.columns.borrow().get(column) {
-            self.list.sort_by_column(Some(c), if descending { gtk::SortType::Descending } else { gtk::SortType::Ascending });
+    /// Sorts by the order of the folder shown.
+    pub fn apply_order(&self) {
+        let (column, descending) = orders::column(&orders::of(&kit::prefs::read(), &self.location()));
+        let columns = self.columns.borrow();
+        let Some(want) = columns.get(column) else { return };
+        let way = if descending { gtk::SortType::Descending } else { gtk::SortType::Ascending };
+        let now = self.list.sorter().and_downcast::<gtk::ColumnViewSorter>();
+        if now.is_some_and(|s| s.primary_sort_column().as_ref() == Some(want) && s.primary_sort_order() == way) {
+            return;
+        }
+        self.sorting.set(true);
+        // Cleared first, or the header sorted by until now keeps its arrow.
+        self.list.sort_by_column(None::<&gtk::ColumnViewColumn>, way);
+        self.list.sort_by_column(Some(want), way);
+        self.sorting.set(false);
+    }
+
+    /// A list column's header was clicked: that's choosing the folder's order.
+    fn clicked_order(&self, sorter: &gtk::ColumnViewSorter) {
+        if self.sorting.get() {
+            return;
+        }
+        let column = sorter.primary_sort_column().and_then(|c| self.columns.borrow().iter().position(|x| *x == c));
+        if let Some(column) = column {
+            crate::choose_order(&self.location(), orders::key(column, sorter.primary_sort_order() == gtk::SortType::Descending));
         }
     }
 

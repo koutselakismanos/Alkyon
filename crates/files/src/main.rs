@@ -8,12 +8,14 @@ mod listing;
 mod look;
 mod moved;
 mod ops;
+mod order;
 mod pane;
 mod popup;
 mod search;
 mod side;
 mod tabs;
 mod thumbs;
+mod toast;
 mod tools;
 mod wallpaper;
 
@@ -65,8 +67,10 @@ struct Files {
     search: gtk::SearchEntry,
     back: gtk::Button,
     forward: gtk::Button,
-    up: gtk::Button,
-    view_btn: gtk::Button,
+    /// The grid and list switch.
+    views: [gtk::ToggleButton; 2],
+    /// The name of the order on the sort button.
+    sort_name: gtk::Label,
     side: Rc<side::Side>,
     side_rev: gtk::Revealer,
     /// The sidebar was closed because the window got narrow, so it opens again when it widens.
@@ -79,9 +83,7 @@ struct Files {
     info_rev: gtk::Revealer,
     jobs: gtk::Box,
     jobs_rev: gtk::Revealer,
-    toast: gtk::Label,
-    toast_rev: gtk::Revealer,
-    toast_gen: Cell<u32>,
+    toast: Rc<toast::Toast>,
     overlay: gtk::Overlay,
     trash_bar: gtk::Revealer,
     hold: RefCell<Option<gio::ApplicationHoldGuard>>,
@@ -143,7 +145,9 @@ const SIDE_HIDE: f64 = 640.0;
 const SIDE_SHOW: f64 = 720.0;
 const INFO_HIDE: f64 = 820.0;
 const INFO_SHOW: f64 = 900.0;
-const SEARCH_FOLD: f64 = 620.0;
+const SEARCH_FOLD: f64 = 780.0;
+/// Under this the sort button shows only its glyph, leaving the room to the path.
+const SORT_FOLD: f64 = 900.0;
 
 /// Fits the window's content to its width once it's laid out: list columns give way first, then
 /// the sidebar closes, so a narrow window never cuts the view off.
@@ -181,6 +185,7 @@ fn fit(f: &Rc<Files>) {
     let fold = w < SEARCH_FOLD && !used;
     f.search.set_visible(!fold);
     f.search_btn.set_visible(fold);
+    f.sort_name.set_visible(w >= SORT_FOLD);
     let side = if f.side_rev.reveals_child() { f.side_rev.width().max(SIDE_RANGE.0 as i32) as f64 } else { 0.0 };
     let info = if f.info_rev.reveals_child() { f.info_rev.width().max(260) as f64 } else { 0.0 };
     let columns = f.columns.borrow();
@@ -198,18 +203,21 @@ fn panes() -> Vec<Rc<Pane>> {
 }
 
 pub fn toast(msg: &str) {
-    let Some(f) = files() else { return };
-    f.toast.set_text(msg);
-    f.toast_rev.set_reveal_child(true);
-    let g = f.toast_gen.get() + 1;
-    f.toast_gen.set(g);
-    glib::timeout_add_local_once(std::time::Duration::from_millis(3200), move || {
-        if let Some(f) = files() {
-            if f.toast_gen.get() == g {
-                f.toast_rev.set_reveal_child(false);
-            }
-        }
-    });
+    if let Some(f) = files() {
+        f.toast.show(msg, None);
+    }
+}
+
+/// [`toast`] with an Undo button that runs `back`.
+pub fn toast_undo(msg: &str, back: impl Fn() + 'static) {
+    if let Some(f) = files() {
+        f.toast.show(msg, Some(Rc::new(back)));
+    }
+}
+
+/// Something newer can be undone now, or the last thing no longer: no window offers the old one.
+pub fn undo_moved_on() {
+    WINDOWS.with(|w| w.borrow().iter().for_each(|f| f.toast.drop_offer()));
 }
 
 pub fn jobs_row(label: &str, cancel: &gio::Cancellable) -> (gtk::Box, gtk::ProgressBar, gtk::Label) {
@@ -386,13 +394,9 @@ fn sync() {
     let (Some(f), Some(p)) = (files(), active()) else { return };
     f.back.set_sensitive(p.can_back());
     f.forward.set_sensitive(p.can_forward());
-    f.up.set_sensitive(p.location().parent().is_some());
-    let (glyph, name) = match next_view(p.view()) {
-        View::Grid => ("grid_view", "Grid"),
-        View::List => ("view_list", "List"),
-    };
-    f.view_btn.set_child(Some(&kit::ui::sym(glyph)));
-    f.view_btn.set_tooltip_text(Some(&format!("{name} (Ctrl+1, Ctrl+2)")));
+    f.views[0].set_active(p.view() == View::Grid);
+    f.views[1].set_active(p.view() == View::List);
+    show_order(&f, &p);
     crumbs(&f, &p.location());
     f.side.mark(&p.location());
     let trash = ops::pane_of_trash(&p);
@@ -408,6 +412,31 @@ fn sync() {
     f.window.set_title(Some(&title_of(&p.location())));
     if let Some(a) = f.window.lookup_action("hidden").and_downcast::<gio::SimpleAction>() {
         a.set_state(&p.hidden().to_variant());
+    }
+}
+
+/// The sort button and the menus' check mark follow the order of the folder in `p`.
+fn show_order(f: &Files, p: &Rc<Pane>) {
+    let key = order::of(&kit::prefs::read(), &p.location());
+    f.sort_name.set_text(order::label(&key));
+    if let Some(a) = f.window.lookup_action("sort").and_downcast::<gio::SimpleAction>() {
+        a.set_state(&key.to_variant());
+    }
+}
+
+/// Keeps `key` as `folder`'s order, and every pane showing that folder follows.
+pub fn choose_order(folder: &gio::File, key: &str) {
+    order::save(folder, key);
+    for f in WINDOWS.with(|w| w.borrow().clone()) {
+        let columns = f.columns.borrow().clone();
+        for (i, c) in columns.iter().enumerate() {
+            for t in c.tabs.borrow().iter().filter(|t| t.pane.location().equal(folder)) {
+                t.pane.apply_order();
+            }
+            if i == f.current.get() && let Some(t) = c.tab() {
+                show_order(&f, &t.pane);
+            }
+        }
     }
 }
 
@@ -779,6 +808,7 @@ fn actions(window: &gtk::ApplicationWindow) {
         }
     });
     action(window, "split", toggle_split);
+    action(window, "connect", side::connect);
     action(window, "info", toggle_info);
     action(window, "sidebar", || {
         if let Some(f) = files() {
@@ -797,7 +827,6 @@ fn actions(window: &gtk::ApplicationWindow) {
     });
     action(window, "view-grid", || set_view(View::Grid));
     action(window, "view-list", || set_view(View::List));
-    action(window, "view-toggle", || set_view(next_view(active().map_or(View::Grid, |p| p.view()))));
     action(window, "zoom-in", || active().inspect(|p| p.zoom_by(1)).map(|_| ()).unwrap_or(()));
     action(window, "zoom-out", || active().inspect(|p| p.zoom_by(-1)).map(|_| ()).unwrap_or(()));
     action(window, "reload", || active().inspect(|p| p.refresh()).map(|_| ()).unwrap_or(()));
@@ -1007,12 +1036,11 @@ fn actions(window: &gtk::ApplicationWindow) {
         }
     });
     window.add_action(&hidden);
-    let sort = gio::SimpleAction::new_stateful("sort", Some(glib::VariantTy::STRING), &kit::prefs::text(&kit::prefs::read(), "files_sort", "name").to_variant());
-    sort.connect_activate(|a, v| {
-        let Some(v) = v.and_then(|v| v.get::<String>()) else { return };
-        a.set_state(&v.to_variant());
-        let _ = kit::prefs::set("files_sort", toml::Value::String(v.clone()));
-        apply_sort(&v);
+    // The order of the folder in view; `show_order` keeps its state.
+    let sort = gio::SimpleAction::new_stateful("sort", Some(glib::VariantTy::STRING), &"name".to_variant());
+    sort.connect_activate(|_, v| {
+        let (Some(p), Some(v)) = (active(), v.and_then(|v| v.get::<String>())) else { return };
+        choose_order(&p.location(), &v);
     });
     window.add_action(&sort);
     let thumbs = gio::SimpleAction::new_stateful("thumbs", Some(glib::VariantTy::STRING), &kit::prefs::text(&kit::prefs::read(), "files_thumbnails", "local").to_variant());
@@ -1045,27 +1073,6 @@ fn transfer_other(moving: bool) {
         ops::run("Moving", ops::Plan::Move(files, o.location()));
     } else {
         ops::run("Copying", ops::Plan::Copy(files, o.location()));
-    }
-}
-
-fn apply_sort(v: &str) {
-    let (col, desc) = match v {
-        "size" => (1, true),
-        "modified" => (2, true),
-        "kind" => (3, false),
-        "name-desc" => (0, true),
-        _ => (0, false),
-    };
-    for p in panes() {
-        p.sort_by(col, desc);
-    }
-}
-
-/// The view after `v`, in the order the view button steps through them.
-fn next_view(v: View) -> View {
-    match v {
-        View::Grid => View::List,
-        View::List => View::Grid,
     }
 }
 
@@ -1145,46 +1152,48 @@ pub fn menu(p: &Rc<Pane>, at: Option<(f64, f64)>, items: bool) {
                 m.push(act("tab", "Open in New Tab", "win.open-tab"));
             }
             m.push(act("visibility", "Quick Look", "win.look"));
-            if let Some(path) = wallpaper::candidate(&picked) && wallpaper::running() {
-                m.push(act_with("wallpaper", "Set as Wallpaper", "win.set-wallpaper", path.to_variant()));
-            }
             m.push(Item::Sep);
             m.push(act("content_cut", "Cut", "win.cut"));
             m.push(act("content_copy", "Copy", "win.copy"));
             if picked.len() == 1 && pane::is_dir(&picked[0]) {
                 m.push(act("content_paste_go", "Paste Into Folder", "win.paste-into"));
             }
-            m.push(act("link", "Copy Path", "win.copy-path"));
-            if picked.iter().any(|i| !pane::is_dir(i)) {
-                m.push(act("share", "Send to Device…", "win.send"));
-            }
+            m.push(act("edit", if picked.len() > 1 { "Rename Items…" } else { "Rename" }, "win.rename"));
             if other().is_some() {
                 m.push(act("file_copy", "Copy to Other Pane", "win.copy-other"));
                 m.push(act("drive_file_move", "Move to Other Pane", "win.move-other"));
             }
             m.push(Item::Sep);
-            m.push(act("edit", if picked.len() > 1 { "Rename Items…" } else { "Rename" }, "win.rename"));
-            m.push(act("library_add", "Duplicate", "win.duplicate"));
             m.push(act("folder_zip", "Compress", "win.compress"));
             m.push(act("tune", "Compress As…", "win.compress-as"));
-            let conv = tools::targets(&picked);
-            if !conv.is_empty() {
-                let items = conv.into_iter().map(|f| act_with("transform", f.label, "win.convert", f.ext.to_variant())).collect();
-                m.push(sub("transform", "Convert To", items));
-            }
-            if tools::shrinkable(&picked) {
-                m.push(act("compress", "Make Smaller", "win.shrink"));
-            }
-            if picked.iter().all(|i| tools::family(i) == tools::Family::Image) {
-                m.push(act("auto_fix_high", "Remove Background", "win.cutout"));
-            }
             if !extracts && picked.iter().any(ops::archive) {
                 m.push(act("unarchive", "Extract", "win.extract"));
             }
-            if picked.len() == 1 && pane::is_dir(&picked[0]) {
-                m.push(act("bookmark_add", "Add to Sidebar", "win.bookmark"));
-                m.push(act("terminal", "Open Terminal Here", "win.terminal"));
+            let mut edit: Vec<Item> = tools::targets(&picked).into_iter().map(|f| act_with("transform", &format!("To {}", f.label), "win.convert", f.ext.to_variant())).collect();
+            if !edit.is_empty() {
+                edit.push(Item::Sep);
             }
+            if tools::shrinkable(&picked) {
+                edit.push(act("compress", "Make Smaller", "win.shrink"));
+            }
+            if picked.iter().all(|i| tools::family(i) == tools::Family::Image) {
+                edit.push(act("auto_fix_high", "Remove Background", "win.cutout"));
+            }
+            if let Some(path) = wallpaper::candidate(&picked) && wallpaper::running() {
+                edit.push(act_with("wallpaper", "Set as Wallpaper", "win.set-wallpaper", path.to_variant()));
+            }
+            if edit.iter().any(|i| !matches!(i, Item::Sep)) {
+                m.push(sub("transform", "Convert and Edit", edit));
+            }
+            let mut more = vec![act("library_add", "Duplicate", "win.duplicate"), act("link", "Copy Path", "win.copy-path")];
+            if picked.iter().any(|i| !pane::is_dir(i)) {
+                more.push(act("share", "Send to Device…", "win.send"));
+            }
+            if picked.len() == 1 && pane::is_dir(&picked[0]) {
+                more.push(act("bookmark_add", "Add to Sidebar", "win.bookmark"));
+                more.push(act("terminal", "Open Terminal Here", "win.terminal"));
+            }
+            m.push(sub("more_horiz", "More", more));
             m.push(Item::Sep);
             m.push(danger("delete", "Move to Trash", "win.trash"));
             m.push(act("info", "Get Info", "win.info"));
@@ -1206,11 +1215,7 @@ pub fn menu(p: &Rc<Pane>, at: Option<(f64, f64)>, items: bool) {
         m.push(act("terminal", "Open Terminal Here", "win.terminal"));
         m.push(act("bookmark_add", "Add to Sidebar", "win.bookmark"));
         m.push(act("visibility", "Show Hidden Files", "win.hidden"));
-        let sorts = [("Name", "name"), ("Name, Z to A", "name-desc"), ("Size", "size"), ("Modified", "modified"), ("Kind", "kind")]
-            .into_iter()
-            .map(|(label, key)| act_with("sort", label, "win.sort", key.to_variant()))
-            .collect();
-        m.push(sub("sort", "Sort By", sorts));
+        m.push(sub("sort", "Sort By", order::items()));
         m.push(Item::Sep);
         m.push(act("info", "Get Info", "win.info"));
     }
@@ -1220,7 +1225,6 @@ pub fn menu(p: &Rc<Pane>, at: Option<(f64, f64)>, items: bool) {
 
 fn app_menu() -> Vec<popup::Item> {
     use popup::{Item, act, act_with, sub};
-    let sorts = [("sort_by_alpha", "Name", "name"), ("sort_by_alpha", "Name, Z to A", "name-desc"), ("straighten", "Size", "size"), ("schedule", "Modified", "modified"), ("category", "Kind", "kind")];
     let thumbs = [("public", "Everywhere", "all"), ("computer", "This Computer Only", "local"), ("hide_image", "Never", "off")];
     vec![
         act("open_in_new", "New Window", "win.new-window"),
@@ -1230,11 +1234,12 @@ fn app_menu() -> Vec<popup::Item> {
         act("side_navigation", "Sidebar", "win.sidebar"),
         Item::Sep,
         act("visibility", "Show Hidden Files", "win.hidden"),
-        sub("sort", "Sort By", sorts.iter().map(|(g, l, k)| act_with(g, l, "win.sort", k.to_variant())).collect()),
+        sub("sort", "Sort By", order::items()),
         sub("image", "Thumbnails", thumbs.iter().map(|(g, l, k)| act_with(g, l, "win.thumbs", k.to_variant())).collect()),
         Item::Sep,
         act("undo", "Undo", "win.undo"),
         act("terminal", "Open Terminal Here", "win.terminal"),
+        act("lan", "Connect to Server…", "win.connect"),
         act("keyboard", "Keyboard Shortcuts", "win.shortcuts"),
     ]
 }
@@ -1281,7 +1286,19 @@ fn shortcuts() {
     w.present();
 }
 
-fn header(window: &gtk::ApplicationWindow) -> (gtk::Widget, gtk::Box, gtk::Stack, gtk::Entry, gtk::SearchEntry, [gtk::Button; 6]) {
+struct Header {
+    bar: gtk::Box,
+    crumbs: gtk::Box,
+    path_stack: gtk::Stack,
+    path_entry: gtk::Entry,
+    search: gtk::SearchEntry,
+    back: gtk::Button,
+    forward: gtk::Button,
+    views: [gtk::ToggleButton; 2],
+    sort_name: gtk::Label,
+}
+
+fn header(window: &gtk::ApplicationWindow) -> Header {
     let bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     bar.add_css_class("topbar");
     let side = kit::app::control("side_navigation", "");
@@ -1291,12 +1308,9 @@ fn header(window: &gtk::ApplicationWindow) -> (gtk::Widget, gtk::Box, gtk::Stack
     back.set_action_name(Some("win.back"));
     let forward = kit::app::control("arrow_forward", "");
     forward.set_action_name(Some("win.forward"));
-    let up = kit::app::control("arrow_upward", "");
-    up.set_action_name(Some("win.up"));
     back.set_tooltip_text(Some("Back (Alt+←)"));
     forward.set_tooltip_text(Some("Forward (Alt+→)"));
-    up.set_tooltip_text(Some("Parent folder (Backspace)"));
-    for b in [&side, &back, &forward, &up] {
+    for b in [&side, &back, &forward] {
         bar.append(b);
     }
     let crumbs = gtk::Box::new(gtk::Orientation::Horizontal, 2);
@@ -1416,25 +1430,38 @@ fn header(window: &gtk::ApplicationWindow) -> (gtk::Widget, gtk::Box, gtk::Stack
             }
         }
     });
+    // The switch shows the view in use.
+    let seg = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    seg.add_css_class("seg");
+    seg.set_valign(gtk::Align::Center);
+    let views = [("grid_view", "Grid (Ctrl+1)", "win.view-grid"), ("view_list", "List (Ctrl+2)", "win.view-list")].map(|(glyph, tip, action)| {
+        let b = gtk::ToggleButton::new();
+        b.set_child(Some(&kit::ui::sym(glyph)));
+        b.set_tooltip_text(Some(tip));
+        b.set_action_name(Some(action));
+        seg.append(&b);
+        b
+    });
+    bar.append(&seg);
+    let sort = gtk::Button::new();
+    sort.add_css_class("sort");
+    sort.set_valign(gtk::Align::Center);
+    sort.set_tooltip_text(Some("Sort order"));
+    let face = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    face.set_halign(gtk::Align::Center);
+    face.append(&kit::ui::sym("swap_vert"));
+    let sort_name = gtk::Label::new(None);
+    face.append(&sort_name);
+    sort.set_child(Some(&face));
+    sort.connect_clicked(|b| popup::show_under(b, order::items()));
+    bar.append(&sort);
     bar.append(&search);
-    // One button stepping through the views; it shows the one it goes to next.
-    let view = kit::app::control("view_list", "");
-    view.set_action_name(Some("win.view-toggle"));
-    bar.append(&view);
-    let split = kit::app::control("vertical_split", "");
-    split.set_action_name(Some("win.split"));
-    split.set_tooltip_text(Some("Split view (F3)"));
-    bar.append(&split);
-    let infob = kit::app::control("info", "");
-    infob.set_action_name(Some("win.info"));
-    infob.set_tooltip_text(Some("Info (Ctrl+I)"));
-    bar.append(&infob);
     let more = kit::app::control("more_horiz", "");
     more.add_css_class("ctl-menu");
     more.connect_clicked(|b| popup::show_under(b, app_menu()));
     bar.append(&more);
     bar.append(&kit::app::controls(window, APP_ID));
-    (bar.upcast(), crumbs, stack, entry, search, [back, forward, up, view, split, infob])
+    Header { bar, crumbs, path_stack: stack, path_entry: entry, search, back, forward, views, sort_name }
 }
 
 fn window_of(w: &impl IsA<gtk::Widget>) -> Option<gtk::Window> {
@@ -1444,13 +1471,15 @@ fn window_of(w: &impl IsA<gtk::Widget>) -> Option<gtk::Window> {
 fn css() -> String {
     let i = kit::style::ink();
     let (main, meta, accent, on_accent, risk) = (&i.main, &i.meta, &i.accent, &i.on_accent, &i.risk);
+    let shadow = format!("rgba(0,0,0,{:.3})", kit::style::shadow(0.5, kit::theme::light()));
     let own = format!(
         r#"
 /* The bar along the top is quiet: only the search has a tile, and what's open is lit. */
 .topbar {{ padding: 10px 8px 8px 12px; }}
 .topbar button.ctl {{ min-width: 34px; min-height: 34px; }}
-.topbar button.ctl.on, .topbar button.ctl.on:hover {{ background: {accent}; color: {on_accent}; }}
-.topbar button.ctl.on .sym {{ font-variation-settings: "FILL" 1; }}
+.topbar button.sort {{ background: @d_card; color: {main}; border: none; box-shadow: none; border-radius: var(--r-ctl); min-height: 34px; min-width: 34px; padding: 0 10px; font-size: 13px; font-weight: 520; }}
+.topbar button.sort:hover {{ background: mix(@d_card, {main}, 0.07); }}
+.topbar button.sort .sym {{ font-size: 18px; color: {meta}; }}
 .topbar button.ctl:disabled {{ filter: none; color: alpha({main}, 0.30); }}
 .topbar entry.search {{ background: @d_card; border-radius: var(--r-ctl); min-height: 22px; }}
 button.crumb {{ background: transparent; border: none; box-shadow: none; color: {meta}; padding: 3px 8px; border-radius: max(3px, calc(var(--r-ctl) - 3px)); min-height: 22px; font-weight: 520; }}
@@ -1470,19 +1499,21 @@ list.places row.head:first-child {{ padding-top: 4px; }}
 .topbar .controls {{ margin: 0; }}
 list.places row:selected {{ background: alpha({main}, 0.15); color: {main}; }}
 list.places row:selected .place-icon {{ font-variation-settings: "FILL" 1; }}
-.side-head {{ font-size: 14px; font-weight: 600; color: {main}; }}
-.place-icon {{ font-size: 19px; }}
+.side-head {{ font-size: 12px; font-weight: 560; color: {meta}; }}
+.place-icon {{ font-size: 19px; color: {accent}; }}
 list.places row.device {{ padding: 6px 10px 6px 7px; }}
-.ring {{ background: alpha({main}, 0.05); border-radius: 999px; color: {main}; }}
-.ring .sym {{ font-size: 16px; font-variation-settings: "FILL" 1; }}
+.ring {{ background: alpha({main}, 0.05); border-radius: 999px; color: {accent}; }}
+.ring .sym {{ color: {main}; font-size: 16px; font-variation-settings: "FILL" 1; }}
 .ring .full, .drive-free.full {{ color: {risk}; }}
 .drive-free {{ font-size: 11.5px; font-weight: 450; color: {meta}; }}
 list.places row button.ctl {{ min-width: 24px; min-height: 24px; }}
 .pane {{ background: mix(@d_base, @d_card, 0.35); border-radius: var(--r-card); margin: 0 8px 8px 0; }}
 gridview.grid, columnview.list, columnview.list listview {{ background: transparent; color: {main}; }}
 gridview.grid {{ padding: 12px; }}
-gridview.grid > child {{ border-radius: 0; padding: 8px 4px; margin: 2px; background: transparent; outline: none; box-shadow: none; }}
+gridview.grid > child {{ border-radius: 0; padding: 6px 4px; margin: 2px; background: transparent; outline: none; box-shadow: none; }}
 gridview.grid > child:hover, gridview.grid > child:selected, gridview.grid > child:focus {{ background: transparent; }}
+/* GTK's own theme gives every box in a grid's cell a 12px margin and 8px between children. */
+gridview.grid > child box {{ margin: 0; border-spacing: 0; }}
 .thumbbox {{ border-radius: 14px; }}
 gridview.grid > child:hover .thumbbox {{ background: alpha({main}, 0.05); }}
 gridview.grid > child:selected .thumbbox, gridview.grid > child:active .thumbbox {{ background: alpha({main}, 0.13); }}
@@ -1542,11 +1573,23 @@ button.zoom-step .sym {{ font-size: 16px; }}
 .fact {{ padding: 5px 0; }}
 .fact .value {{ font-size: 13px; font-weight: 520; }}
 .info-art {{ margin: 6px 0; }}
+.info-picture {{ border-radius: 10px; }}
 .name.big {{ font-size: 17px; font-weight: 600; }}
+button.info-act {{ background: @d_card; color: {main}; border: none; box-shadow: none; border-radius: var(--r-pop); padding: 9px 4px 8px; font-size: 13px; font-weight: 520; transition: background-color 160ms ease, transform 260ms cubic-bezier(0.05, 0.7, 0.1, 1); }}
+button.info-act:hover {{ background: mix(@d_card, {main}, 0.07); }}
+button.info-act:active {{ transform: scale(0.96); }}
+button.info-act .sym {{ font-size: 20px; color: {accent}; }}
+button.info-more {{ background: transparent; border: none; box-shadow: none; padding: 5px 0; min-height: 22px; border-radius: 7px; }}
+button.info-more:hover {{ background: alpha({main}, 0.06); }}
+button.info-more .sym {{ font-size: 18px; color: {meta}; transition: transform 240ms cubic-bezier(0.2, 0, 0, 1); }}
+button.info-more.open .sym {{ transform: rotate(180deg); }}
 .job {{ padding: 6px 4px; }}
 .jobs {{ background: @d_card; border-radius: var(--r-pop); padding: 8px 8px 8px 16px; margin: 0 8px 8px 0; }}
 .jobs progressbar trough, .jobs progressbar progress, .info progressbar trough, .info progressbar progress {{ min-height: 6px; border-radius: 3px; }}
-.toast {{ background: @d_raised; color: {main}; border-radius: 999px; padding: 9px 18px; margin-bottom: 26px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }}
+.toast {{ background: @d_raised; color: {main}; border-radius: 999px; padding: 9px 18px; margin-bottom: 26px; box-shadow: 0 8px 24px {shadow}; opacity: 0; transition: opacity 200ms ease; }}
+.toast.shown {{ opacity: 1; }}
+.toast.undo {{ padding: 6px 6px 6px 18px; }}
+.toast button.pill {{ border-radius: 999px; min-height: 28px; padding: 0 16px; }}
 .trash-bar {{ background: @d_card; border-radius: var(--r-pop); padding: 10px 12px 10px 16px; margin: 0 8px 8px 0; }}
 .look-backdrop {{ background: rgba(0,0,0,0.62); }}
 window.look-layer {{ background: transparent; }}
@@ -1613,7 +1656,7 @@ fn build(app: &gtk::Application, start: &gio::File) -> Rc<Files> {
     window.add_css_class("alkyon-settings");
     window.add_css_class("alkyon-files");
     actions(&window);
-    let (head, crumbs, path_stack, path_entry, search, [back, forward, up, view_btn, split_btn, info_btn]) = header(&window);
+    let Header { bar: head, crumbs, path_stack, path_entry, search, back, forward, views, sort_name } = header(&window);
     // In a narrow window the search field folds into this button.
     let search_btn = kit::app::control("search", "");
     search_btn.set_tooltip_text(Some("Search (Ctrl+F)"));
@@ -1650,11 +1693,6 @@ fn build(app: &gtk::Application, start: &gio::File) -> Rc<Files> {
     info_rev.set_transition_duration(160);
     info_rev.set_child(Some(&info.root));
     info_rev.set_reveal_child(kit::prefs::flag(&kit::prefs::read(), "files_info", false));
-    // Their buttons light up while they're open, as Control Center's do.
-    let light = |b: &gtk::Button, on: bool| if on { b.add_css_class("on") } else { b.remove_css_class("on") };
-    light(&info_btn, info_rev.reveals_child());
-    info_rev.connect_reveal_child_notify(move |r| light(&info_btn, r.reveals_child()));
-    split.connect_end_child_notify(move |s| light(&split_btn, s.end_child().is_some()));
     let trash_bar_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     trash_bar_box.add_css_class("trash-bar");
     let trash_note = kit::ui::text("Items in the trash can be restored to where they were.", "sub");
@@ -1691,14 +1729,8 @@ fn build(app: &gtk::Application, start: &gio::File) -> Rc<Files> {
     main.append(&body);
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&main));
-    let toast_label = kit::ui::text("", "toast");
-    let toast_rev = gtk::Revealer::new();
-    toast_rev.set_transition_type(gtk::RevealerTransitionType::Crossfade);
-    toast_rev.set_child(Some(&toast_label));
-    toast_rev.set_halign(gtk::Align::Center);
-    toast_rev.set_valign(gtk::Align::End);
-    toast_rev.set_can_target(false);
-    overlay.add_overlay(&toast_rev);
+    let toast = toast::Toast::new();
+    overlay.add_overlay(&toast.root);
     window.set_child(Some(&overlay));
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -1726,8 +1758,8 @@ fn build(app: &gtk::Application, start: &gio::File) -> Rc<Files> {
         search,
         back,
         forward,
-        up,
-        view_btn,
+        views,
+        sort_name,
         side,
         side_rev,
         side_auto: Cell::new(false),
@@ -1737,9 +1769,7 @@ fn build(app: &gtk::Application, start: &gio::File) -> Rc<Files> {
         info_rev,
         jobs,
         jobs_rev,
-        toast: toast_label,
-        toast_rev,
-        toast_gen: Cell::new(0),
+        toast,
         overlay,
         trash_bar,
         hold: RefCell::new(None),
@@ -1778,7 +1808,6 @@ fn build(app: &gtk::Application, start: &gio::File) -> Rc<Files> {
     });
     new_tab(start);
     fit_later(&f);
-    apply_sort(&kit::prefs::text(&kit::prefs::read(), "files_sort", "name"));
     window.connect_close_request(|_| {
         look::close();
         glib::Propagation::Proceed

@@ -10,11 +10,14 @@ every app ([Colloid](https://github.com/vinceliuice/Colloid-icon-theme) by vince
 with our own on top),
 and [Tether](https://github.com/zackb/tether) for the iPhone in place of KDE Connect.
 
-**Install or update** on Fedora 44 or newer, with Hyprland already installed:
+**Install or update** on Fedora 44 or newer:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/koutselakismanos/Alkyon/main/install.sh && bash install.sh
 ```
+
+Without Hyprland or niri it also installs Hyprland, from the COPR
+[lionheartp/Hyprland](https://copr.fedorainfracloud.org/coprs/lionheartp/Hyprland/). One that is already there keeps its version.
 
 If GitHub shows Alkyon as private, that address doesn't work. Sign in once and use this instead:
 
@@ -38,7 +41,7 @@ by going back.
 
 `bash install.sh --glass` rebuilds Liquid glass after a Hyprland update. `bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
 
-**Convert files:** right-click a file in Files and choose Convert To, or drop it on Convert in the notch's Tray. Pictures
+**Convert files:** right-click a file in Files and choose Convert and Edit, or drop it on Convert in the notch's Tray. Pictures
 (iPhone photos too), video, sound, Word, Excel, PowerPoint, PDF, Markdown, web pages and e-books. FFmpeg, ImageMagick,
 LibreOffice, Pandoc and Poppler do the work on this computer; `bash install.sh --convert` adds just those.
 

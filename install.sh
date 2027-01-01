@@ -1,5 +1,6 @@
 #!/bin/bash
-# Installs Alkyon on Fedora 44 or newer with Hyprland. Alkyon is our version of Digit (https://digit.rocks, MIT).
+# Installs Alkyon on Fedora 44 or newer, and Hyprland when neither it nor niri is there.
+# Alkyon is our version of Digit (https://digit.rocks, MIT).
 #   install.sh              build and install it, or update it
 #   install.sh --update     what "alkyon update" runs in the new version: only what changed, no converters or glass
 #   install.sh --original   the newest Digit without our changes
@@ -58,7 +59,8 @@ jobs=$((jobs < $(nproc) ? jobs : $(nproc)))
 if [ "${1:-}" = --glass ]; then
     version=$(Hyprland --version 2>/dev/null | sed -n '1s/[^0-9]*\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' || true)
     [ -n "$version" ] || { echo "Hyprland isn't installed, so there is nothing to build Liquid glass for." >&2; exit 1; }
-    sudo dnf -y install git make gcc-c++ hyprland-devel pixman-devel libdrm-devel wayland-devel
+    # hyprland-devel can come with a newer Hyprland: this takes the one that fits the Hyprland that is there.
+    sudo dnf -y install --exclude=hyprland git make gcc-c++ hyprland-devel pixman-devel libdrm-devel wayland-devel
     src=${XDG_CACHE_HOME:-$HOME/.cache}/alkyon-glass
     mkdir -p "$src"
     cd "$src"
@@ -98,12 +100,24 @@ tools=(git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel pam-de
     python3-gobject python3-numpy libxkbcommon-devel hunspell-en-US hunspell-en-GB hunspell-el)
 if [ "${1:-}" != --update ]; then
     sudo dnf -y install "${tools[@]}"
+    if ! command -v Hyprland >/dev/null && ! command -v niri >/dev/null; then
+        echo "Hyprland, from the COPR lionheartp/Hyprland: Fedora has none of its own"
+        sudo dnf -y install dnf5-plugins
+        sudo dnf -y copr enable lionheartp/Hyprland
+        sudo dnf -y install hyprland xdg-desktop-portal-hyprland
+    elif command -v Hyprland >/dev/null && ! rpm -q xdg-desktop-portal-hyprland >/dev/null; then
+        # Liquid glass only fits the Hyprland it was built for, so the one that is there stays as it is.
+        sudo dnf -y install --exclude=hyprland xdg-desktop-portal-hyprland \
+            || echo "xdg-desktop-portal-hyprland, which shares the screen with other apps, has no version here for your Hyprland. Everything else works without it."
+    fi
 else
     # Asked for only when this version needs something new.
     missing=()
     for tool in "${tools[@]}"; do rpm -q --whatprovides "$tool" >/dev/null 2>&1 || missing+=("$tool"); done
     [ ${#missing[@]} = 0 ] || as_root dnf -y install "${missing[@]}" || { echo "What this version needs wasn't installed, so nothing changed." >&2; exit 1; }
 fi
+# Files shows a frame of each video with it.
+command -v ffmpeg >/dev/null || as_root dnf -y install ffmpeg-free || echo "Videos show no preview in Files until ffmpeg is installed." >&2
 stage source "2/4  Source"
 if [ "${1:-}" = --original ]; then repo=https://github.com/altugcetin/digit; branch=main; fi
 if [ "${1:-}" != --original ] && [ -f "$here/crates/shell/Cargo.toml" ]; then
@@ -140,4 +154,6 @@ if [ "${1:-}" != --original ]; then
 fi
 name=Alkyon
 if [ "${1:-}" = --original ]; then name=Digit; fi
-echo "Done. Log out and back in, and choose \"Hyprland with $name\"."
+wm=Hyprland
+command -v Hyprland >/dev/null || wm=niri
+echo "Done. Log out and back in, and choose \"$wm with $name\"."
