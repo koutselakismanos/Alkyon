@@ -1100,6 +1100,10 @@ impl App {
     pub fn dismiss(self: &Rc<Self>, how: Ending) {
         self.shown_gen.set(self.shown_gen.get() + 1);
         let ended = self.peek.borrow_mut().take();
+        // The offer at the cursor goes with the one here.
+        if matches!(ended, Some(Peek::Code { .. })) {
+            crate::typing::suggest(None);
+        }
         if let Some(Peek::Notification { id, .. }) = ended {
             let notify = self.notify.borrow().clone();
             if let Some(n) = notify {

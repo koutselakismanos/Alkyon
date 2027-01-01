@@ -935,14 +935,23 @@ pub fn set_layout(index: usize) -> bool {
 /// Takes Esc from the app in front, or gives it back. It also gives itself back once pressed, so
 /// it's never gone for longer than one press. niri has no keys that come and go.
 pub fn take_escape(on: bool) -> bool {
+    take_key("digit_escape", "ESCAPE", "keep-word", on)
+}
+
+/// The same for Tab, while a login code waits at the cursor.
+pub fn take_tab(on: bool) -> bool {
+    take_key("digit_tab", "TAB", "take-code", on)
+}
+
+fn take_key(name: &str, key: &str, verb: &str, on: bool) -> bool {
     if which() != Wm::Hyprland {
         return false;
     }
     let lua = if on {
-        let keep = crate::hyprconf::lua_str(&format!("{} key keep-word", crate::hyprconf::bin().join("digitctl").display()));
-        format!("if not digit_escape then digit_escape = hl.bind(\"ESCAPE\", function() digit_escape:set_enabled(false); hl.exec_cmd({keep}) end) end digit_escape:set_enabled(true)")
+        let run = crate::hyprconf::lua_str(&format!("{} key {verb}", crate::hyprconf::bin().join("digitctl").display()));
+        format!("if not {name} then {name} = hl.bind(\"{key}\", function() {name}:set_enabled(false); hl.exec_cmd({run}) end) end {name}:set_enabled(true)")
     } else {
-        "if digit_escape then digit_escape:set_enabled(false) end".into()
+        format!("if {name} then {name}:set_enabled(false) end")
     };
     hypr(&format!("eval {lua}")).is_some_and(|r| r.trim() == "ok")
 }

@@ -1,7 +1,7 @@
 //! Keeps `digit correct` going, which fixes small mistakes and words typed in the wrong keyboard
 //! language (see `correct`), and tells it which app is in front.
 
-use crate::app::App;
+use crate::app::{App, Ending, Peek};
 use gtk::{gio, glib, prelude::*};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
@@ -39,7 +39,8 @@ pub fn apply(app: &Rc<App>) {
     APP.set(Rc::downgrade(app));
     let t = crate::config::table();
     let (fix, layouts) = (kit::typing::fix(&t), kit::xkb::chosen(&t));
-    let wanted = fix || layouts.len() > 1;
+    // A paired iPhone sends login codes, which are offered at the cursor through it.
+    let wanted = fix || layouts.len() > 1 || kit::tether::installed();
     let now = json!({ "fix": fix, "sentences": kit::typing::sentences(&t), "layouts": layouts });
     if !wanted {
         // Its input closes with it, and it ends.
@@ -76,12 +77,21 @@ fn start(app: &Rc<App>) {
                 switch(to.as_u64());
             }
             if let Some(on) = v["offer"].as_bool() {
-                escape(on);
+                hold(Key::Escape, on);
+            }
+            if let Some(on) = v["code_offer"].as_bool() {
+                hold(Key::Tab, on);
+            }
+            if v["code_taken"].as_bool() == Some(true)
+                && let Some(app) = weak.upgrade()
+                && matches!(&*app.peek.borrow(), Some(Peek::Code { .. })) {
+                app.dismiss(Ending::Closed);
             }
         }
         // It ended. Another input method has its place, the one of a shell just replaced for a
         // moment, or something went wrong; either way it's tried a few times more.
-        escape(false);
+        hold(Key::Escape, false);
+        hold(Key::Tab, false);
         if WORKER.with(|w| w.borrow_mut().take_if(|w| w.process == process).is_none()) {
             return;
         }
@@ -143,28 +153,49 @@ impl Drop for Pause {
     }
 }
 
-/// Esc is ours only while there are words to pick from, as the helper itself never gets the keys.
-fn escape(on: bool) {
+#[derive(Clone, Copy)]
+enum Key {
+    Escape,
+    Tab,
+}
+
+/// Esc, and Tab, are ours only while there is something to pick, as the helper itself never gets
+/// the keys.
+fn hold(key: Key, on: bool) {
     // One after the other, so the last one counts.
-    thread_local!(static ORDER: RefCell<Option<std::sync::mpsc::Sender<bool>>> = const { RefCell::new(None) });
+    thread_local!(static ORDER: RefCell<Option<std::sync::mpsc::Sender<(Key, bool)>>> = const { RefCell::new(None) });
     ORDER.with(|o| {
         let mut o = o.borrow_mut();
         let to = o.get_or_insert_with(|| {
             let (to, from) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
                 // Nothing to take back before it was ever taken.
-                let mut had = false;
-                while let Ok(on) = from.recv() {
-                    if on != had {
-                        kit::wm::take_escape(on);
-                        had = on;
+                let mut had = [false; 2];
+                while let Ok((key, on)) = from.recv() {
+                    let was = &mut had[key as usize];
+                    if on != *was {
+                        match key {
+                            Key::Escape => kit::wm::take_escape(on),
+                            Key::Tab => kit::wm::take_tab(on),
+                        };
+                        *was = on;
                     }
                 }
             });
             to
         });
-        let _ = to.send(on);
+        let _ = to.send((key, on));
     });
+}
+
+/// Puts a login code, with who sent it, at the cursor, or takes it away.
+pub fn suggest(code: Option<(&str, &str)>) {
+    tell(&json!({ "code": code.map(|(code, from)| json!({ "code": code, "from": from })) }));
+}
+
+/// Tab was pressed at a login code.
+pub fn take_code() {
+    tell(&json!({ "take": true }));
 }
 
 /// Esc was pressed at the words to pick from: what was typed stays.

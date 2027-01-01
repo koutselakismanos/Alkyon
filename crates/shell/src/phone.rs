@@ -434,6 +434,7 @@ pub fn watch(app: &Rc<App>) {
             if let Some((code, from)) = then.code
                 && app.prefs.borrow().modes.allows_notification("", app.dnd.get(), false)
             {
+                crate::typing::suggest(Some((&code, &from)));
                 app.request(Peek::Code { code, from });
             }
             if level() != before {
@@ -456,6 +457,7 @@ fn level() -> Option<(i32, bool)> {
 pub fn paste_code(app: &Rc<App>, code: String) {
     let app = app.clone();
     glib::spawn_future_local(async move {
+        let _quiet = crate::typing::pause();
         if crate::providers::wtype(&["-"], Some(&code)).await {
             return;
         }
