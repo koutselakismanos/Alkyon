@@ -15,7 +15,7 @@ mod layout;
 mod words;
 
 use bubble::{Bubble, Chip, Look};
-use editor::{Edit, Editor, Landed, Offer};
+use editor::{Edit, Editor, Offer};
 use layout::Layout;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -29,6 +29,12 @@ use words::Speller;
 
 /// How long the cursor rests at a word before there is something to pick.
 const REST: Duration = Duration::from_millis(600);
+
+/// An app that takes a change this fast is done before the next key.
+const QUICK: Duration = Duration::from_millis(45);
+
+/// How long an app is quiet at least before a change that went wrong is put right.
+const SETTLE: Duration = Duration::from_millis(40);
 
 /// What an app says of the field in use.
 #[derive(Clone, Default)]
@@ -67,6 +73,13 @@ struct Typist {
     /// What can be picked now, and when there may be something.
     offer: Option<Offer>,
     rest: Option<Instant>,
+    /// When a change that landed in the wrong place is put right.
+    mend: Option<Instant>,
+    /// When something was last changed, and how long the app took to do it.
+    wrote: Instant,
+    lag: Option<Duration>,
+    /// When what was typed is looked at.
+    think: Option<Instant>,
     /// Where the mouse is on the bubble.
     mouse: (f64, f64),
     /// The layout in use when it was last told.
@@ -116,6 +129,10 @@ fn serve() -> Result<(), String> {
         look: Look::default(),
         offer: None,
         rest: None,
+        mend: None,
+        wrote: Instant::now(),
+        lag: None,
+        think: None,
         mouse: (0.0, 0.0),
         layout: 0,
         qh: qh.clone(),
@@ -216,10 +233,15 @@ impl Typist {
     }
 
     fn write(&mut self, edit: &Edit) {
+        self.wrote = Instant::now();
         if let Some((text, cursor, anchor)) = &self.field.text
             && cursor == anchor {
             self.editor.send(&text[..*cursor], edit);
         }
+        self.put(edit);
+    }
+
+    fn put(&self, edit: &Edit) {
         let Some(method) = &self.method else { return };
         if edit.delete > 0 || edit.after > 0 {
             method.delete_surrounding_text(edit.delete as u32, edit.after as u32);
@@ -234,15 +256,26 @@ impl Typist {
     /// time, in milliseconds, or -1.
     fn tick(&mut self) -> i32 {
         let now = Instant::now();
+        if self.think.is_some_and(|at| at <= now) {
+            self.think();
+        }
         if self.rest.is_some_and(|at| at <= now) {
             self.rest = None;
             self.offer();
+        }
+        if self.mend.is_some_and(|at| at <= now) {
+            self.mend = None;
+            let text = self.field.text.as_ref().map(|(t, cursor, _)| t[..*cursor].to_string());
+            if let Some(edit) = text.and_then(|t| self.editor.mend(&t)) {
+                self.wrote = now;
+                self.put(&edit);
+            }
         }
         if let Some(b) = &mut self.bubble
             && b.due().is_some_and(|at| at <= now) {
             b.draw(&self.qh);
         }
-        let next = [self.rest, self.bubble.as_ref().and_then(Bubble::due)].into_iter().flatten().min();
+        let next = [self.rest, self.mend, self.think, self.bubble.as_ref().and_then(Bubble::due)].into_iter().flatten().min();
         next.map_or(-1, |at| at.saturating_duration_since(now).as_millis() as i32 + 1)
     }
 
@@ -307,6 +340,7 @@ impl Typist {
                 self.speller.own(kit::typing::words().into_iter());
             }
         }
+        self.think = None;
         let Some((text, cursor, anchor)) = self.field.text.clone() else { return self.answer() };
         if !self.fix || !self.allow || !self.field.active || self.field.secret || !self.field.plain || cursor != anchor {
             self.editor.forget();
@@ -315,10 +349,14 @@ impl Typist {
         if let Some(b) = &mut self.bubble {
             b.moved(&text[..cursor], &self.qh);
         }
-        match self.editor.landed(&text[..cursor]) {
-            Landed::Yes => {}
-            Landed::Waiting => return self.answer(),
-            Landed::Wrong(edit) => return self.write(&edit),
+        let (open, wrong) = (self.editor.open(), self.editor.wrong());
+        self.editor.heard(&text[..cursor]);
+        if open && !wrong && (!self.editor.open() || self.editor.wrong()) {
+            self.lag = Some(self.wrote.elapsed());
+        }
+        self.mend = self.editor.wrong().then(|| Instant::now() + self.pause().max(SETTLE));
+        if self.editor.open() {
+            return self.answer();
         }
         if let Some(offer) = offered
             && let Some(picked) = offer.number(&text, cursor).and_then(|i| offer.take(i, true)) {
@@ -328,16 +366,37 @@ impl Typist {
         if !same && !fresh {
             self.rest = Some(Instant::now() + REST);
         }
-        let edit = self.editor.typed(&text[..cursor], &self.speller, self.sentences);
-        match edit {
-            Some(edit) => {
-                self.write(&edit);
-                self.rest = None;
-                if let (Some(word), Some(b)) = (self.editor.fixed.take(), &mut self.bubble) {
-                    b.mark(&word, &text[..cursor], &edit, &self.qh);
-                }
+        self.editor.follow(&text[..cursor]);
+        self.answer();
+        // An app that is slow, or not known yet, gets a fix once the typing stops for a moment: it
+        // would come too late for the place it's meant for.
+        match self.pause() {
+            Duration::ZERO => self.think(),
+            pause => self.think = Some(Instant::now() + pause),
+        }
+    }
+
+    /// How long the typing has to stop for before this app is changed.
+    fn pause(&self) -> Duration {
+        match self.lag {
+            Some(lag) if lag < QUICK => Duration::ZERO,
+            lag => (lag.unwrap_or_default() * 2).clamp(REST, REST * 3),
+        }
+    }
+
+    /// Looks at what was typed and fixes the word that ended.
+    fn think(&mut self) {
+        self.think = None;
+        let Some((text, cursor, _)) = self.field.text.clone() else { return };
+        if self.editor.open() {
+            return;
+        }
+        if let Some(edit) = self.editor.typed(&text[..cursor], &self.speller, self.sentences) {
+            self.write(&edit);
+            self.rest = None;
+            if let (Some(word), Some(b)) = (self.editor.fixed.take(), &mut self.bubble) {
+                b.mark(&word, &text[..cursor], &edit, &self.qh);
             }
-            None => self.answer(),
         }
         if let Some(word) = self.editor.refused.take() {
             self.leave(&word);
