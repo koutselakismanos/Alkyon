@@ -11,9 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const SCRIPT: &str = include_str!("model.py");
-const KINDS: [&str; 20] = ["step", "stp", "iges", "igs", "brep", "xbf", "stl", "3mf", "obj", "ply", "gltf", "glb", "fbx", "dae", "off", "3ds", "wrl", "vrml", "drc", "dxf"];
-/// These name other files next to them: their materials, pictures or points.
-const LINKED: [&str; 5] = ["obj", "gltf", "fbx", "dae", "3ds"];
+const KINDS: [&str; 22] = ["step", "stp", "iges", "igs", "brep", "xbf", "stl", "3mf", "obj", "ply", "gltf", "glb", "fbx", "dae", "off", "3ds", "wrl", "vrml", "drc", "dxf", "kicad_pcb", "kicad_sch"];
+/// These name other files next to them: their materials, pictures or points, or a project's other sheets and parts.
+const LINKED: [&str; 7] = ["obj", "gltf", "fbx", "dae", "3ds", "kicad_pcb", "kicad_sch"];
 /// A frame slower than this is drawn plainer, and if need be smaller, while it turns.
 const SLOW: Duration = Duration::from_millis(40);
 /// A full picture slower than this isn't drawn for every pixel of a dense screen again.
@@ -27,15 +27,48 @@ pub fn matches(path: &Path) -> bool {
     KINDS.contains(&ext(path).as_str())
 }
 
+/// Drawn on paper, so it's moved and not turned.
+fn flat(path: &Path) -> bool {
+    matches!(ext(path).as_str(), "dxf" | "kicad_sch")
+}
+
+/// What `path` is first seen from: a board from above, as it's laid out.
+fn first(path: &Path) -> View {
+    if ext(path) == "kicad_pcb" { View { yaw: 20.0, pitch: 55.0, ..FIRST } } else { FIRST }
+}
+
 pub(super) fn hint(path: &Path) -> &'static str {
-    if ext(path) == "dxf" { "Drag to move, scroll to zoom" } else { "Drag to turn, scroll to zoom" }
+    if flat(path) { "Drag to move, scroll to zoom" } else { "Drag to turn, scroll to zoom" }
 }
 
 /// Whether what reads `path` is installed, looked up without starting it.
 pub fn ready(path: &Path) -> bool {
-    let wanted: &[&str] = if ext(path) == "dxf" { &["ezdxf", "cairo", "PIL"] } else { &["f3d"] };
+    let kind = ext(path);
+    let wanted: &[&str] = match kind.as_str() {
+        "dxf" => &["ezdxf", "cairo", "PIL"],
+        "kicad_sch" => &["gi", "cairo"],
+        "kicad_pcb" => &["f3d", "numpy"],
+        _ => &["f3d"],
+    };
+    if kind.starts_with("kicad") && !has_kicad() {
+        return false;
+    }
     let roots: Vec<PathBuf> = ["/usr/lib64", "/usr/lib"].iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("python3")).flat_map(|e| [e.path().join("site-packages"), e.path().join("dist-packages")]).collect();
     glib::find_program_in_path("bwrap").is_some() && wanted.iter().all(|m| roots.iter().any(|r| r.join(m).is_dir()))
+}
+
+fn has_kicad() -> bool {
+    Path::new("/usr/bin/kicad-cli").is_file()
+}
+
+/// What to install for `path`, when `ready` says it isn't.
+fn missing(path: &Path) -> &'static str {
+    match ext(path).as_str() {
+        "dxf" => "Install python3-ezdxf to see drawings here",
+        "kicad_sch" | "kicad_pcb" if !has_kicad() => "Install kicad to see KiCad files here",
+        "kicad_sch" => "Install python3-gobject to see schematics here",
+        _ => "Install f3d-python3 to see 3D files here",
+    }
 }
 
 /// The sandbox around the reader: no network, nothing to write to but `out`, and of the
@@ -82,11 +115,11 @@ pub fn picture(path: &Path, n: i32, out: &Path) -> bool {
     let drawn = jail(path, Some(&work), false).is_some_and(|mut cmd| {
         cmd.args(["/out/thumb.png", &n.to_string()]).stdin(Stdio::null()).stdout(Stdio::null());
         let Ok(mut child) = cmd.spawn() else { return false };
-        let start = Instant::now();
+        let (start, most) = (Instant::now(), if ext(path).starts_with("kicad") { 60 } else { 20 });
         loop {
             match child.try_wait() {
                 Ok(Some(s)) => break s.success(),
-                Ok(None) if start.elapsed() < Duration::from_secs(20) => std::thread::sleep(Duration::from_millis(40)),
+                Ok(None) if start.elapsed() < Duration::from_secs(most) => std::thread::sleep(Duration::from_millis(40)),
                 _ => {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -195,6 +228,28 @@ impl Reader {
     }
 }
 
+/// What the reader says when it's asked for the rest of a file that it shows part of.
+#[derive(Clone, Copy, PartialEq)]
+enum More {
+    Done,
+    Wait,
+    Ready,
+}
+
+impl Reader {
+    fn more(&mut self) -> More {
+        let mut said = [0u8];
+        if self.to.write_all(b"more\n").and_then(|()| self.from.read_exact(&mut said)).is_err() {
+            return More::Done;
+        }
+        match said[0] {
+            b'W' => More::Wait,
+            b'R' => More::Ready,
+            _ => More::Done,
+        }
+    }
+}
+
 struct Model {
     path: PathBuf,
     size: (i32, i32),
@@ -208,6 +263,8 @@ struct Model {
     /// It's drawing, and looks at what's wanted again once it has.
     busy: Cell<bool>,
     gone: Cell<bool>,
+    /// All of the file is in the picture.
+    whole: Cell<bool>,
     /// How long the last full picture took, and the last plain one.
     took: Cell<(Duration, Duration)>,
 }
@@ -228,12 +285,10 @@ impl Model {
                 picture.set_paintable(gdk::Paintable::NONE);
                 picture.set_cursor(None);
                 tools.set_visible(false);
-                let dxf = ext(&me.path) == "dxf";
                 note.set_visible(true);
                 note.set_text(match why {
                     Failed::Unreadable => "Can't read this file",
-                    Failed::Missing if dxf => "Install python3-ezdxf to see drawings here",
-                    Failed::Missing => "Install f3d-python3 to see 3D files here",
+                    Failed::Missing => missing(&me.path),
                 });
             }
         });
@@ -248,7 +303,23 @@ impl Model {
             let (full, plain) = self.took.get();
             let fine = full < SLOW || drawn == Some((v, false));
             if drawn == Some((v, true)) {
-                return Ok(());
+                if self.whole.get() {
+                    return Ok(());
+                }
+                match self.more().await {
+                    More::Done => self.whole.set(true),
+                    More::Ready => drawn = None,
+                    More::Wait => {
+                        // In short steps: turning it meanwhile isn't held up.
+                        for _ in 0..12 {
+                            glib::timeout_future(Duration::from_millis(25)).await;
+                            if self.wanted.get() != v || self.gone.get() {
+                                break;
+                            }
+                        }
+                    }
+                }
+                continue;
             }
             if fine && full >= SLOW {
                 glib::timeout_future(Duration::from_millis(140)).await;
@@ -270,6 +341,22 @@ impl Model {
             picture.set_paintable(Some(&texture));
             drawn = Some((v, fine));
         }
+    }
+
+    async fn more(&self) -> More {
+        let Some(mut reader) = self.reader.borrow_mut().take() else { return More::Done };
+        let Ok((reader, more)) = gio::spawn_blocking(move || {
+            let more = reader.more();
+            (reader, more)
+        })
+        .await
+        else {
+            return More::Done;
+        };
+        if !self.gone.get() {
+            *self.reader.borrow_mut() = Some(reader);
+        }
+        more
     }
 
     async fn draw(&self, v: View, size: (i32, i32), fine: bool) -> Result<gdk::Texture, Failed> {
@@ -331,8 +418,8 @@ pub(super) fn show(stage: &gtk::Box, tools: &gtk::Box, path: PathBuf, size: (i32
     note.set_can_target(false);
     held.add_overlay(&note);
     stage.append(&held);
-    let flat = ext(&path) == "dxf";
-    let m = Rc::new(Model { path, size, picture: picture.downgrade(), note: note.downgrade(), tools: tools.downgrade(), wanted: Cell::new(FIRST), reader: RefCell::default(), running: Arc::default(), busy: Cell::new(false), gone: Cell::new(false), took: Cell::new((SLOW, Duration::ZERO)) });
+    let (flat, home) = (flat(&path), first(&path));
+    let m = Rc::new(Model { path, size, picture: picture.downgrade(), note: note.downgrade(), tools: tools.downgrade(), wanted: Cell::new(home), reader: RefCell::default(), running: Arc::default(), busy: Cell::new(false), gone: Cell::new(false), whole: Cell::new(false), took: Cell::new((SLOW, Duration::ZERO)) });
     picture.set_cursor_from_name(Some("grab"));
 
     fn cursor(g: &gtk::GestureDrag, name: &str) {
@@ -399,7 +486,7 @@ pub(super) fn show(stage: &gtk::Box, tools: &gtk::Box, path: PathBuf, size: (i32
     back.set_tooltip_text(Some("Back to the first view"));
     back.connect_clicked({
         let m = m.clone();
-        move |_| m.want(FIRST)
+        move |_| m.want(home)
     });
     tools.append(&back);
     tools.set_visible(true);
@@ -421,7 +508,7 @@ pub(super) fn show(stage: &gtk::Box, tools: &gtk::Box, path: PathBuf, size: (i32
             });
         }
     });
-    m.want(FIRST);
+    m.want(home);
 }
 
 #[cfg(test)]
@@ -430,7 +517,7 @@ mod tests {
 
     #[test]
     fn models_are_known_by_their_name() {
-        assert!(matches(Path::new("/a/Part.STEP")) && matches(Path::new("/a/plate.dxf")));
+        assert!(matches(Path::new("/a/board.kicad_pcb")) && matches(Path::new("/a/Part.STEP")) && matches(Path::new("/a/plate.dxf")));
         assert!(!matches(Path::new("/a/step")) && !matches(Path::new("/a/notes.txt")));
     }
 
