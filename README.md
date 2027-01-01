@@ -5,7 +5,7 @@ The commands, settings folder and app ids are still called `digit`, so Digit's u
 
 **What is different:** four hot corners, recent files that can be dragged out of the dock, a full-screen Workspaces
 view with window pictures, a key on every window while Super is held, macOS-style default shortcuts, app switching,
-a kingfisher at login,
+a kingfisher at login, 3D and CAD files (STEP, IGES, STL, 3MF, OBJ, GLB, DXF and more) that turn in Quick Look,
 and [Tether](https://github.com/zackb/tether) for the iPhone in place of KDE Connect.
 
 **Install or update** on Fedora 44 or newer, with Hyprland already installed:
