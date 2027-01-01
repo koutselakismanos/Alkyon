@@ -115,7 +115,9 @@ fn note_from(v: &Value) -> Option<Note> {
     let uid = u32::try_from(v["uid"].as_u64()?).ok()?;
     let app = [text(&v["app_name"]), text(&v["app_id"])].into_iter().find(|a| !a.is_empty()).unwrap_or_default();
     let body = [text(&v["subtitle"]), text(&v["body"])].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · ");
-    Some(Note { uid, app, title: text(&v["title"]), text: body.replace('\n', " "), dismissable: v["negative_action"] == true, at: v["timestamp"].as_i64().unwrap_or(0) })
+    // Of an incoming call (category 1), the action would decline it.
+    let dismissable = v["negative_action"] == true && v["category"] != 1;
+    Some(Note { uid, app, title: text(&v["title"]), text: body.replace('\n', " "), dismissable, at: v["timestamp"].as_i64().unwrap_or(0) })
 }
 
 fn call_from(v: &Value) -> Option<Call> {

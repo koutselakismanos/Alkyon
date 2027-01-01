@@ -200,19 +200,9 @@ fn opened() -> Option<Shared> {
     ONE.with(|one| one.borrow().as_ref().filter(|st| st.try_borrow().is_ok_and(|s| s.open)).cloned())
 }
 
-/// Super+Tab: opens it; each press while it is open selects the next workspace in use.
+/// The Workspaces shortcut: opens it, and closes it again.
 pub fn cycle(app: &Rc<App>) {
-    let Some(st) = opened() else {
-        show(app, compositor::focused_output());
-        return;
-    };
-    commit_title(&st);
-    let mut s = st.borrow_mut();
-    let used: Vec<(u64, u64)> = s.cards.iter().filter(|c| c.active || !c.windows.is_empty()).map(|c| (c.idx, c.idx)).collect();
-    if let Some((idx, _)) = spaces::next_used(&used, Some(s.selected)) {
-        s.selected = idx;
-        s.paint.queue_draw();
-    }
+    show_on(app, compositor::focused_output());
 }
 
 /// The corner it's assigned to: opens it, and closes it again.
