@@ -114,15 +114,16 @@ fn niri_radius() -> u32 {
         .map_or(12, |r| r.round().clamp(0.0, 64.0) as u32)
 }
 
-fn theme_name_in(roots: Vec<PathBuf>) -> Option<&'static str> {
+fn theme_name_in(roots: Vec<PathBuf>, light: bool) -> Option<&'static str> {
     let available = |name: &str| roots.iter().any(|root| root.join(name).join("gtk-3.0/gtk.css").is_file());
+    if light { return available("adw-gtk3").then_some("adw-gtk3"); }
     if available("adw-gtk3-dark") { Some("adw-gtk3-dark") }
     else if available("adw-gtk3") { Some("adw-gtk3") }
     else { None }
 }
 
-fn settings_ini(old: &str, theme: &str) -> String {
-    let dark = theme.ends_with("-dark") || theme.ends_with("Dark");
+fn settings_ini(old: &str, theme: &str, dark: bool) -> String {
+    let dark = dark || theme.ends_with("-dark") || theme.ends_with("Dark");
     kit::appearance::ini(old, "[Settings]", &[("gtk-theme-name", Some(theme)), ("gtk-application-prefer-dark-theme", Some(if dark { "1" } else { "0" }))])
 }
 
@@ -183,7 +184,7 @@ fn apply_owned(t: &Theme, icons: bool, prefs: &toml::Table, store: &kit::app_the
         let choice = kit::prefs::text(prefs, "gtk_theme", "digit");
         let dynamic = choice == "digit";
         let roots = kit::app_themes::gtk_roots();
-        let name = if dynamic { theme_name_in(roots).map(str::to_owned) } else { Some(choice) };
+        let name = if dynamic { theme_name_in(roots, t.light).map(str::to_owned) } else { Some(choice) };
         for (index, version) in ["gtk-3.0", "gtk-4.0"].iter().enumerate() {
             if dynamic {
                 if !t.roles.is_empty() { atomic_write(&store.config.join(version).join("gtk.css"), gtk_css(t, index == 1).as_bytes())?; }
@@ -191,10 +192,10 @@ fn apply_owned(t: &Theme, icons: bool, prefs: &toml::Table, store: &kit::app_the
             if let Some(name) = &name {
                 let path = store.config.join(version).join("settings.ini");
                 let old = read_ini(&path)?;
-                atomic_write(&path, settings_ini(&old, name).as_bytes())?;
+                atomic_write(&path, settings_ini(&old, name, dynamic && !t.light).as_bytes())?;
             }
         }
-        let dark = dynamic || name.as_ref().is_some_and(|n| n.ends_with("-dark") || n.ends_with("Dark"));
+        let dark = dynamic && !t.light || !dynamic && name.as_ref().is_some_and(|n| n.ends_with("-dark") || n.ends_with("Dark"));
         settings.put("color-scheme", Some(if dark { "'prefer-dark'" } else { "'default'" }))?;
         if let Some(name) = name { settings.put("gtk-theme", Some(&gtk::glib::Variant::from(name.as_str()).print(true)))?; }
         Ok(())
@@ -260,8 +261,13 @@ fn apply_owned(t: &Theme, icons: bool, prefs: &toml::Table, store: &kit::app_the
         let path = store.config.join("qt6ct/qt6ct.conf");
         atomic_write(&path, qt_config_for(&read_ini(&path)?, &style, palette.as_deref(), icons).as_bytes())
     });
+    // Picking light or dark is asking every app to follow, also those Digit doesn't theme.
+    let themed = kit::prefs::flag(prefs, "theme_gtk", false);
+    let scheme_result = if theme::color_mode_set(prefs) && (!themed || kit::prefs::text(prefs, "gtk_theme", "digit") == "digit") {
+        settings.put("color-scheme", Some(if t.light { "'prefer-light'" } else { "'prefer-dark'" }))
+    } else { Ok(()) };
     let icons_result = if icons { kit::appearance::apply_icons().map_err(std::io::Error::other) } else { Ok(()) };
-    gtk_result.and(qt_result).and(icons_result)
+    gtk_result.and(qt_result).and(scheme_result).and(icons_result)
 }
 
 fn read_ini(path: &std::path::Path) -> std::io::Result<String> {
@@ -290,9 +296,45 @@ pub fn cursor_changed() {
     });
 }
 
-pub fn refresh(chosen: Option<&str>, fallback: &str, image: Option<String>, force: bool) -> Option<Theme> {
+/// Whether surfaces should be light now: as picked, or by day when it's left to the time. The
+/// day is from sunrise to sunset where the weather is for, else from 7 to 19.
+pub fn wants_light(mode: &str) -> bool {
+    match mode {
+        "light" => true,
+        "auto" => by_day(crate::night::clock(), crate::night::sun()),
+        _ => false,
+    }
+}
+
+fn by_day(now: f64, sun: Option<(f64, f64)>) -> bool {
+    let (rise, set) = sun.unwrap_or((7.0 * 60.0, 19.0 * 60.0));
+    (rise..set).contains(&now)
+}
+
+/// Turns light or dark when the surfaces aren't what they should be. `picked`: the choice itself
+/// changed, which apps are told even if nothing here does.
+pub fn follow_mode(app: &std::rc::Rc<crate::app::App>, picked: bool) {
+    let want = wants_light(&app.prefs.borrow().color_mode);
+    if theme::load().is_some_and(|t| t.light != want) {
+        crate::retheme(app);
+    } else if picked {
+        changed(false);
+    }
+}
+
+/// Picks light or dark, which the preferences' watcher then applies.
+pub fn set_light(app: &std::rc::Rc<crate::app::App>, on: bool) {
+    match kit::prefs::set(theme::COLOR_MODE, if on { "light" } else { "dark" }.into()) {
+        Ok(()) => app.request(crate::app::Peek::Mode { icon: "contrast", label: "Light mode", on }),
+        Err(text) => app.request(crate::app::Peek::Note { text }),
+    }
+}
+
+/// `light`: what the surfaces should be, or as they are.
+pub fn refresh(chosen: Option<&str>, fallback: &str, image: Option<String>, force: bool, light: Option<bool>) -> Option<Theme> {
     let generation = JOBS.begin()?;
     let current = theme::load();
+    let light = light.unwrap_or_else(|| current.as_ref().is_some_and(|t| t.light));
     let scheme = chosen.map(str::to_string).or_else(|| current.as_ref().map(|t| t.scheme.clone())).unwrap_or_else(|| fallback.to_string());
     let scheme = scheme.as_str();
     let image = image.or_else(crate::wallpaper::current).or_else(crate::wallpaper::found).or_else(|| current.as_ref().map(|t| t.wallpaper.clone()))?;
@@ -300,14 +342,14 @@ pub fn refresh(chosen: Option<&str>, fallback: &str, image: Option<String>, forc
     let modified = |p: &std::path::Path| p.metadata().ok()?.modified().ok();
     let replaced = image.ends_with("/digit-still.png") && modified(image.as_ref()) > modified(&theme::path());
     let fresh = match &current {
-        Some(t) if !force && !replaced && t.wallpaper == image && t.scheme == scheme => {
+        Some(t) if !force && !replaced && t.wallpaper == image && t.scheme == scheme && t.light == light => {
             let mut cached = t.clone();
-            if cached.lighting.is_empty() && let Some(new) = theme::generate(std::path::Path::new(&image), scheme) {
+            if cached.lighting.is_empty() && let Some(new) = theme::generate(std::path::Path::new(&image), scheme, light) {
                 cached.lighting = new.lighting;
             }
             cached
         }
-        _ => theme::generate(std::path::Path::new(&image), scheme)?,
+        _ => theme::generate(std::path::Path::new(&image), scheme, light)?,
     };
     JOBS.publish(generation, || {
         theme::save(&fresh).ok()?;
@@ -351,6 +393,28 @@ mod tests {
             write(&theme(), false);
             assert_eq!(std::fs::read_dir(config.parent().unwrap()).unwrap().count(), 0);
         });
+    }
+
+    #[test]
+    fn picking_light_or_dark_tells_apps_that_alkyon_does_not_theme() {
+        isolated("picking_light_or_dark_tells_apps_that_alkyon_does_not_theme", |config| {
+            use kit::app_themes::{DesktopSettings, GSettings};
+            let settings = GSettings::default();
+            kit::prefs::set(theme::COLOR_MODE, "light".into()).unwrap();
+            apply(&Theme { light: true, ..theme() }, false).unwrap();
+            assert_eq!(settings.get("color-scheme").unwrap().as_deref(), Some("'prefer-light'"));
+            apply(&theme(), false).unwrap();
+            assert_eq!(settings.get("color-scheme").unwrap().as_deref(), Some("'prefer-dark'"));
+            assert_eq!(settings.get("gtk-theme").unwrap(), None);
+            assert!(!config.join("gtk-4.0/gtk.css").exists());
+        });
+    }
+
+    #[test]
+    fn automatic_is_light_between_sunrise_and_sunset() {
+        assert!(!by_day(419.0, None) && by_day(420.0, None) && by_day(1139.0, None) && !by_day(1140.0, None));
+        let sun = Some((460.0, 1020.0));
+        assert!(!by_day(450.0, sun) && by_day(460.0, sun) && !by_day(1020.0, sun));
     }
 
     #[test]
@@ -463,7 +527,7 @@ mod tests {
                 )));
             prefs.insert("ui_accent".into(), "#ff9f43".into());
             apply_owned(&changed, false, &prefs, &store, &settings, QtPlatform::Kde).unwrap();
-            let look = kit::style::Look { round: 1.0, surface: "black".into(), accent: Some("#ff9f43".into()), dense: false };
+            let look = kit::style::Look { round: 1.0, surface: "black".into(), accent: Some("#ff9f43".into()), dense: false, light: false };
             assert!(gtk_css_for(&changed, true, &look).contains("@define-color accent_bg_color #ff9f43;"));
             assert!(std::fs::read_to_string(&kde).unwrap().contains("BackgroundNormal=#ff9f43\n"));
             let generated = [std::fs::read(&plain).unwrap(), std::fs::read(&kde).unwrap()];
@@ -595,7 +659,7 @@ mod tests {
     fn gtk_surface_colors_cover_black_graphite_and_tinted() {
         let t = theme();
         let colors: Vec<_> = ["black", "graphite", "tinted"].map(|surface| {
-            let look = kit::style::Look { round: 1.0, surface: surface.into(), accent: None, dense: false };
+            let look = kit::style::Look { round: 1.0, surface: surface.into(), accent: None, dense: false, light: false };
             gtk_css_for(&t, true, &look)
         }).into();
         for css in &colors {
@@ -613,7 +677,7 @@ mod tests {
 
     #[test]
     fn gtk3_stylesheet_omits_gtk4_root_custom_properties() {
-        let look = kit::style::Look { round: 1.0, surface: "black".into(), accent: None, dense: false };
+        let look = kit::style::Look { round: 1.0, surface: "black".into(), accent: None, dense: false, light: false };
         let css = gtk_css_for(&theme(), false, &look);
         assert!(!css.contains(":root"));
         assert!(gtk_css_for(&theme(), true, &look).contains(":root"));
@@ -623,19 +687,20 @@ mod tests {
     fn gtk_theme_selection_prefers_dark_and_leaves_missing_theme_alone() {
         let root = std::env::temp_dir().join(format!("digit-gtk-theme-{}", std::process::id()));
         let themes = root.join("themes");
-        assert_eq!(theme_name_in(vec![themes.clone()]), None);
+        assert_eq!(theme_name_in(vec![themes.clone()], false), None);
         std::fs::create_dir_all(themes.join("adw-gtk3/gtk-3.0")).unwrap();
         std::fs::write(themes.join("adw-gtk3/gtk-3.0/gtk.css"), "").unwrap();
-        assert_eq!(theme_name_in(vec![themes.clone()]), Some("adw-gtk3"));
+        assert_eq!(theme_name_in(vec![themes.clone()], false), Some("adw-gtk3"));
         std::fs::create_dir_all(themes.join("adw-gtk3-dark/gtk-3.0")).unwrap();
         std::fs::write(themes.join("adw-gtk3-dark/gtk-3.0/gtk.css"), "").unwrap();
-        assert_eq!(theme_name_in(vec![themes]), Some("adw-gtk3-dark"));
+        assert_eq!(theme_name_in(vec![themes.clone()], true), Some("adw-gtk3"));
+        assert_eq!(theme_name_in(vec![themes], false), Some("adw-gtk3-dark"));
         let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn gtk_settings_ini_preserves_unrelated_user_values() {
-        let settings = settings_ini("[Settings]\ngtk-font-name=Sans 10\ngtk-theme-name=Old\n", "adw-gtk3-dark");
+        let settings = settings_ini("[Settings]\ngtk-font-name=Sans 10\ngtk-theme-name=Old\n", "adw-gtk3-dark", false);
         assert!(settings.contains("gtk-font-name=Sans 10"));
         assert!(settings.contains("gtk-theme-name=adw-gtk3-dark"));
         assert!(settings.contains("gtk-application-prefer-dark-theme=1"));

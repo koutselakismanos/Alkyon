@@ -360,8 +360,29 @@ pub fn css(c: Rgb) -> String {
     format!("rgba({},{},{},{:.3})", (c.r * 255.0).round(), (c.g * 255.0).round(), (c.b * 255.0).round(), c.a)
 }
 
+/// A hairline just outside a light surface, which would run into a white window behind it. It goes
+/// under the fill, so parts that touch join without a line between them.
+pub fn edge(s: &gtk::Snapshot, body: &gsk::RoundedRect, coves: Option<&gsk::Path>, fill: Rgb) {
+    if !fill.light() || fill.a < 0.999 {
+        return;
+    }
+    let line = Rgb::new(0.0, 0.0, 0.0).alpha(0.10).rgba();
+    s.append_outset_shadow(body, &line, 0.0, 0.0, 1.0, 0.0);
+    if let Some(c) = coves {
+        s.append_stroke(c, &gsk::Stroke::new(2.0), &line);
+    }
+}
+
+/// The same hairline just inside, for a light surface that fills its window.
+pub fn rim(s: &gtk::Snapshot, body: &gsk::RoundedRect, fill: Rgb) {
+    if fill.light() {
+        s.append_border(body, &[1.0; 4], &[Rgb::new(0.0, 0.0, 0.0).alpha(0.10).rgba(); 4]);
+    }
+}
+
 pub fn slab(s: &gtk::Snapshot, parts: &kit::shape::Parts, color: Rgb) {
     let (body, coves) = parts;
+    edge(s, body, coves.as_ref(), color);
     s.push_rounded_clip(body);
     s.append_color(&color.rgba(), body.bounds());
     s.pop();

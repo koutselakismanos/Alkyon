@@ -945,7 +945,7 @@ impl State {
                 s.append_texture(t, &graphene::Rect::new((at.x + (at.w - tw) / 2.0) as f32, at.y as f32, tw as f32, th as f32));
             }
             None => {
-                draw::fill(s, &shape, pal.body.alpha(1.0).mix(pal.ink_main, 0.08));
+                draw::fill(s, &shape, pal.body.alpha(1.0).mix(pal.ink_main, 0.92));
                 let size = ICON.min(at.h * 0.6).min(at.w * 0.6);
                 let (x, y) = ((at.x + (at.w - size) / 2.0).round(), (at.y + (at.h - size) / 2.0).round());
                 match &shot.icon {

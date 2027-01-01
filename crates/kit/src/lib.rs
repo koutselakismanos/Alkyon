@@ -1,4 +1,5 @@
 pub mod app_themes;
+pub mod ask;
 pub mod barhide;
 pub mod hidden;
 pub mod players;
@@ -57,6 +58,7 @@ pub mod search;
 pub mod send;
 pub mod shape;
 pub mod signals;
+pub mod speech;
 pub mod style;
 pub mod svgicon;
 pub mod switch;

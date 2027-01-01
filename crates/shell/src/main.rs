@@ -5,6 +5,7 @@ mod appwindows;
 mod appmenu;
 mod apps;
 mod art;
+mod ask;
 mod auth;
 mod bars;
 mod audio;
@@ -31,6 +32,7 @@ mod desk;
 mod deskcards;
 mod deskicons;
 mod devices;
+mod dictate;
 mod dock;
 mod draw;
 mod emoji;
@@ -40,6 +42,7 @@ mod free;
 mod gamebar;
 mod glide;
 mod glow;
+mod hear;
 mod hints;
 mod gpu;
 mod gsr;
@@ -137,6 +140,7 @@ fn main() {
         Some("theme") => theme_cli(&args[1..]),
         Some("wallpaper") => wallpaper_cli(&args[1..]),
         Some("key") => key_cli(&args[1..]),
+        Some("hear") => hear::run(),
         Some("auth") => auth::helper(args.get(1).is_some_and(|a| a == auth::KEYRING)),
         Some("supervise") if args.len() == 1 => {
             // Compatibility with existing session files. Replace this GTK process.
@@ -374,8 +378,9 @@ fn run(supervised: bool) {
     let login = lock::at_login(&app);
     place(&app);
     let (scheme, image) = (app.cfg.scheme.clone(), app.wallpapers.theme_image());
+    let light = theming::wants_light(&app.prefs.borrow().color_mode);
     glib::spawn_future_local(async move {
-        let _ = gio::spawn_blocking(move || theming::refresh(None, &scheme, image, false)).await;
+        let _ = gio::spawn_blocking(move || theming::refresh(None, &scheme, image, false, Some(light))).await;
     });
     load_palette(&app);
     watch_palette(&app);
@@ -752,7 +757,7 @@ fn theme_cli(args: &[String]) {
         eprintln!("digit: schemes: {}", kit::theme::SCHEMES.join(", "));
         std::process::exit(2);
     }
-    match theming::refresh(scheme.as_deref(), &cfg.scheme, image, true) {
+    match theming::refresh(scheme.as_deref(), &cfg.scheme, image, true, None) {
         Some(t) => println!("{} {} {}", t.scheme, t.source, t.wallpaper),
         None => {
             eprintln!("digit: no wallpaper to read");
@@ -771,10 +776,11 @@ fn load_palette(app: &Rc<App>) {
 pub(crate) fn retheme(app: &Rc<App>) {
     let scheme = app.cfg.scheme.clone();
     let image = app.wallpapers.theme_image();
+    let light = theming::wants_light(&app.prefs.borrow().color_mode);
     app.retheming.set(true);
     let weak = Rc::downgrade(app);
     glib::spawn_future_local(async move {
-        let fresh = gio::spawn_blocking(move || theming::refresh(None, &scheme, image, false)).await.ok().flatten();
+        let fresh = gio::spawn_blocking(move || theming::refresh(None, &scheme, image, false, Some(light))).await.ok().flatten();
         let Some(app) = weak.upgrade() else { return };
         if fresh.is_none() {
             app.retheming.set(false);

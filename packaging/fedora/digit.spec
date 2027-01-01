@@ -88,10 +88,16 @@ Recommends:     wireplumber
 Recommends:     PackageKit
 Recommends:     flatpak
 Recommends:     bubblewrap
+Recommends:     f3d
+Recommends:     f3d-python3
+Recommends:     python3-ezdxf
+Recommends:     python3-cairo
+Recommends:     python3-pillow
 Recommends:     7zip
 Recommends:     zip
 Recommends:     unzip
 Recommends:     tar
+Recommends:     bzip2
 Recommends:     wl-clipboard
 Recommends:     kitty
 Recommends:     cava

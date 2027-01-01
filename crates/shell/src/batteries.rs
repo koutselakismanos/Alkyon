@@ -5,7 +5,7 @@ use crate::config::Config;
 use crate::devices::Gadget;
 use crate::draw::{self, Face};
 use gtk::{gsk, pango, prelude::*};
-use kit::palette::{GREEN, Palette, RED};
+use kit::palette::{Palette, RED};
 
 
 /// Device batteries, plus the phone's while Tether reaches it.
@@ -31,7 +31,7 @@ pub fn list(app: &App) -> Vec<Gadget> {
 #[allow(clippy::too_many_arguments)]
 pub fn cell(s: &gtk::Snapshot, widget: &impl IsA<gtk::Widget>, cfg: &Config, pal: &Palette, g: &Gadget, cx: f64, cy: f64, cw: f64, disc: bool, levels: bool) {
     let low = !g.charging && g.level <= 20;
-    let tint = if g.charging { GREEN } else if low { RED } else { pal.ink_main };
+    let tint = if g.charging { pal.green() } else if low { RED } else { pal.ink_main };
     if disc {
         draw::fill(s, &draw::round(cx - 26.0, cy - 26.0, 52.0, 52.0, 26.0), pal.tile(0.05));
     }

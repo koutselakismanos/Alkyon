@@ -4,8 +4,8 @@ Our version of [Digit](https://github.com/altugcetin/digit) by altugcetin, under
 The commands, settings folder and app ids are still called `digit`, so Digit's updates fit and settings carry over.
 
 **What is different:** four hot corners, recent files that can be dragged out of the dock, a full-screen Workspaces
-view with window pictures, a key on every window while Super is held, macOS-style default shortcuts, app switching,
-a kingfisher at login,
+view with window pictures, speaking instead of typing in any app, a key on every window while Super is held, macOS-style
+default shortcuts, app switching, quick questions answered in the launcher, a kingfisher at login,
 and [Tether](https://github.com/zackb/tether) for the iPhone in place of KDE Connect.
 
 **Install or update** on Fedora 44 or newer, with Hyprland already installed:
@@ -15,6 +15,12 @@ curl -fsSLO https://raw.githubusercontent.com/koutselakismanos/Alkyon/main/insta
 ```
 
 `bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
+
+**3D and CAD files:** press Space on a STEP, IGES, STL, 3MF, OBJ, GLB or DXF file, then drag to turn it.
+
+**Quick ask:** type a short question in the launcher (Super+Space), or `ask` and anything, and press Enter. A small model
+on the computer answers, or Claude through your own Claude Code: choose in Settings > Spotlight. The first question
+offers to set it up.
 
 **Bring in a newer Digit:** `git pull --no-rebase https://github.com/altugcetin/digit main`. Git keeps our changes and
 names the files where the two clash. Digit's own README follows.

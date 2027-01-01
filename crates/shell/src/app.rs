@@ -353,7 +353,7 @@ impl App {
 
     /// `roles` with the accent picked under Accent (or by a mode) in place of the wallpaper's.
     fn accented(ui_accent: &str, roles: Roles) -> Roles {
-        match kit::style::custom_accent(ui_accent) {
+        match kit::style::custom_accent(ui_accent, roles.light) {
             Some((primary, on)) => Roles { primary, on_accent: Rgb::hex(on).expect("valid accent text color"), ..roles },
             None => roles,
         }
@@ -366,7 +366,7 @@ impl App {
 
     /// Shell surfaces in the apps' colors: Black, Graphite or Tinted with the apps' accent.
     fn surface(surface: &str, roles: Roles) -> Rgb {
-        kit::style::base_color(Self::surface_name(surface), roles.primary)
+        kit::style::base_color(Self::surface_name(surface), roles.primary, roles.light)
     }
 
     /// The shell's palette. On a surface in the apps' colors, its tiles are the apps' cards.
@@ -374,7 +374,7 @@ impl App {
         let roles = Self::accented(ui_accent, roles);
         let mut palette = Palette::new(roles, Self::body_for(cfg, surface, roles, frosted, wide));
         if wide || (cfg.dock == Dock::Screen && !frosted) {
-            palette.card = kit::style::card_color(Self::surface_name(surface), roles.primary);
+            palette.card = kit::style::card_color(Self::surface_name(surface), roles.primary, roles.light);
         }
         palette
     }
@@ -392,6 +392,11 @@ impl App {
             Dock::Screen if frosted => Self::surface(surface, roles).alpha(1.0 - cfg.glass.clamp(0.0, 0.6)),
             Dock::Screen => Self::surface(surface, roles),
         }
+    }
+
+    /// Whether surfaces are light now.
+    pub fn light(&self) -> bool {
+        self.roles.get().light
     }
 
     pub fn set_roles(&self, roles: Roles) {
@@ -466,6 +471,7 @@ impl App {
     /// Reads the clock now and at every minute from here on; to be started once.
     fn tick_clock(self: &Rc<Self>) {
         crate::modes::changed();
+        crate::theming::follow_mode(self, false);
         let into = glib::DateTime::now_local().ok().map(|d| d.seconds() % 60.0).unwrap_or(0.0);
         self.read_clock();
         let wait = ((60.0 - into) * 1000.0).max(50.0) as u64 + 15;
@@ -577,7 +583,7 @@ impl App {
 
     /// Game Bar is an app surface, so use the apps' card color.
     pub fn gamebar_palette(&self, palette: Palette) -> Palette {
-        palette.on_body(kit::style::card_color(&self.prefs.borrow().ui_surface, palette.accent))
+        palette.on_body(kit::style::card_color(&self.prefs.borrow().ui_surface, palette.accent, self.roles.get().light))
     }
 
     /// Screen edges and corners stay quiet while a fullscreen app is up, unless the user allows them.
@@ -731,6 +737,9 @@ impl App {
             spectrum::want(self, wants);
             self.redraw_wings();
             self.redraw();
+        }
+        if before.color_mode != next.color_mode {
+            crate::theming::follow_mode(self, true);
         }
         if before.battery_percent != next.battery_percent {
             self.redraw();

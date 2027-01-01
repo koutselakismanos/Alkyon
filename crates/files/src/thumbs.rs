@@ -1,3 +1,4 @@
+use crate::look::model;
 use crate::pane::{file_of, is_dir};
 use gtk::{gdk, gio, glib, prelude::*};
 use std::cell::{Cell, RefCell};
@@ -109,8 +110,8 @@ fn thumbnailers() -> &'static Vec<Thumbnailer> {
     })
 }
 
-fn wanted(ct: &str) -> bool {
-    ct.starts_with("image/") || thumbnailers().iter().any(|t| t.mimes.iter().any(|m| m == ct))
+fn wanted(ct: &str, name: &Path) -> bool {
+    (model::matches(name) && model::ready(name)) || ct.starts_with("image/") || thumbnailers().iter().any(|t| t.mimes.iter().any(|m| m == ct))
 }
 
 fn policy() -> String {
@@ -155,7 +156,7 @@ pub fn load(img: &gtk::Image, info: &gio::FileInfo, px: i32) {
         return;
     }
     let ct = info.attribute_string("standard::fast-content-type").map(|s| s.to_string()).unwrap_or_default();
-    if !wanted(&ct) {
+    if !wanted(&ct, &info.name()) {
         return;
     }
     let big = px * img.scale_factor() > 128;
@@ -269,6 +270,7 @@ fn make(uri: &str, path: Option<&Path>, ct: &str, mtime: i64, size: i64, big: bo
     let out = dir.join(format!("{md5}.png"));
     let tmp = dir.join(format!(".{md5}.{}.tmp.png", std::process::id()));
     let made = match path {
+        Some(p) if model::matches(p) => model::picture(p, n, &tmp),
         Some(p) if ct.starts_with("image/") && size < 96 * 1024 * 1024 => scale(p, n, uri, mtime, &tmp) || external(p, uri, ct, n, &tmp),
         Some(p) => external(p, uri, ct, n, &tmp),
         None => false,
@@ -363,7 +365,7 @@ fn external(path: &Path, uri: &str, ct: &str, n: i32, out: &Path) -> bool {
 
 pub fn texture_for(file: &gio::File, info: &gio::FileInfo, done: impl FnOnce(Option<gdk::Texture>) + 'static) {
     let ct = info.attribute_string("standard::fast-content-type").map(|s| s.to_string()).unwrap_or_default();
-    if is_dir(info) || !wanted(&ct) {
+    if is_dir(info) || !wanted(&ct, &info.name()) {
         done(None);
         return;
     }

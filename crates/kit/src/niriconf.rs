@@ -374,8 +374,8 @@ fn compositor_with(t: &toml::Table, motion: bool, reduced: bool) -> String {
 /// digit's accent as a color: the one picked in Settings, else the wallpaper's.
 pub(crate) fn accent() -> String {
     let picked = crate::prefs::text(&crate::prefs::read(), "ui_accent", "wallpaper");
-    if picked.starts_with('#') && picked.len() == 7 {
-        return picked;
+    if let Some((accent, _)) = crate::style::custom_accent(&picked, crate::theme::light()) {
+        return crate::style::hex_of(accent);
     }
     crate::theme::load().map(|t| t.hex("primary")).filter(|h| h.starts_with('#')).unwrap_or_else(|| "#d0bcff".into())
 }
@@ -385,7 +385,7 @@ fn border_colors() -> (String, String) {
     if crate::prefs::text(&crate::prefs::read(), "border_color", "accent") == "default" {
         ("#595959".into(), "#5959591a".into())
     } else {
-        (accent(), "#ffffff14".into())
+        (accent(), if crate::theme::light() { "#00000014" } else { "#ffffff14" }.into())
     }
 }
 

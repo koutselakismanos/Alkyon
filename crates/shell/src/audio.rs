@@ -3,7 +3,7 @@ use gtk::glib;
 use pulseaudio::protocol::{self, ChannelVolume, Volume};
 use std::cell::{Cell, RefCell};
 use std::ffi::CString;
-use std::io::BufReader;
+use std::io::{BufReader, Read};
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -133,7 +133,9 @@ impl Link {
         stream.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
         stream.set_write_timeout(Some(Duration::from_secs(3))).ok()?;
         let mut sock = BufReader::new(stream);
-        let cookie = pulseaudio::cookie_path_from_env().and_then(|p| std::fs::read(p).ok()).unwrap_or_default();
+        // PipeWire ignores what the cookie says but turns away one of another length, and on a new
+        // system no app may have written one yet.
+        let cookie = pulseaudio::cookie_path_from_env().and_then(|p| std::fs::read(p).ok()).unwrap_or_else(|| vec![0; 256]);
         let auth = protocol::AuthParams { version: protocol::MAX_VERSION, supports_shm: false, supports_memfd: false, cookie };
         protocol::write_command_message(sock.get_mut(), 0, &protocol::Command::Auth(auth), protocol::MAX_VERSION).ok()?;
         let (_, reply) = protocol::read_reply_message::<protocol::AuthReply>(&mut sock, protocol::MAX_VERSION).ok()?;
@@ -183,6 +185,35 @@ impl Link {
         let params = protocol::SetDeviceMuteParams { device_index: Some(info.index), device_name: None, mute };
         self.send(protocol::Command::SetSinkMute(params))?;
         protocol::read_ack_message(&mut self.sock).ok().map(drop)
+    }
+
+    /// Records the default microphone, handing on what comes until `on` has had enough.
+    fn record(&mut self, rate: u32, on: &mut dyn FnMut(&[i16]) -> bool) -> Option<()> {
+        // A block every 50 ms.
+        let params = protocol::RecordStreamParams {
+            sample_spec: protocol::SampleSpec { format: protocol::SampleFormat::S16Le, channels: 1, sample_rate: rate },
+            channel_map: protocol::ChannelMap::mono(),
+            source_name: Some(protocol::DEFAULT_SOURCE.to_owned()),
+            buffer_attr: protocol::stream::BufferAttr { fragment_size: rate / 20 * 2, ..Default::default() },
+            flags: protocol::stream::StreamFlags { adjust_latency: true, ..Default::default() },
+            ..Default::default()
+        };
+        self.send(protocol::Command::CreateRecordStream(params))?;
+        protocol::read_reply_message::<protocol::CreateRecordStreamReply>(&mut self.sock, self.version).ok()?;
+        let mut bytes = Vec::new();
+        loop {
+            let desc = protocol::read_descriptor(&mut self.sock).ok()?;
+            // Anything but sound is news of the stream, such as another microphone being picked.
+            bytes.resize(desc.length as usize, 0);
+            self.sock.read_exact(&mut bytes).ok()?;
+            if desc.channel == u32::MAX {
+                continue;
+            }
+            let block: Vec<i16> = bytes.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
+            if !on(&block) {
+                return Some(());
+            }
+        }
     }
 
     fn mic_flip(&mut self) -> Option<()> {
@@ -414,6 +445,15 @@ impl Link {
         self.send(if input { protocol::Command::SetDefaultSource(name) } else { protocol::Command::SetDefaultSink(name) })?;
         protocol::read_ack_message(&mut self.sock).ok().map(|_| ())
     }
+}
+
+/// Records the default microphone in 16-bit mono until `on` returns false.
+pub fn microphone(rate: u32, mut on: impl FnMut(&[i16]) -> bool) -> Result<(), String> {
+    let mut link = Link::open("Speak to type").ok_or("The sound server isn't running")?;
+    if link.devices(true).is_none_or(|d| d.is_empty()) {
+        return Err("No microphone found".into());
+    }
+    link.record(rate, &mut on).ok_or_else(|| "The microphone stopped".into())
 }
 
 /// The output (or input) devices, the default one marked. Blocks; run it off the main thread.
