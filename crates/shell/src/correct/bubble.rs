@@ -2,7 +2,7 @@
 //! from once the cursor rests at one that looks wrong. The compositor places it, as an input
 //! method's popup, below the line that is written in.
 
-use super::Typist;
+use super::{Typist, editor::Edit};
 use gtk::{cairo, pango};
 use kit::paint;
 use kit::palette::Rgb;
@@ -75,8 +75,9 @@ pub struct Chip {
 
 enum Shown {
     Nothing,
-    /// A line this long, under a word that ends at the cursor.
-    Line { since: Instant, width: f64 },
+    /// A line under `word`, which ends `at` bytes into the text, this long and this far from the
+    /// cursor.
+    Line { since: Instant, word: String, at: usize, width: f64, away: f64 },
     Chips { since: Instant, chips: Vec<Chip>, hover: Option<usize> },
 }
 
@@ -127,12 +128,29 @@ impl Bubble {
         }
     }
 
-    /// Marks `word`, which was just put before `after` and the cursor.
-    pub fn mark(&mut self, word: &str, qh: &QueueHandle<Typist>) {
+    /// Marks `word`, which `edit` puts into the text `before` the cursor.
+    pub fn mark(&mut self, word: &str, before: &str, edit: &Edit, qh: &QueueHandle<Typist>) {
+        let text = format!("{}{}", &before[..before.len() - edit.delete], edit.insert);
+        let Some(at) = text.rfind(word).map(|i| i + word.len()) else { return };
         // What the app writes with isn't known; most text is about this wide for its height.
-        let width = self.measure(word, self.tall * 0.74);
-        self.shown = Shown::Line { since: Instant::now(), width };
+        let px = self.tall * 0.74;
+        let (width, away) = (self.measure(word, px), self.measure(&text[at..], px));
+        self.shown = Shown::Line { since: Instant::now(), word: word.into(), at, width, away };
         self.draw(qh);
+    }
+
+    /// The popup goes along with the cursor, so the line stays behind by what was typed since.
+    pub fn moved(&mut self, before: &str, qh: &QueueHandle<Typist>) {
+        let px = self.tall * 0.74;
+        let Shown::Line { word, at, .. } = &self.shown else { return };
+        // Until the word is there, or once the line is another one, there's nothing to measure by.
+        let Some(rest) = before.get(*at..).filter(|r| before[..*at].ends_with(word.as_str()) && !r.contains('\n')) else { return };
+        let now = self.measure(rest, px);
+        if let Shown::Line { away, .. } = &mut self.shown
+            && (*away - now).abs() > 0.5 {
+            *away = now;
+            self.draw(qh);
+        }
     }
 
     pub fn offer(&mut self, chips: Vec<Chip>, qh: &QueueHandle<Typist>) {
@@ -179,7 +197,7 @@ impl Bubble {
                 self.surface.commit();
                 self.spots.clear();
             }
-            Shown::Line { since, width } => {
+            Shown::Line { since, width, away, .. } => {
                 let t = (now - *since).as_secs_f64();
                 if t >= LINE || *width < 2.0 {
                     self.shown = Shown::Nothing;
@@ -205,8 +223,7 @@ impl Bubble {
                     cr.set_source_rgba(accent.r, accent.g, accent.b, 0.01);
                     let _ = cr.paint();
                 });
-                // The space after the word is about a fifth of its height.
-                self.sub.set_position(-(w as i32) - (self.tall * 0.2).round() as i32, 0);
+                self.sub.set_position(-(w as i32) - away.round() as i32, 0);
                 self.put(&self.line, image, qh);
                 self.put(&self.surface, speck, qh);
                 self.next = Some(if come < 1.0 || go < 1.0 { again } else { *since + Duration::from_secs_f64(LINE - LINE_OUT) }.max(again));
