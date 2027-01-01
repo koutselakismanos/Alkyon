@@ -126,7 +126,15 @@ fn local_files(text: &str) -> Vec<PathBuf> {
     data::uri_list(text)
         .into_iter()
         .filter_map(|uri| {
-            let file = gio::File::for_uri(uri);
+            let mut file = gio::File::for_uri(uri);
+            // Recent and the trash list files by an address of their own, which would be kept as
+            // a note: take the file it stands for.
+            if (file.has_uri_scheme("recent") || file.has_uri_scheme("trash"))
+                && let Ok(info) = file.query_info("standard::target-uri", gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE)
+                && let Some(target) = info.attribute_string("standard::target-uri")
+            {
+                file = gio::File::for_uri(&target);
+            }
             file.is_native()
                 .then(|| file.path())
                 .flatten()
