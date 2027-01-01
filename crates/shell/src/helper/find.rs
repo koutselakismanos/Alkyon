@@ -67,7 +67,7 @@ pub fn program(tool: Tool) -> Option<PathBuf> {
     let name = tool.command();
     let home = gtk::glib::home_dir();
     gtk::glib::find_program_in_path(name).or_else(|| {
-        let mut dirs: Vec<PathBuf> = [".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin"].iter().map(|d| home.join(d)).collect();
+        let mut dirs: Vec<PathBuf> = [".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".volta/bin", ".cargo/bin", ".local/share/pnpm", ".local/share/mise/shims"].iter().map(|d| home.join(d)).collect();
         if let Ok(list) = std::fs::read_dir(home.join(".nvm/versions/node")) {
             dirs.extend(list.flatten().map(|e| e.path().join("bin")));
         }
