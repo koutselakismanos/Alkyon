@@ -67,12 +67,10 @@ impl Look {
 /// One thing to pick: the key for it and what it says.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chip {
-    pub key: char,
+    pub key: String,
     pub text: String,
     /// The space bar takes this one as well.
     pub sure: bool,
-    /// Leaves the word as it is, which is said more quietly.
-    pub keep: bool,
 }
 
 enum Shown {
@@ -219,8 +217,8 @@ impl Bubble {
                 let Ok(cr) = cairo::Context::new(&blank) else { return };
                 let (mut x, mut spots, mut laid) = (EDGE + INSET, Vec::new(), Vec::new());
                 for chip in chips {
-                    let key = self.text(&cr, &chip.key.to_string(), 11.0, 560);
-                    let text = self.text(&cr, &chip.text, 14.0, if chip.keep { 420 } else { 480 });
+                    let key = self.text(&cr, &chip.key, 11.0, 560);
+                    let text = self.text(&cr, &chip.text, 14.0, 480);
                     let w = 9.0 + f64::from(key.pixel_size().0) + 6.0 + f64::from(text.pixel_size().0) + 11.0;
                     spots.push((x, w));
                     laid.push((chip, *spots.last().unwrap_or(&(0.0, 0.0))));
@@ -249,14 +247,14 @@ impl Bubble {
                     let _ = cr.fill();
                     for (i, (chip, (x, w))) in laid.iter().enumerate() {
                         let over = *hover == Some(i);
-                        let (ink, meta) = if chip.sure { (l.on_accent, l.on_accent) } else { (if chip.keep { l.meta } else { l.ink }, l.meta) };
+                        let (ink, meta) = if chip.sure { (l.on_accent, l.on_accent) } else { (l.ink, l.meta) };
                         if chip.sure || over {
                             if chip.sure { fill(l.accent, if over { 0.88 } else { 1.0 }) } else { fill(l.ink, 0.1) }
                             paint::rounded(cr, *x, TOP + INSET, *w, CHIP, (r - INSET).max(0.0));
                             let _ = cr.fill();
                         }
-                        let key = self.text(cr, &chip.key.to_string(), 11.0, 560);
-                        let text = self.text(cr, &chip.text, 14.0, if chip.keep { 420 } else { 480 });
+                        let key = self.text(cr, &chip.key, 11.0, 560);
+                        let text = self.text(cr, &chip.text, 14.0, 480);
                         let put = |t: &pango::Layout, x: f64| {
                             cr.move_to(x, TOP + (H - f64::from(t.pixel_size().1)) / 2.0);
                             paint::show(cr, t);

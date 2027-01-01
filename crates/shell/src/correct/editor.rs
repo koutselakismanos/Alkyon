@@ -46,30 +46,21 @@ pub struct Offer {
     at: usize,
 }
 
-/// What came of a number typed while there was something to pick.
-#[derive(Debug, PartialEq)]
-pub enum Picked {
-    Word(Edit, Option<usize>),
-    /// The word stays, now and later.
-    Keep(Edit, String),
-}
-
 impl Offer {
-    /// Whether `text` is what was there with one number typed at the cursor, and which.
+    /// Whether `text` is what was there with one number typed at the cursor, and which
+    /// pick that is. The one the space bar takes has no number.
     pub fn number(&self, text: &str, cursor: usize) -> Option<usize> {
         let (before, after) = text.split_at(cursor);
         let (rest, number) = before.char_indices().next_back().map(|(i, c)| (&before[..i], c))?;
         let same = cut(rest, &format!("{}{}", self.before, &self.word[..self.at])) && (after.starts_with(&format!("{}{}", &self.word[self.at..], self.after)));
-        same.then(|| number.to_digit(10)).flatten().map(|n| n as usize).filter(|n| (1..=self.picks.len() + 1).contains(n))
+        same.then(|| number.to_digit(10)).flatten().and_then(|n| (n as usize + usize::from(self.sure)).checked_sub(1)).filter(|i| (usize::from(self.sure)..self.picks.len()).contains(i))
     }
 
-    /// Takes the pick `n`, or the word itself for the number after the last one. `typed` is whether its number is in the text.
-    pub fn take(&self, n: usize, typed: bool) -> Option<Picked> {
-        let (delete, after) = (self.at + usize::from(typed), self.word.len() - self.at);
-        match n.checked_sub(1)? {
-            i if i == self.picks.len() => Some(Picked::Keep(Edit { delete: usize::from(typed), after: 0, insert: String::new() }, self.word.clone())),
-            i => Some(Picked::Word(Edit { delete, after, insert: self.picks.get(i)?.clone() }, self.layout.filter(|_| i == 0))),
-        }
+    /// Puts the pick at `i` in the word's place, and says which layout to go on with. `typed` is
+    /// whether its number is in the text.
+    pub fn take(&self, i: usize, typed: bool) -> Option<(Edit, Option<usize>)> {
+        let edit = Edit { delete: self.at + usize::from(typed), after: self.word.len() - self.at, insert: self.picks.get(i)?.clone() };
+        Some((edit, self.layout.filter(|_| i == 0)))
     }
 }
 
@@ -388,9 +379,8 @@ mod tests {
         let (at, text) = (text.find('|')?, text.replace('|', ""));
         let offer = offer(&text, at, &speller(), &all, 0)?;
         let typed = format!("{}{n}{}", &text[..at], &text[at..]);
-        assert_eq!(offer.number(&typed, at + 1), Some(n).filter(|n| (1..=offer.picks.len() + 1).contains(n)));
         assert_eq!(offer.number(&format!("{}x{}", &text[..at], &text[at..]), at + 1), None);
-        let (edit, layout) = match offer.take(n, true)? { Picked::Word(e, l) => (e, l), Picked::Keep(e, _) => (e, None) };
+        let (edit, layout) = offer.take(offer.number(&typed, at + 1)?, true)?;
         Some((format!("{}{}{}", &typed[..at + 1 - edit.delete], edit.insert, &typed[at + 1 + edit.after..]), layout))
     }
 
@@ -401,11 +391,14 @@ mod tests {
             return;
         }
         let says = |t: &str, n| pick(t, n).map(|p| p.0);
-        assert_eq!(says("open the windwo|", 1).as_deref(), Some("open the window"));
-        assert_eq!(says("open the win|dwo now", 1).as_deref(), Some("open the window now"));
-        let keep = offer("open the windwo", 15, &speller(), &[], 0).map_or(0, |o| o.picks.len() + 1);
-        assert_eq!(says("open the windwo|", keep).as_deref(), Some("open the windwo"));
+        // The space bar takes the first one here, so 1 is the one after it.
+        let first = offer("open the windwo", 15, &speller(), &[], 0);
+        let second = first.as_ref().filter(|o| o.sure && o.picks[0] == "window").and_then(|o| o.picks.get(1)).cloned();
+        assert!(first.is_some_and(|o| o.sure));
+        assert_eq!(says("open the windwo|", 1), second.as_ref().map(|w| format!("open the {w}")));
+        assert_eq!(says("open the win|dwo now", 1), second.map(|w| format!("open the {w} now")));
         assert_eq!(says("open the windwo|", 0), None);
+        assert!(says("τα λέμε ποτε|", 2).is_some_and(|t| t == "τα λέμε πότε" || t == "τα λέμε ποτέ"));
         assert_eq!(says("open the window|", 1), None);
         assert_eq!(says("open /the/windwo|", 1), None);
         assert_eq!(pick("kalhmera|", 1), Some(("καλημέρα".into(), Some(1))));

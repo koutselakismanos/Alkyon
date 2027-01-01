@@ -14,7 +14,7 @@ mod layout;
 mod words;
 
 use bubble::{Bubble, Chip, Look};
-use editor::{Edit, Editor, Offer, Picked};
+use editor::{Edit, Editor, Offer};
 use layout::Layout;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -234,11 +234,9 @@ impl Typist {
         let Some((text, cursor, _)) = &self.field.text else { return };
         let Some(offer) = editor::offer(text, *cursor, &self.speller, &self.layouts, self.layout) else { return };
         let Some(b) = &mut self.bubble else { return };
-        let mut chips: Vec<Chip> = offer.picks.iter().zip('1'..).enumerate()
-            .map(|(i, (w, key))| Chip { key, text: w.clone(), sure: i == 0 && offer.sure, keep: false }).collect();
-        // The next number, as 0 is a long way from the others.
-        let last = char::from(b'1' + offer.picks.len() as u8);
-        chips.push(Chip { key: last, text: "keep mine".into(), sure: false, keep: true });
+        // The one the space bar takes says so; the others have numbers.
+        let keys = offer.sure.then(|| "space".to_string()).into_iter().chain((1..).map(|n: u8| n.to_string()));
+        let chips: Vec<Chip> = offer.picks.iter().zip(keys).enumerate().map(|(i, (w, key))| Chip { key, text: w.clone(), sure: i == 0 && offer.sure }).collect();
         b.offer(chips, &self.qh);
         self.offer = Some(offer);
     }
@@ -250,19 +248,11 @@ impl Typist {
         }
     }
 
-    fn take(&mut self, picked: Picked) {
+    fn take(&mut self, (edit, layout): (Edit, Option<usize>)) {
         self.editor.forget();
-        match picked {
-            Picked::Word(edit, layout) => {
-                self.write(&edit);
-                if let Some(to) = layout {
-                    say(json!({ "flipped": to }));
-                }
-            }
-            Picked::Keep(edit, word) => {
-                if edit.delete > 0 { self.write(&edit) }
-                self.leave(&word);
-            }
+        self.write(&edit);
+        if let Some(to) = layout {
+            say(json!({ "flipped": to }));
         }
     }
 
@@ -302,7 +292,7 @@ impl Typist {
             return self.answer();
         }
         if let Some(offer) = offered
-            && let Some(picked) = offer.number(text, *cursor).and_then(|n| offer.take(n, true)) {
+            && let Some(picked) = offer.number(text, *cursor).and_then(|i| offer.take(i, true)) {
             return self.take(picked);
         }
         // Only once something was typed or the cursor moved, not for what a field starts with.
@@ -366,7 +356,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Typist {
             wl_pointer::Event::Leave { .. } => b.point(None, qh),
             wl_pointer::Event::Button { state, .. } if matches!(state.into_result(), Ok(wl_pointer::ButtonState::Released)) => {
                 let at = b.at(t.mouse.0, t.mouse.1);
-                let picked = t.offer.as_ref().zip(at).and_then(|(o, i)| o.take(i + 1, false));
+                let picked = t.offer.as_ref().zip(at).and_then(|(o, i)| o.take(i, false));
                 if let Some(picked) = picked {
                     t.close();
                     t.take(picked);
