@@ -932,6 +932,21 @@ pub fn set_layout(index: usize) -> bool {
     }
 }
 
+/// Takes Esc from the app in front, or gives it back. It also gives itself back once pressed, so
+/// it's never gone for longer than one press. niri has no keys that come and go.
+pub fn take_escape(on: bool) -> bool {
+    if which() != Wm::Hyprland {
+        return false;
+    }
+    let lua = if on {
+        let keep = crate::hyprconf::lua_str(&format!("{} key keep-word", crate::hyprconf::bin().join("digitctl").display()));
+        format!("if not digit_escape then digit_escape = hl.bind(\"ESCAPE\", function() digit_escape:set_enabled(false); hl.exec_cmd({keep}) end) end digit_escape:set_enabled(true)")
+    } else {
+        "if digit_escape then digit_escape:set_enabled(false) end".into()
+    };
+    hypr(&format!("eval {lua}")).is_some_and(|r| r.trim() == "ok")
+}
+
 #[cfg(test)]
 mod minimized_tests {
     use super::*;

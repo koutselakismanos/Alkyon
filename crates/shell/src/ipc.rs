@@ -300,6 +300,10 @@ async fn handle(app: &Rc<App>, words: &[String]) -> String {
                     crate::config::settings("overview", &app.cfg);
                     "ok".into()
                 }
+                "keep-word" => {
+                    crate::typing::keep();
+                    "ok".into()
+                }
                 "fix-language" => {
                     crate::typing::flip();
                     "ok".into()

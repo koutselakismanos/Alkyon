@@ -75,9 +75,13 @@ fn start(app: &Rc<App>) {
             if let Some(to) = v.get("flipped") {
                 switch(to.as_u64());
             }
+            if let Some(on) = v["offer"].as_bool() {
+                escape(on);
+            }
         }
         // It ended. Another input method has its place, the one of a shell just replaced for a
         // moment, or something went wrong; either way it's tried a few times more.
+        escape(false);
         if WORKER.with(|w| w.borrow_mut().take_if(|w| w.process == process).is_none()) {
             return;
         }
@@ -137,6 +141,35 @@ impl Drop for Pause {
             }
         });
     }
+}
+
+/// Esc is ours only while there are words to pick from, as the helper itself never gets the keys.
+fn escape(on: bool) {
+    // One after the other, so the last one counts.
+    thread_local!(static ORDER: RefCell<Option<std::sync::mpsc::Sender<bool>>> = const { RefCell::new(None) });
+    ORDER.with(|o| {
+        let mut o = o.borrow_mut();
+        let to = o.get_or_insert_with(|| {
+            let (to, from) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                // Nothing to take back before it was ever taken.
+                let mut had = false;
+                while let Ok(on) = from.recv() {
+                    if on != had {
+                        kit::wm::take_escape(on);
+                        had = on;
+                    }
+                }
+            });
+            to
+        });
+        let _ = to.send(on);
+    });
+}
+
+/// Esc was pressed at the words to pick from: what was typed stays.
+pub fn keep() {
+    tell(&json!({ "keep": true }));
 }
 
 /// The last words as they'd be in the other keyboard language, and that language from here on.

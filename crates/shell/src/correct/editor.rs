@@ -47,6 +47,10 @@ pub struct Offer {
 }
 
 impl Offer {
+    pub fn word(&self) -> &str {
+        &self.word
+    }
+
     /// Whether `text` is what was there with one number typed at the cursor, and which
     /// pick that is. The one the space bar takes has no number.
     pub fn number(&self, text: &str, cursor: usize) -> Option<usize> {

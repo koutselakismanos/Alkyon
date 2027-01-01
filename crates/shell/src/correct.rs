@@ -5,8 +5,9 @@
 //! fix was taken back, which is left alone from then on.
 //!
 //! It reads JSON lines: `{"fix", "sentences", "layouts"}` as settings, `{"allow"}` for the app in
-//! front, `{"look"}` for colours and `{"flip"}` with the layout in use. It answers `{"flipped": layout}`, where null says
-//! the app in front doesn't tell its text, and `{"busy": true}` when another input method runs.
+//! front, `{"look"}` for colours, `{"flip"}` with the layout in use and `{"keep"}` when Esc was pressed at
+//! the words to pick from. It answers `{"flipped": layout}`, where null says the app in front doesn't
+//! tell its text, `{"offer": shown}` and `{"busy": true}` when another input method runs.
 
 mod bubble;
 mod editor;
@@ -185,9 +186,21 @@ impl Typist {
             self.editor.forget();
             self.close();
         }
+        if v["keep"].as_bool() == Some(true) {
+            self.keep();
+        }
         if let Some(current) = v["flip"].as_u64() {
             self.layout = current as usize;
             say(json!({ "flipped": self.flip(current as usize) }));
+        }
+    }
+
+    /// The word at the cursor is meant as it is.
+    fn keep(&mut self) {
+        let word = self.offer.as_ref().map(|o| o.word().to_string());
+        self.close();
+        if let Some(word) = word {
+            self.leave(&word);
         }
     }
 
@@ -239,10 +252,14 @@ impl Typist {
         let chips: Vec<Chip> = offer.picks.iter().zip(keys).enumerate().map(|(i, (w, key))| Chip { key, text: w.clone(), sure: i == 0 && offer.sure }).collect();
         b.offer(chips, &self.qh);
         self.offer = Some(offer);
+        say(json!({ "offer": true }));
     }
 
     fn close(&mut self) {
-        (self.offer, self.rest) = (None, None);
+        self.rest = None;
+        if self.offer.take().is_some() {
+            say(json!({ "offer": false }));
+        }
         if let Some(b) = &mut self.bubble {
             b.close(&self.qh);
         }
@@ -277,7 +294,7 @@ impl Typist {
         let fresh = self.next.active && !self.field.active;
         let same = self.field.text == self.next.text;
         self.field = self.next.clone();
-        let offered = if same { None } else { let o = self.offer.take(); self.close(); o };
+        let offered = if same { None } else { let o = self.offer.clone(); self.close(); o };
         if fresh {
             self.editor.forget();
             let now = kit::typing::changed();
