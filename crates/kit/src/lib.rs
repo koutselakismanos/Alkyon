@@ -69,6 +69,7 @@ pub mod wm;
 pub mod winrules;
 pub mod xkb;
 pub mod terminal;
+pub mod tether;
 pub mod theme;
 
 /// Runs the test `name` in a process of its own, and says whether this is that process: GTK

@@ -134,7 +134,7 @@ impl View {
             let r = self.card_rect(0);
             draw::fill(s, &gsk::RoundedRect::from_rect(r.graphene(), self.card_corner(&r)), pal.ink_main.alpha(0.04));
             let name = if crate::share::scanning() { "Looking for devices…" } else { "No devices nearby" };
-            self.draw_card(s, &r, &Card { icon: "devices", picture: None, name, sub: "LocalSend · KDE Connect" }, pal.ink_meta, pal.ink_faint);
+            self.draw_card(s, &r, &Card { icon: "devices", picture: None, name, sub: "LocalSend · Tether" }, pal.ink_meta, pal.ink_faint);
         }
         for (i, d) in devices.iter().enumerate() {
             let r = self.card_rect(i);
@@ -235,7 +235,7 @@ mod tests {
     use super::*;
 
     fn phone() -> Via {
-        Via::KdeConnect { id: "phone".into() }
+        Via::Tether { fingerprint: "phone".into() }
     }
 
     #[test]

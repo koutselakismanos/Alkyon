@@ -8,7 +8,7 @@ use gtk::{gsk, pango, prelude::*};
 use kit::palette::{GREEN, Palette, RED};
 
 
-/// Device batteries, plus the phone's while KDE Connect reaches it.
+/// Device batteries, plus the phone's while Tether reaches it.
 pub fn list(app: &App) -> Vec<Gadget> {
     let mut list = app.gadgets.borrow().clone();
     // UPower can lag behind the kernel, so the laptop uses the same reading as the bar.
@@ -17,9 +17,10 @@ pub fn list(app: &App) -> Vec<Gadget> {
         list.insert(0, Gadget { path: "own".into(), id: "this-computer".into(), glyph: "laptop", name: "This Computer".into(), level: b.level, coarse: None, charging: b.powered(), own: true });
     }
     if let Some(p) = crate::phone::phone().filter(|p| p.reachable)
-        && let Some((level, charging)) = p.battery
+        && let Some(level) = p.battery
     {
-        list.push(crate::devices::Gadget { path: format!("kdeconnect:{}", p.id), id: format!("kdeconnect:{}", p.id), glyph: p.glyph(), name: p.name, level: level.clamp(0, 100) as u8, coarse: None, charging, own: false });
+        // An iPhone doesn't say whether it is charging.
+        list.push(crate::devices::Gadget { path: format!("tether:{}", p.id), id: format!("tether:{}", p.id), glyph: "smartphone", name: p.name, level: level.clamp(0, 100) as u8, coarse: None, charging: false, own: false });
     }
     list
 }

@@ -18,6 +18,7 @@ pub enum Peek {
     Mode { icon: &'static str, label: &'static str, on: bool },
     Osd { icon: &'static str, text: String, level: Option<f64> },
     Privacy { light: crate::privacy::Light, who: String },
+    Call { who: String },
 }
 
 impl Peek {
@@ -43,7 +44,7 @@ impl Peek {
     /// Short notices about the computer itself, which come down over a fullscreen app: what a
     /// key just changed, a low battery, and the microphone or screen being taken.
     pub fn over_fullscreen(&self) -> bool {
-        matches!(self, Peek::Volume { .. } | Peek::Osd { .. } | Peek::Mode { .. } | Peek::Battery { .. } | Peek::Privacy { .. })
+        matches!(self, Peek::Volume { .. } | Peek::Osd { .. } | Peek::Mode { .. } | Peek::Battery { .. } | Peek::Privacy { .. } | Peek::Call { .. })
     }
 
     pub fn priority(&self) -> i32 {
@@ -56,6 +57,7 @@ impl Peek {
             Peek::Mode { .. } => 70,
             Peek::Osd { .. } => 76,
             Peek::Privacy { .. } => 74,
+            Peek::Call { .. } => 85,
             Peek::Battery { .. } => 90,
             Peek::Device { .. } => 72,
             Peek::Output { .. } => 71,
@@ -73,6 +75,7 @@ impl Peek {
             Peek::Mode { .. } => 1600,
             Peek::Osd { .. } => 1400,
             Peek::Privacy { .. } => 2600,
+            Peek::Call { .. } => 12000,
             Peek::Battery { .. } => 4200,
             Peek::Device { .. } => 2600,
             Peek::Output { .. } => 2200,
@@ -89,6 +92,7 @@ impl Peek {
             Peek::Osd { level: Some(_), .. } => 108.0,
             Peek::Osd { .. } => 120.0,
             Peek::Privacy { .. } => 150.0,
+            Peek::Call { .. } => 190.0,
             Peek::Battery { device: Some(_), .. } => 150.0,
             Peek::Battery { .. } => 132.0,
             Peek::Device { .. } => 118.0,

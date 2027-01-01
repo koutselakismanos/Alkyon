@@ -588,12 +588,14 @@ impl Notch {
             }
             Some(Hot::PhoneAction(i)) => {
                 if let Some(a) = crate::phone::actions().get(i) {
-                    crate::phone::act(&app, a.0);
+                    crate::phone::act(a.0);
                 }
                 return;
             }
-            Some(Hot::PhoneSwitch) => {
-                crate::phone::switch(&app);
+            Some(Hot::PhoneCall(i, yes)) => {
+                if let Some(c) = crate::phone::calls().get(i) {
+                    crate::phone::answer(&c.path, yes);
+                }
                 return;
             }
             Some(Hot::PhoneDismiss(i)) => {

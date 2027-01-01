@@ -456,6 +456,11 @@ impl View {
                 self.text(s, light.label(), 15.0, REST, pal.ink_main, tx, mid, (l0 + left - tx).max(0.0), start);
                 self.text(s, who, 15.0, POINT, color.mix(pal.ink_main, 0.55), r0, mid, right, end);
             }
+            Head::Peek(Peek::Call { who }) => {
+                let tx = self.badge(s, l0, mid, 22.0, GREEN, "call", 14.0);
+                self.text(s, who, 15.0, POINT, pal.ink_main, tx, mid, (l0 + left - tx).max(0.0), start);
+                self.text(s, "Incoming", 14.0, REST, GREEN, r0, mid, right, end);
+            }
             Head::Peek(Peek::Note { text }) => {
                 self.text(s, text, 15.0, POINT, pal.ink_main, l0, mid, left, start);
             }
