@@ -73,7 +73,7 @@ fn action(b: &Bind, across: bool) -> Option<String> {
     let bin = bin();
     let exec = |cmd: String| format!("hl.dsp.exec_cmd({})", lua_str(&cmd));
     Some(match &b.act {
-        Act::Ctl(_) if b.id == "dictate" => "talk".into(),
+        Act::Ctl(_) if keybinds::TALKS.contains(&b.id.as_str()) => format!("talk.{}", b.id),
         Act::Ctl(args) => exec(format!("{} {args}", bin.join("digitctl").display())),
         Act::Run(cmd) => exec(format!("{}", bin.join(cmd).display())),
         Act::Shell(cmd) => exec(cmd.clone()),
@@ -183,22 +183,22 @@ fn follow_super(hints: bool) -> String {
     )
 }
 
-/// Speak to type listens while its keys are held, and types only once every key is let go: with
-/// Super still down, the letters it types would be shortcuts. Keys down for long before it starts
-/// don't count, as the release of one can get lost.
+/// Speak to type and the helper listen while their keys are held, and go on only once every key is
+/// let go: with Super still down, the letters it types would be shortcuts. Keys down for long
+/// before it starts don't count, as the release of one can get lost.
 fn follow_talk() -> String {
-    let exec = |arg: &str| format!("hl.exec_cmd({})", lua_str(&format!("{} key {arg}", bin().join("digitctl").display())));
+    let start = lua_str(&format!("{} key ", bin().join("digitctl").display()));
+    let each: String = keybinds::TALKS.iter().map(|id| format!("        {id} = function() begin(\"{id}\") end,\n")).collect();
     format!(
-        "-- Speak to type: says when its keys go down, and when every key is up again.\n\
+        "-- Speak to type and the helper: says when their keys go down, and when every key is up again.\n\
          local talk\n\
-         do\n    local down, talking = {{}}, false\n    \
+         do\n    local down, talking = {{}}, nil\n    \
+         local function say(what)\n        hl.exec_cmd({start} .. what)\n    end\n    \
          hl.on(\"input.keyboard.key\", function(code, _, state)\n        \
          if state == 0 then\n            down[code] = nil\n        elseif not down[code] then\n            down[code] = os.time()\n        end\n        \
-         if talking and next(down) == nil then\n            talking = false\n            {}\n        end\n    end)\n    \
-         talk = function()\n        for code, since in pairs(down) do\n            if os.time() - since > 30 then\n                down[code] = nil\n            end\n        end\n        \
-         talking = true\n        {}\n    end\nend\n\n",
-        exec("dictate-up"),
-        exec("dictate-down"),
+         if talking and next(down) == nil then\n            say(talking .. \"-up\")\n            talking = nil\n        end\n    end)\n    \
+         local function begin(what)\n        for code, since in pairs(down) do\n            if os.time() - since > 30 then\n                down[code] = nil\n            end\n        end\n        \
+         talking = what\n        say(what .. \"-down\")\n    end\n    talk = {{\n{each}    }}\nend\n\n",
     )
 }
 
@@ -255,7 +255,7 @@ fn render_keybinds_with(binds: &[Bind], across: bool, hints: bool) -> String {
     if hints || tapped {
         out.push_str(&follow_super(hints));
     }
-    if binds.iter().any(|b| b.id == "dictate" && !b.keys.trim().is_empty()) {
+    if binds.iter().any(|b| keybinds::TALKS.contains(&b.id.as_str()) && !b.keys.trim().is_empty()) {
         out.push_str(&follow_talk());
     }
     // A saved override keeps its keys if a new default lands on the same combination.
@@ -968,12 +968,12 @@ mod tests {
         let script = format!(
             "local said, key = {{}}, nil\n\
              hl = {{ exec_cmd = function(c) said[#said + 1] = c:match(\"key (%S+)$\") end, on = function(_, f) key = f end }}\n\
-             {}key(133, 0, 1)\nkey(28, 0, 1)\ntalk()\nkey(28, 0, 0)\nsaid[#said + 1] = \"held\"\nkey(133, 0, 0)\nkey(40, 0, 1)\nkey(40, 0, 0)\nprint(table.concat(said, \" \"))",
+             {}key(133, 0, 1)\nkey(28, 0, 1)\ntalk.dictate()\nkey(28, 0, 0)\nsaid[#said + 1] = \"held\"\nkey(133, 0, 0)\nkey(40, 0, 1)\nkey(40, 0, 0)\ntalk.helper()\nkey(40, 0, 1)\nkey(40, 0, 0)\nprint(table.concat(said, \" \"))",
             follow_talk(),
         );
         let output = Command::new("lua").args(["-e", &script]).output().unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "dictate-down held dictate-up");
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "dictate-down held dictate-up helper-down helper-up");
     }
 
     #[test]

@@ -9,7 +9,7 @@ use std::ffi::OsStr;
 use std::time::Duration;
 
 const LIMIT: Duration = Duration::from_secs(90);
-const CHAT: &str = "http://127.0.0.1:11434/api/chat";
+pub const CHAT: &str = "http://127.0.0.1:11434/api/chat";
 const LOAD: &str = "http://127.0.0.1:11434/api/generate";
 /// Loading and asking must agree on it, or Ollama loads the model a second time.
 const CONTEXT: u32 = 2048;
@@ -49,7 +49,7 @@ fn failed(why: &str) -> Trouble {
     Trouble::Failed(why.trim().lines().next().unwrap_or("").chars().take(160).collect())
 }
 
-fn curl(url: &str) -> [&OsStr; 14] {
+pub fn curl(url: &str) -> [&OsStr; 14] {
     ["curl", "-sS", "-N", "--max-time", "90", "--noproxy", "127.0.0.1", "-H", "Content-Type: application/json", "--data-binary", "@-", "-w", "\\n", url]
         .map(OsStr::new)
 }

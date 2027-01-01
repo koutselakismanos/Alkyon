@@ -1,6 +1,7 @@
 pub mod app_themes;
 pub mod ask;
 pub mod barhide;
+pub mod helper;
 pub mod hidden;
 pub mod players;
 pub mod qt_colors;
