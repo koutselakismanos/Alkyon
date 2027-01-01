@@ -19,13 +19,15 @@ mod stack;
 const LIFT: f64 = 8.0;
 const MENU_W: f64 = 260.0;
 const ROW: f64 = 34.0;
-/// The icon's menu: its inset, header, the volume capsule's row and the space between groups.
+/// The icon's menu: its inset, header, the volume row and the space between groups.
 const EDGE: f64 = 6.0;
 const HEADER: f64 = 44.0;
 const SLIDER: f64 = 44.0;
-const KNOB: f64 = crate::level::H;
+const KNOB: f64 = 36.0;
 const GROUP: f64 = 11.0;
 const CAPSULE_X: f64 = 10.0;
+/// The volume line's left edge and length: past the speaker, short of the percentage.
+const TRACK: (f64, f64) = (CAPSULE_X + 50.0, MENU_W - 2.0 * CAPSULE_X - 98.0);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Side {
@@ -2478,8 +2480,7 @@ fn show_menu(st: &Shared, i: usize, sound: Vec<Channel>) {
 
 /// Where a pointer at `x` puts the volume: the fill's round end follows it.
 fn slider_level(x: f64) -> f64 {
-    let (from, length) = crate::level::travel(CAPSULE_X, MENU_W - 2.0 * CAPSULE_X, KNOB);
-    ((x - from) / length).clamp(0.0, 1.0)
+    ((x - TRACK.0) / TRACK.1).clamp(0.0, 1.0)
 }
 
 /// Mutes the app, or gives it its sound back.
@@ -2712,21 +2713,26 @@ impl Menu {
         s.pop();
     }
 
-    /// A thick capsule filled to the app's level: drag it, or press the speaker to mute.
+    /// Control Center's volume bar: the speaker mutes, the thin line drags.
     fn draw_volume(&self, s: &gtk::Snapshot, app: &App, i: usize, mid: f64, now: i64) {
+        let pal = app.glass_at(now);
+        let cfg = &app.cfg;
         let level = self.sound.iter().map(|c| c.level).fold(0.0, f64::max).clamp(0.0, 1.0);
         let muted = self.sound.iter().all(|c| c.muted);
-        crate::level::draw(s, &self.paint, &app.cfg, &app.glass_at(now), crate::level::Bar {
-            x: CAPSULE_X,
-            w: MENU_W - 2.0 * CAPSULE_X,
-            mid,
-            h: KNOB,
-            level,
-            icon: crate::level::speaker(level, muted),
-            muted: f64::from(u8::from(muted)),
-            lit: self.feel.glow(i, now),
-            give: 1.0,
-        });
+        let speaker = if muted { "volume_off" } else if level < 0.01 { "volume_mute" } else if level < 0.5 { "volume_down" } else { "volume_up" };
+        let (mx, lit) = (CAPSULE_X + KNOB / 2.0, self.feel.glow(i, now));
+        draw::fill(s, &draw::round(CAPSULE_X, mid - KNOB / 2.0, KNOB, KNOB, KNOB / 2.0), pal.tile(0.06 + 0.06 * lit));
+        draw::icon(s, &self.paint, cfg, speaker, 20.0, true, if muted { pal.ink_meta } else { pal.ink_main }, mx, mid);
+        let (sx, sw) = TRACK;
+        draw::fill(s, &draw::round(sx, mid - 3.0, sw, 6.0, 3.0), pal.ink_main.alpha(0.15));
+        let ink = if muted { pal.ink_meta } else { pal.accent };
+        // Muted, it runs dry; the knob keeps the level it comes back to.
+        if !muted && level > 0.0 {
+            draw::fill(s, &draw::round(sx, mid - 3.0, (sw * level).max(6.0), 6.0, 3.0), ink);
+        }
+        let r = if self.grab || self.hover == Some(i) { 9.0 } else { 7.0 };
+        draw::fill(s, &draw::round(sx + sw * level - r, mid - r, 2.0 * r, 2.0 * r, r), ink);
+        draw::text(s, &self.paint, cfg, &format!("{:.0}%", level * 100.0), 13.0, Face::Number(500), pal.ink_meta, sx + sw + 8.0, mid, 40.0, pango::Alignment::Right);
     }
 }
 
@@ -2735,7 +2741,7 @@ mod menu_tests {
     use super::*;
 
     #[test]
-    fn menu_rows_never_overlap_and_the_capsule_reaches_both_ends() {
+    fn menu_rows_never_overlap_and_the_slider_reaches_both_ends() {
         let rows = vec![("a".to_string(), Act::Volume, false), ("b".into(), Act::Pin, false), ("c".into(), Act::Quit(Vec::new()), true)];
         let p = places(&rows);
         assert!(p.windows(2).all(|w| w[0].0 + w[0].1 + GROUP == w[1].0));
