@@ -1,10 +1,13 @@
-//! The helper: a kingfisher that sits on the desktop and passes what you say on to the Claude Code
-//! or Codex project you mean. Hold its keys and talk, or click it and talk or type. A question goes
-//! off at once to a copy of the project's conversation that can only read; anything else is shown
-//! first. Answers and permissions come back to its bubble, and only a click there allows anything.
+//! The helper: a kingfisher that sits on the desktop and leads your Claude Code and Codex projects.
+//! Hold its keys and talk, or click it and talk or type. What plainly goes to one project goes
+//! there; for the rest it has Claude or Codex decide which projects to ask or tell what, and puts
+//! together what they bring back (see [`lead`]). A question goes off at once to a copy of the
+//! project's conversation that can only read; anything else waits a moment in which it can be
+//! stopped. Permissions come to its bubble, and only a click there allows anything.
 
 mod bird;
 mod find;
+mod lead;
 mod link;
 
 use crate::app::App;
@@ -30,6 +33,8 @@ const WIDTH: i32 = 380;
 const EDGE: i32 = 36;
 const GAP: i32 = 4;
 const SIDE: i32 = 20;
+/// The menu bar's room, which the bird stays out of.
+const TOP: i32 = 44;
 /// The height an answer or a permission can take before it scrolls.
 const TALL: i32 = 260;
 
@@ -42,6 +47,10 @@ const RECENT: Duration = Duration::from_secs(600);
 /// A permission that has just come up can't be allowed yet, as the click may have been for
 /// something else.
 const LOOK_FIRST: Duration = Duration::from_millis(700);
+/// How long something that isn't only a question is shown before it goes off by itself.
+const MOMENT: Duration = Duration::from_secs(4);
+/// Most of the last exchanges the lead hears about.
+const BEFORE: usize = 3;
 /// How often other Claude sessions are asked whether they wait for someone.
 const ROUND: u32 = 20;
 /// Most conversations kept in the list.
@@ -69,6 +78,41 @@ struct Job {
     seen: bool,
 }
 
+/// A project's part in something the lead does.
+struct Part {
+    project: Project,
+    asks: bool,
+    text: String,
+    /// Its job, once it's sent.
+    job: Option<u64>,
+    came: Option<Result<String, String>>,
+}
+
+enum At {
+    Deciding,
+    /// The parts that aren't sent yet go off when the moment is over, or at "Send".
+    Ready,
+    Working,
+    Done,
+    Stopped,
+    Trouble(String),
+}
+
+/// One thing said that the lead takes care of.
+struct Task {
+    id: u64,
+    said: String,
+    projects: Vec<Project>,
+    parts: Vec<Part>,
+    again: bool,
+    rounds: usize,
+    reply: String,
+    at: At,
+    seen: bool,
+    /// The lead at work on it; ending that ends its process.
+    run: Option<glib::JoinHandle<()>>,
+}
+
 #[derive(Clone)]
 enum View {
     Home,
@@ -78,6 +122,7 @@ enum View {
     Choose { text: String, asks: bool, list: Vec<Project> },
     Ready { text: String, asks: bool, project: Project },
     Job(u64),
+    Task(u64),
     Trouble(String),
 }
 
@@ -120,6 +165,9 @@ struct Helper {
     css: gtk::CssProvider,
     view: RefCell<View>,
     jobs: RefCell<Vec<Job>>,
+    tasks: RefCell<Vec<Task>>,
+    /// What was said and answered lately, for what "it" means next.
+    before: RefCell<Vec<(String, String, Instant)>>,
     next: Cell<u64>,
     projects: RefCell<Vec<Project>>,
     /// A project picked from the list, for what is said next.
@@ -156,7 +204,7 @@ fn helper(app: &Rc<App>) -> Rc<Helper> {
     }
     let h = Rc::new(Helper {
         app: app.clone(), css,
-        bird: RefCell::default(), bubble: RefCell::default(), view: RefCell::new(View::Home), jobs: RefCell::default(),
+        bird: RefCell::default(), bubble: RefCell::default(), view: RefCell::new(View::Home), jobs: RefCell::default(), tasks: RefCell::default(), before: RefCell::default(),
         next: Cell::new(1), projects: RefCell::default(), aim: RefCell::default(), last: RefCell::default(),
         take: Cell::new(0), began: Cell::new(Instant::now()), voice: Cell::new(None), held: Cell::new(false), waiting: Cell::new(0),
         motion: RefCell::default(), idle: RefCell::default(), watch: RefCell::default(),
@@ -224,13 +272,17 @@ pub fn command(app: &Rc<App>, words: &[String]) -> String {
         "status" => {
             let view = match &*h.view.borrow() {
                 View::Home => "home", View::Listening => "listening", View::Finding => "finding", View::Choose { .. } => "choose",
-                View::Ready { .. } => "ready", View::Job(_) => "project", View::Trouble(_) => "trouble",
+                View::Ready { .. } => "ready", View::Job(_) => "project", View::Task(_) => "task", View::Trouble(_) => "trouble",
             };
             let jobs: Vec<_> = h.jobs.borrow().iter().map(|j| serde_json::json!({
                 "project": j.project.name, "tool": j.project.tool.name(), "question": j.asks, "needs_you": !j.permits.is_empty(), "text": j.text,
                 "state": match &j.stage { Stage::Working => "working", Stage::Done => "done", Stage::SignedOut => "signed out", Stage::Trouble(_) => "trouble" },
             })).collect();
-            return serde_json::json!({ "open": h.is_open(), "view": view, "jobs": jobs, "waiting": h.waiting.get() }).to_string();
+            let tasks: Vec<_> = h.tasks.borrow().iter().map(|t| serde_json::json!({
+                "said": t.said, "reply": t.reply, "projects": t.parts.iter().map(|p| &p.project.name).collect::<Vec<_>>(),
+                "state": match &t.at { At::Deciding => "deciding", At::Ready => "ready", At::Working => "working", At::Done => "done", At::Stopped => "stopped", At::Trouble(_) => "trouble" },
+            })).collect();
+            return serde_json::json!({ "open": h.is_open(), "view": view, "jobs": jobs, "tasks": tasks, "waiting": h.waiting.get() }).to_string();
         }
         _ => return "helper show | hide | talk | say <words> | status".into(),
     }
@@ -281,6 +333,8 @@ fn line(text: &str, class: &str) -> gtk::Label {
     let l = gtk::Label::new(Some(text));
     l.set_xalign(0.0);
     l.set_ellipsize(pango::EllipsizeMode::End);
+    // It gets the room there is and never asks for more, which would widen the bubble.
+    l.set_max_width_chars(44);
     l.add_css_class(class);
     l
 }
@@ -392,7 +446,7 @@ impl Helper {
         let low = f64::from(crate::dock::room(&kit::screens::name(&monitor))[2] + 8);
         let at = (
             f64::from(SIDE) + x * f64::from(size.0 - NEST - 2 * SIDE),
-            low + y * (f64::from(size.1 - NEST - 60) - low).max(0.0),
+            low + y * (f64::from(size.1 - NEST - TOP) - low).max(0.0),
         );
         window.set_margin(Edge::Left, at.0 as i32);
         window.set_margin(Edge::Bottom, at.1 as i32);
@@ -434,7 +488,7 @@ impl Helper {
             let Some(bird) = bird.as_ref() else { return };
             // The window moves along, so each offset is what is left to go.
             let (x, y) = bird.at.get();
-            let at = ((x + dx).clamp(0.0, f64::from(bird.size.0 - NEST)), (y - dy).clamp(0.0, f64::from(bird.size.1 - NEST)));
+            let at = ((x + dx).clamp(0.0, f64::from(bird.size.0 - NEST)), (y - dy).clamp(0.0, f64::from(bird.size.1 - NEST - TOP)));
             bird.at.set(at);
             bird.window.set_margin(Edge::Left, at.0 as i32);
             bird.window.set_margin(Edge::Bottom, at.1 as i32);
@@ -453,7 +507,7 @@ impl Helper {
             let (x, y) = bird.at.get();
             let part = |v: f64, from: f64, free: f64| ((v - from) / free.max(1.0)).clamp(0.0, 1.0);
             let low = f64::from(crate::dock::room(&bird.window.monitor().map(|m| kit::screens::name(&m)).unwrap_or_default())[2] + 8);
-            let text = format!("{:.4} {:.4}\n", part(x, f64::from(SIDE), f64::from(bird.size.0 - NEST - 2 * SIDE)), part(y, low, f64::from(bird.size.1 - NEST - 60) - low));
+            let text = format!("{:.4} {:.4}\n", part(x, f64::from(SIDE), f64::from(bird.size.0 - NEST - 2 * SIDE)), part(y, low, f64::from(bird.size.1 - NEST - TOP) - low));
             let _ = kit::atomic::write(&place_file(), text.as_bytes());
             bird.paint.queue_draw();
         });
@@ -540,7 +594,7 @@ impl Helper {
     /// A blink or a look around every few seconds; it stands still in between, as drawing it
     /// all the time would keep the computer awake for nothing.
     fn flutter(self: &Rc<Self>) {
-        let busy = self.jobs.borrow().iter().any(|j| matches!(j.stage, Stage::Working));
+        let busy = self.jobs.borrow().iter().any(|j| matches!(j.stage, Stage::Working)) || self.tasks.borrow().iter().any(|t| matches!(t.at, At::Deciding));
         let wait = if busy { 1100 } else { 3200 + u64::from(glib::random_int_range(0, 3200).unsigned_abs()) };
         let weak = Rc::downgrade(self);
         let id = glib::timeout_add_local_once(Duration::from_millis(wait), move || {
@@ -615,7 +669,7 @@ impl Helper {
         drop(c);
         let jobs = self.jobs.borrow();
         let needs = jobs.iter().filter(|j| !j.permits.is_empty()).count() + self.waiting.get();
-        let fresh = jobs.iter().any(|j| !j.seen && !matches!(j.stage, Stage::Working));
+        let fresh = jobs.iter().any(|j| !j.seen && !matches!(j.stage, Stage::Working)) || self.tasks.borrow().iter().any(|t| !t.seen);
         let bx = if left { w - 22.0 } else { 22.0 };
         if needs > 0 {
             draw::fill(s, &draw::round(bx - 10.0, 10.0, 20.0, 20.0, 10.0), kit::palette::RED);
@@ -633,8 +687,10 @@ impl Helper {
 
     fn home(self: &Rc<Self>) {
         // What wants the user most comes first.
-        let job = self.jobs.borrow().iter().rev().find(|j| !j.permits.is_empty()).or(self.jobs.borrow().iter().rev().find(|j| !j.seen)).map(|j| j.id);
-        self.show(job.map_or(View::Home, View::Job), true);
+        let needs = self.jobs.borrow().iter().rev().find(|j| !j.permits.is_empty()).map(|j| View::Job(j.id));
+        let task = || self.tasks.borrow().iter().rev().find(|t| !t.seen).map(|t| View::Task(t.id));
+        let job = || self.jobs.borrow().iter().rev().find(|j| !j.seen).map(|j| View::Job(j.id));
+        self.show(needs.or_else(task).or_else(job).unwrap_or(View::Home), true);
         self.refresh();
     }
 
@@ -662,6 +718,11 @@ impl Helper {
         if let View::Job(id) = view && let Some(j) = self.jobs.borrow_mut().iter_mut().find(|j| j.id == id) {
             j.seen = true;
         }
+        if let View::Task(id) = view && let Some(t) = self.tasks.borrow_mut().iter_mut().find(|t| t.id == id) {
+            t.seen = true;
+        }
+        // What was about to go off goes only while it's in sight.
+        self.hold(if let View::Task(id) = view { Some(id) } else { None });
         *self.view.borrow_mut() = view;
         let opening = self.bubble.borrow().is_none();
         if opening { self.build(); }
@@ -689,6 +750,7 @@ impl Helper {
         dictate::never_mind();
         self.take.set(self.take.get() + 1);
         self.aim.borrow_mut().take();
+        self.hold(None);
         let Some(b) = self.bubble.borrow_mut().take() else { return };
         b.window.set_keyboard_mode(KeyboardMode::None);
         let window = b.window.clone();
@@ -734,6 +796,7 @@ impl Helper {
             let view = h.view.borrow().clone();
             match view {
                 View::Ready { text: said, asks, project } if text.is_empty() => h.start(project, asks, said),
+                View::Task(id) if text.is_empty() => h.send(id),
                 _ if text.is_empty() => {}
                 _ => h.hear(text),
             }
@@ -750,7 +813,7 @@ impl Helper {
         card.append(&foot);
         holder.append(&card);
         root.append(&holder);
-        window.set_child(Some(&root));
+        crate::blur::glass(&window, &root);
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = Rc::downgrade(self);
@@ -812,10 +875,18 @@ impl Helper {
         }
     }
 
+    /// Back from a project goes to what it's a part of.
+    fn owner(&self, job: u64) -> Option<u64> {
+        self.tasks.borrow().iter().rev().find(|t| t.parts.iter().any(|p| p.job == Some(job))).map(|t| t.id)
+    }
+
     fn head(self: &Rc<Self>, body: &gtk::Box, title: &str, badge: Option<Tool>, back: bool) {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         if back {
-            let b = round("arrow_back", "All projects", self.act(|h| h.show(View::Home, true)));
+            let b = round("arrow_back", "Back", self.act(|h| {
+                let task = if let View::Job(id) = *h.view.borrow() { h.owner(id) } else { None };
+                h.show(task.map_or(View::Home, View::Task), true);
+            }));
             b.add_css_class("small");
             row.append(&b);
         }
@@ -865,7 +936,7 @@ impl Helper {
         b.status.take();
         let view = self.view.borrow().clone();
         let body = &b.body;
-        let mut hint = "Ask or tell a project…".to_string();
+        let mut hint = "What do you want done?".to_string();
         match &view {
             View::Home => {
                 let aim = self.aim.borrow().clone();
@@ -880,15 +951,13 @@ impl Helper {
             }
             View::Listening => {
                 self.head(body, "Listening…", None, false);
-                let l = label("Say which project and what you want", "hp-words");
+                let l = label("Say what you want done or want to know", "hp-words");
                 l.add_css_class("faint");
                 body.append(&l);
                 *b.live.borrow_mut() = Some(l);
             }
             View::Finding => {
-                let words = b.live.borrow().as_ref().map(|l| l.text().to_string());
                 self.head(body, "One moment…", None, false);
-                if let Some(words) = words { body.append(&label(&words, "hp-words")); }
             }
             View::Choose { text, asks, list } => {
                 self.head(body, "Which project?", None, false);
@@ -896,9 +965,9 @@ impl Helper {
                 let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
                 for p in list {
                     let (text, asks, project) = (text.clone(), *asks, p.clone());
-                    let direct = kit::helper::direct(&crate::config::table());
                     rows.append(&self.project_row(&p.name, &p.title, p.tool.name(), dot(p), self.act(move |h| {
-                        if asks && direct { h.start(project.clone(), true, text.clone()) } else { h.show(View::Ready { text: text.clone(), asks, project: project.clone() }, true) }
+                        // Picking it is the decision, so nothing waits for a second one.
+                        h.start(project.clone(), asks, text.clone());
                     })));
                 }
                 body.append(&scrolled(&rows));
@@ -919,6 +988,11 @@ impl Helper {
                 row.append(&button("Another project", "", self.act(move |h| h.choose(t.clone(), a))));
                 body.append(&row);
                 hint = "Or say it differently…".into();
+            }
+            View::Task(id) => {
+                let tasks = self.tasks.borrow();
+                if let Some(t) = tasks.iter().find(|t| t.id == *id) { self.task(body, t); }
+                hint = "Say what's next…".into();
             }
             View::Job(id) => {
                 let jobs = self.jobs.borrow();
@@ -947,6 +1021,19 @@ impl Helper {
     fn list(self: &Rc<Self>, body: &gtk::Box) {
         let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let jobs = self.jobs.borrow();
+        for t in self.tasks.borrow().iter().rev().take(2) {
+            let id = t.id;
+            let needs = jobs.iter().any(|j| !j.permits.is_empty() && t.parts.iter().any(|p| p.job == Some(j.id)));
+            let (dot, sub) = match &t.at {
+                _ if needs => ("waiting", "Needs your permission".to_string()),
+                At::Deciding | At::Working => ("working", "Working on it".into()),
+                At::Ready => ("waiting", "Not sent yet".into()),
+                At::Done => (if t.seen { "" } else { "done" }, short(&t.reply, 90)),
+                At::Stopped => ("", "Stopped".into()),
+                At::Trouble(why) => ("waiting", why.clone()),
+            };
+            rows.append(&self.project_row(&short(&t.said, 60), &sub, "Task", dot, self.act(move |h| h.show(View::Task(id), true))));
+        }
         for j in jobs.iter().rev() {
             let id = j.id;
             let (dot, sub) = match &j.stage {
@@ -983,6 +1070,79 @@ impl Helper {
         }
     }
 
+    /// What the lead is at, with a row for each project it uses.
+    fn task(self: &Rc<Self>, body: &gtk::Box, t: &Task) {
+        let id = t.id;
+        let title = match &t.at {
+            At::Deciding if t.parts.is_empty() => "Choosing the projects…",
+            At::Deciding => "Deciding what's next…",
+            At::Ready => "I'll send this",
+            At::Working => "Working on it…",
+            At::Done => "Here's what I have",
+            At::Stopped => "Stopped",
+            At::Trouble(_) => "That didn't work",
+        };
+        self.head(body, title, None, true);
+        body.append(&line(&t.said, "hp-said"));
+        if !t.reply.is_empty() {
+            let answer = label(&t.reply, "hp-answer");
+            answer.set_selectable(true);
+            answer.set_can_focus(false);
+            body.append(&scrolled(&answer));
+        }
+        if let At::Trouble(why) = &t.at { body.append(&label(why, "hp-risk")); }
+        let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let jobs = self.jobs.borrow();
+        for p in &t.parts {
+            let job = p.job.and_then(|id| jobs.iter().find(|j| j.id == id));
+            let (dot, sub) = match (&p.came, job) {
+                (Some(Ok(text)), _) => ("done", text.clone()),
+                (Some(Err(why)), _) => ("waiting", why.clone()),
+                (None, Some(j)) if !j.permits.is_empty() => ("waiting", "Needs your permission".into()),
+                (None, Some(j)) => ("working", if j.doing.is_empty() { p.text.clone() } else { j.doing.clone() }),
+                (None, None) => ("", p.text.clone()),
+            };
+            if matches!(t.at, At::Ready) && p.job.is_none() {
+                // All of what will be said, as this is the moment to stop it.
+                let part = gtk::Box::new(gtk::Orientation::Vertical, 4);
+                let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+                top.append(&line(&p.project.name, "hp-title"));
+                top.append(&line(p.project.tool.name(), "hp-badge"));
+                part.append(&top);
+                part.append(&label(&p.text, "hp-detail"));
+                part.append(&label(match (p.asks, p.project.open) {
+                    (true, _) => "Only reads",
+                    (false, true) => "May change things, in a copy of its open conversation",
+                    (false, false) => "May change things, and asks you where it needs permission",
+                }, "hp-meta"));
+                part.set_margin_bottom(6);
+                rows.append(&part);
+                continue;
+            }
+            let to = p.job;
+            rows.append(&self.project_row(&p.project.name, &short(&crate::ask::plain(&sub), 120), p.project.tool.name(), dot, self.act(move |h| {
+                if let Some(job) = to.filter(|id| h.jobs.borrow().iter().any(|j| j.id == *id)) { h.show(View::Job(job), true); }
+            })));
+        }
+        if rows.first_child().is_some() { body.append(&scrolled(&rows)); }
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        match t.at {
+            At::Ready => {
+                let auto = kit::helper::auto(&crate::config::table());
+                row.append(&button(if auto { "Send now" } else { "Send" }, "accent", self.act(move |h| h.send(id))));
+                row.append(&button("Stop", "", self.act(move |h| h.halt(id))));
+                if auto {
+                    let l = line("Goes by itself in a moment", "hp-meta");
+                    l.set_valign(gtk::Align::Center);
+                    row.append(&l);
+                }
+            }
+            At::Deciding | At::Working => row.append(&button("Stop", "", self.act(move |h| h.halt(id)))),
+            _ => return,
+        }
+        body.append(&row);
+    }
+
     fn job(self: &Rc<Self>, b: &Bubble, j: &Job) {
         let body = &b.body;
         let id = j.id;
@@ -1005,7 +1165,9 @@ impl Helper {
         answer.set_selectable(true);
         answer.set_can_focus(false);
         answer.set_visible(!text.is_empty());
-        body.append(&scrolled(&answer));
+        let scroll = scrolled(&answer);
+        answer.bind_property("visible", &scroll, "visible").sync_create().build();
+        body.append(&scroll);
         *b.live.borrow_mut() = Some(answer);
         match &j.stage {
             Stage::Working => {
@@ -1099,7 +1261,9 @@ impl Helper {
             View::Job(id) => self.jobs.borrow().iter().find(|j| j.id == *id).map(|j| j.project.clone()),
             _ => None,
         };
-        let aim = self.aim.borrow_mut().take().or(on).or_else(|| self.last.borrow().as_ref().filter(|(_, at)| at.elapsed() < RECENT).map(|(p, _)| p.clone()));
+        // The project on screen is meant unless another is named.
+        let picked = self.aim.borrow_mut().take().or(on);
+        self.hold(None);
         *self.view.borrow_mut() = View::Finding;
         let (h, ours, take) = (self.clone(), self.ours(), self.take.get());
         glib::spawn_future_local(async move {
@@ -1111,25 +1275,240 @@ impl Helper {
             if list.is_empty() {
                 return h.show(View::Trouble("There are no Claude Code or Codex projects on this computer yet".into()), false);
             }
-            let asks = find::asks(&text);
             let same = |p: &Project| list.iter().find(|q| q.tool == p.tool && q.dir == p.dir).cloned();
-            let project = match find::meant(&text, &list) {
-                Meant::One(at) => list[at].clone(),
-                Meant::Some(few) => match aim.as_ref().filter(|a| few.iter().any(|i| list[*i].tool == a.tool && list[*i].dir == a.dir)).and_then(same) {
-                    Some(p) => p,
-                    None => return h.show(View::Choose { text, asks, list: few.into_iter().map(|i| list[i].clone()).collect() }, true),
-                },
-                Meant::None => match aim.as_ref().and_then(same) {
-                    Some(p) => p,
-                    None => return h.choose(text, asks),
-                },
-            };
-            if asks && kit::helper::direct(&crate::config::table()) {
-                h.start(project, true, text);
-            } else {
-                h.show(View::Ready { text, asks, project }, true);
+            let (named, picked) = (find::plainly(&text, &list).map(|i| list[i].clone()), picked.as_ref().and_then(same));
+            match named.or(if find::meant(&text, &list) == Meant::None { picked } else { None }) {
+                Some(project) => {
+                    let asks = find::asks(&text);
+                    h.take_on(text, list, vec![Part { project, asks, text: String::new(), job: None, came: None }]);
+                }
+                None => h.take_on(text, list, Vec::new()),
             }
         });
+    }
+
+    /// Takes care of `text`: with `parts` decided already, or else has the lead decide.
+    fn take_on(self: &Rc<Self>, text: String, projects: Vec<Project>, mut parts: Vec<Part>) {
+        let id = self.next.get();
+        self.next.set(id + 1);
+        for p in &mut parts { p.text.clone_from(&text); }
+        let auto = kit::helper::auto(&crate::config::table());
+        if let [p] = parts.as_slice() && p.asks && auto {
+            return self.start(p.project.clone(), true, text);
+        }
+        let decided = !parts.is_empty();
+        {
+            let mut tasks = self.tasks.borrow_mut();
+            tasks.push(Task { id, said: text, projects, parts, again: false, rounds: 0, reply: String::new(), at: if decided { At::Ready } else { At::Deciding }, seen: true, run: None });
+            while tasks.len() > KEPT && let Some(at) = tasks.iter().position(|t| !matches!(t.at, At::Deciding | At::Working)) {
+                tasks.remove(at);
+            }
+        }
+        self.show(View::Task(id), true);
+        self.flutter();
+        if decided { self.soon(id) } else { self.decide(id) }
+    }
+
+    /// Has the lead say what comes next.
+    fn decide(self: &Rc<Self>, id: u64) {
+        let (brief, n) = {
+            let mut tasks = self.tasks.borrow_mut();
+            let Some(t) = tasks.iter_mut().find(|t| t.id == id) else { return };
+            t.at = At::Deciding;
+            t.rounds += 1;
+            let mut before = self.before.borrow_mut();
+            before.retain(|(_, _, at)| at.elapsed() < RECENT);
+            let before: Vec<_> = before.iter().map(|(said, reply, _)| (said.clone(), reply.clone())).collect();
+            let back: Vec<_> = t.parts.iter().filter_map(|p| Some(lead::Back { project: p.project.name.clone(), asks: p.asks, text: p.text.clone(), came: p.came.clone()? })).collect();
+            (lead::brief(&t.said, &t.projects, &before, &back, t.rounds > lead::ROUNDS), t.projects.len())
+        };
+        self.news(id, false);
+        let weak = Rc::downgrade(self);
+        let run = glib::spawn_future_local(async move {
+            let plan = lead::decide(brief, n).await;
+            if let Some(h) = weak.upgrade() { h.planned(id, plan); }
+        });
+        if let Some(t) = self.tasks.borrow_mut().iter_mut().find(|t| t.id == id) { t.run = Some(run); }
+    }
+
+    fn planned(self: &Rc<Self>, id: u64, plan: Result<lead::Plan, String>) {
+        let mut ready = false;
+        {
+            let mut tasks = self.tasks.borrow_mut();
+            let Some(t) = tasks.iter_mut().find(|t| t.id == id && matches!(t.at, At::Deciding)) else { return };
+            match plan {
+                Ok(plan) if !plan.steps.is_empty() && t.rounds <= lead::ROUNDS => {
+                    t.again = plan.again;
+                    for s in plan.steps {
+                        t.parts.push(Part { project: t.projects[s.project].clone(), asks: s.asks, text: s.text, job: None, came: None });
+                    }
+                    t.at = At::Ready;
+                    ready = true;
+                }
+                Ok(plan) => {
+                    t.reply = plan.reply;
+                    t.at = At::Done;
+                }
+                // What the projects said is worth showing even if nobody can put it together.
+                Err(_) if t.parts.iter().any(|p| matches!(p.came, Some(Ok(_)))) => {
+                    t.reply = t.parts.iter().filter_map(|p| Some(format!("{}: {}", p.project.name, p.came.as_ref()?.as_ref().ok()?))).collect::<Vec<_>>().join("\n\n");
+                    t.at = At::Done;
+                }
+                Err(why) if t.parts.is_empty() => {
+                    eprintln!("digit: helper: {why}");
+                    let (text, list) = (t.said.clone(), t.projects.clone());
+                    tasks.retain(|t| t.id != id);
+                    drop(tasks);
+                    let on = self.is_open() && matches!(*self.view.borrow(), View::Task(now) if now == id);
+                    return if on { self.alone(text, &list) } else { self.pose() };
+                }
+                Err(why) => t.at = At::Trouble(why),
+            }
+            if matches!(t.at, At::Done) { self.before_now(&t.said, &t.reply); }
+        }
+        if ready { self.soon(id) } else { self.news(id, true) }
+    }
+
+    /// Without a lead: the project the words name, else the user picks one.
+    fn alone(self: &Rc<Self>, text: String, list: &[Project]) {
+        let asks = find::asks(&text);
+        let recent = self.last.borrow().as_ref().filter(|(_, at)| at.elapsed() < RECENT).map(|(p, _)| p.clone());
+        let recent = recent.and_then(|r| list.iter().find(|p| p.tool == r.tool && p.dir == r.dir)).cloned();
+        let project = match find::meant(&text, list) {
+            Meant::One(at) => list[at].clone(),
+            Meant::Some(few) => return self.show(View::Choose { text, asks, list: few.into_iter().map(|i| list[i].clone()).collect() }, true),
+            Meant::None => match recent {
+                Some(p) => p,
+                None => return self.choose(text, asks),
+            },
+        };
+        self.show(View::Ready { text, asks, project }, true);
+    }
+
+    fn before_now(&self, said: &str, reply: &str) {
+        let mut before = self.before.borrow_mut();
+        before.push((said.into(), reply.into(), Instant::now()));
+        if before.len() > BEFORE { before.remove(0); }
+    }
+
+    /// Sends what is ready: questions at once, anything else after a moment to stop it.
+    fn soon(self: &Rc<Self>, id: u64) {
+        let auto = kit::helper::auto(&crate::config::table());
+        let only_reads = self.tasks.borrow().iter().find(|t| t.id == id).is_some_and(|t| t.parts.iter().filter(|p| p.job.is_none()).all(|p| p.asks));
+        if auto && only_reads {
+            return self.send(id);
+        }
+        // Out of sight it can't be stopped, so then it waits for the user.
+        self.news(id, true);
+        if !auto || !self.sees(id) {
+            return;
+        }
+        let round = self.tasks.borrow().iter().find(|t| t.id == id).map(|t| t.parts.len());
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local_once(MOMENT, move || {
+            let Some(h) = weak.upgrade() else { return };
+            let still = h.tasks.borrow().iter().find(|t| t.id == id && matches!(t.at, At::Ready)).map(|t| t.parts.len()) == round;
+            if still && h.sees(id) { h.send(id); }
+        });
+    }
+
+    fn sees(&self, id: u64) -> bool {
+        self.is_open() && matches!(*self.view.borrow(), View::Task(now) if now == id)
+    }
+
+    /// What is ready but out of sight doesn't go off any more.
+    fn hold(&self, seen: Option<u64>) {
+        for t in self.tasks.borrow_mut().iter_mut().filter(|t| matches!(t.at, At::Ready) && Some(t.id) != seen) {
+            t.at = At::Stopped;
+            for p in t.parts.iter_mut().filter(|p| p.job.is_none()) { p.came = Some(Err("Not sent".into())); }
+        }
+    }
+
+    fn send(self: &Rc<Self>, id: u64) {
+        let parts: Vec<_> = {
+            let mut tasks = self.tasks.borrow_mut();
+            let Some(t) = tasks.iter_mut().find(|t| t.id == id && matches!(t.at, At::Ready | At::Deciding)) else { return };
+            t.at = At::Working;
+            t.parts.iter().enumerate().filter(|(_, p)| p.job.is_none()).map(|(i, p)| (i, p.project.clone(), p.asks, p.text.clone())).collect()
+        };
+        for (i, project, asks, text) in parts {
+            let job = self.begin(project, asks, text);
+            if let Some(t) = self.tasks.borrow_mut().iter_mut().find(|t| t.id == id) { t.parts[i].job = Some(job); }
+        }
+        self.gather(id);
+        self.news(id, false);
+        self.flutter();
+    }
+
+    /// Stops it and everything it has started.
+    fn halt(self: &Rc<Self>, id: u64) {
+        let jobs: Vec<u64> = {
+            let mut tasks = self.tasks.borrow_mut();
+            let Some(t) = tasks.iter_mut().find(|t| t.id == id) else { return };
+            t.at = At::Stopped;
+            if let Some(run) = t.run.take() { run.abort(); }
+            let open: Vec<_> = t.parts.iter_mut().filter(|p| p.came.is_none()).collect();
+            open.into_iter().filter_map(|p| {
+                p.came = Some(Err(if p.job.is_some() { "Stopped. What it had done so far stays" } else { "Not sent" }.into()));
+                p.job
+            }).collect()
+        };
+        for job in jobs { self.end(job); }
+        self.news(id, false);
+    }
+
+    /// Looks at what has come back, and goes on when all of it has.
+    fn gather(self: &Rc<Self>, id: u64) {
+        let again = {
+            let jobs = self.jobs.borrow();
+            let mut tasks = self.tasks.borrow_mut();
+            let Some(t) = tasks.iter_mut().find(|t| t.id == id && matches!(t.at, At::Working)) else { return };
+            for p in t.parts.iter_mut().filter(|p| p.came.is_none()) {
+                let Some(j) = jobs.iter().find(|j| Some(j.id) == p.job) else { continue };
+                p.came = match &j.stage {
+                    Stage::Working => None,
+                    Stage::Done => Some(Ok(crate::ask::plain(&j.text))),
+                    Stage::SignedOut => Some(Err(format!("{} needs you to sign in", j.project.tool.name()))),
+                    Stage::Trouble(why) => Some(Err(why.clone())),
+                };
+            }
+            if t.parts.iter().any(|p| p.came.is_none()) {
+                return;
+            }
+            if !t.again && let [p] = t.parts.as_slice() {
+                // One project's answer needs nobody to put it together.
+                match p.came.clone() {
+                    Some(Ok(text)) => {
+                        self.before_now(&t.said, &text);
+                        (t.reply, t.at) = (text, At::Done);
+                    }
+                    Some(Err(why)) => t.at = At::Trouble(why),
+                    None => {}
+                }
+                false
+            } else {
+                true
+            }
+        };
+        if again { self.decide(id) } else { self.news(id, true) }
+    }
+
+    /// Shows a change in a task; `tell`: the user should know, so it comes up by itself.
+    fn news(self: &Rc<Self>, id: u64, tell: bool) {
+        let on = self.sees(id);
+        if tell {
+            if let Some(t) = self.tasks.borrow_mut().iter_mut().find(|t| t.id == id) { t.seen = on; }
+            self.hop();
+            if !self.is_open() && !self.quiet() {
+                return self.show(View::Task(id), false);
+            }
+        }
+        if on || (self.is_open() && matches!(*self.view.borrow(), View::Home) && self.aim.borrow().is_none()) { self.fill(); }
+        self.pose();
+    }
+
+    fn quiet(&self) -> bool {
+        self.app.dnd.get() || !self.app.edges_live(&crate::screens::for_output(None).map(|m| kit::screens::name(&m)).unwrap_or_default())
     }
 
     fn choose(self: &Rc<Self>, text: String, asks: bool) {
@@ -1137,7 +1516,14 @@ impl Helper {
         self.show(View::Choose { text, asks, list }, true);
     }
 
+    /// Sends `text` to `project` and shows how it goes.
     fn start(self: &Rc<Self>, project: Project, asks: bool, text: String) {
+        let id = self.begin(project, asks, text);
+        self.show(View::Job(id), false);
+        self.flutter();
+    }
+
+    fn begin(self: &Rc<Self>, mut project: Project, asks: bool, text: String) -> u64 {
         *self.last.borrow_mut() = Some((project.clone(), Instant::now()));
         // More in a conversation that is still here, if it may do what is wanted now.
         let going = self.jobs.borrow_mut().iter_mut().find(|j| j.project.tool == project.tool && j.project.dir == project.dir && j.asks == asks && !matches!(j.stage, Stage::Working) && j.link.as_ref().is_some_and(|l| l.alive())).and_then(|j| {
@@ -1147,10 +1533,10 @@ impl Helper {
             Some(j.id)
         });
         if let Some(id) = going {
-            self.show(View::Job(id), false);
-            self.flutter();
-            return;
+            return id;
         }
+        // Two requests at once can't both write into one conversation.
+        project.open |= self.jobs.borrow().iter().any(|j| j.project.tool == project.tool && j.project.dir == project.dir && !j.asks && matches!(j.stage, Stage::Working));
         let id = self.next.get();
         self.next.set(id + 1);
         let weak = Rc::downgrade(self);
@@ -1169,12 +1555,12 @@ impl Helper {
                 jobs.remove(at);
             }
         }
-        self.show(View::Job(id), false);
-        self.flutter();
+        id
     }
 
     fn event(self: &Rc<Self>, id: u64, event: Event) {
         let on = self.is_open() && matches!(*self.view.borrow(), View::Job(now) if now == id);
+        let owner = self.owner(id);
         // What only adds words changes the label; the rest builds the bubble anew.
         let mut anew = true;
         let mut tell = false;
@@ -1208,6 +1594,7 @@ impl Helper {
                 }
                 Event::Done(text) => {
                     if let Some(text) = text { j.text = text; }
+                    if owner.is_none() { self.before_now(&j.said, &crate::ask::plain(&j.text)); }
                     j.stage = Stage::Done;
                     tell = true;
                 }
@@ -1223,7 +1610,8 @@ impl Helper {
                     tell = true;
                 }
             }
-            if tell { j.seen = on; }
+            // What is part of more is told when all of it is there; a permission can't wait for that.
+            if tell { j.seen = on || (owner.is_some() && j.permits.is_empty()); }
             if on && !anew && let Some(b) = self.bubble.borrow().as_ref() {
                 if let Some(l) = b.live.borrow().as_ref() {
                     l.set_text(&crate::ask::plain(&j.text));
@@ -1232,9 +1620,21 @@ impl Helper {
                 if let Some(s) = b.status.borrow().as_ref() && !j.doing.is_empty() { s.set_text(&j.doing); }
             }
         }
+        if let Some(task) = owner {
+            let needs = self.jobs.borrow().iter().any(|j| j.id == id && !j.permits.is_empty());
+            if needs && tell && self.sees(task) {
+                self.hop();
+                return self.show(View::Job(id), false);
+            }
+            if !needs {
+                self.gather(task);
+                if self.sees(task) { self.fill(); } else if on && anew { self.fill(); }
+                return self.pose();
+            }
+        }
         if tell {
             self.hop();
-            let quiet = self.app.dnd.get() || !self.app.edges_live(&crate::screens::for_output(None).map(|m| kit::screens::name(&m)).unwrap_or_default());
+            let quiet = self.quiet();
             // It comes up by itself, without the keyboard, unless something else is going on there.
             if !self.is_open() && !quiet {
                 return self.show(View::Job(id), false);
@@ -1259,18 +1659,34 @@ impl Helper {
             // The next one is as new to the eye as the first was.
             if let Some((_, since)) = j.permits.first_mut() { *since = Instant::now(); }
         }
+        let more = self.jobs.borrow().iter().any(|j| j.id == id && !j.permits.is_empty());
+        if !more && let Some(task) = self.owner(id) {
+            // The next project that waits for a yes or no, or back to the whole.
+            let parts: Vec<u64> = self.tasks.borrow().iter().filter(|t| t.id == task).flat_map(|t| t.parts.iter().filter_map(|p| p.job)).collect();
+            let next = self.jobs.borrow_mut().iter_mut().find(|j| parts.contains(&j.id) && !j.permits.is_empty()).map(|j| {
+                if let Some((_, since)) = j.permits.first_mut() { *since = Instant::now(); }
+                j.id
+            });
+            self.show(next.map_or(View::Task(task), View::Job), false);
+            return self.gather(task);
+        }
         self.fill();
         self.pose();
     }
 
     fn stop(self: &Rc<Self>, id: u64) {
+        self.end(id);
+        if let Some(task) = self.owner(id) { self.gather(task); }
+        self.fill();
+        self.pose();
+    }
+
+    fn end(&self, id: u64) {
         if let Some(j) = self.jobs.borrow_mut().iter_mut().find(|j| j.id == id) {
             j.link = None;
             j.permits.clear();
             j.stage = Stage::Trouble("Stopped. What it had done so far stays".into());
         }
-        self.fill();
-        self.pose();
     }
 }
 

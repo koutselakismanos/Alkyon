@@ -396,8 +396,21 @@ pub fn meant(text: &str, projects: &[Project]) -> Meant {
     if close.len() == 1 { Meant::One(first) } else { Meant::Some(close) }
 }
 
+/// The one project `text` is for, if that is plain from the words alone: it names one and no other,
+/// and nothing in it asks for more than one step.
+pub fn plainly(text: &str, projects: &[Project]) -> Option<usize> {
+    let said = words(text);
+    if said.iter().any(|w| ["then", "and", "all", "both", "every", "each", "projects", "meta", "ystera", "kai", "ola"].contains(&w.as_str())) {
+        return None;
+    }
+    let tool = tool_in(&said);
+    let mut fit = projects.iter().enumerate().filter(|(_, p)| tool.is_none_or(|t| t == p.tool) && named(&said, &p.name) >= 50.0).map(|(i, _)| i);
+    let one = fit.next()?;
+    fit.next().is_none().then_some(one)
+}
+
 /// Whether `text` only wants to know something. What isn't surely a question counts as a request,
-/// which is shown before it's sent.
+/// which waits a moment before it's sent.
 pub fn asks(text: &str) -> bool {
     let said = words(text);
     let has = |list: &[&str], w: &str| list.contains(&w);
@@ -411,7 +424,9 @@ pub fn asks(text: &str) -> bool {
     }
     if has(&["ask", "rota", "rotise"], first) {
         // "Ask X if it's done" wants to know; "ask X to finish it" wants it done.
-        return rest.find(|w| *w == "to" || *w == "na" || has(&ABOUT, w)).is_some_and(|w| w != "to" && w != "na");
+        // In Greek the word for that is "na", and "to" is the article.
+        let does = if first == "ask" { "to" } else { "na" };
+        return rest.find(|w| *w == does || has(&ABOUT, w)).is_some_and(|w| w != does);
     }
     if has(&["can", "could", "would", "will", "boreis", "mporeis"], first) {
         return false;
@@ -447,6 +462,16 @@ mod tests {
         }
         assert_eq!(meant("what should I cook", &all), Meant::None);
         assert_eq!(meant("ten men", &all), Meant::None, "a short name has to be said exactly");
+    }
+
+    #[test]
+    fn only_one_plain_step_goes_without_the_lead() {
+        let all = [project(Tool::Claude, "charger-board"), project(Tool::Codex, "motor-driver")];
+        assert_eq!(plainly("is the charger board done?", &all), Some(0));
+        for more in ["which pin does the motor driver use on the charger board", "ask charger board and then fix it", "ask the charger board, then tell me", "what are all projects doing"] {
+            assert_eq!(plainly(more, &all), None, "{more}");
+        }
+        assert_eq!(plainly("what should I do next", &all), None);
     }
 
     #[test]

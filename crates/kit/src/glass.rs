@@ -10,8 +10,8 @@ pub const KEY: &str = "panel_glass";
 pub const LOOKS: [(&str, &str); 3] = [("solid", "Solid"), ("frosted", "Frosted"), ("liquid", "Liquid")];
 
 /// The shell's surfaces that are glass. What fills the screen or sits over games stays solid.
-const LAYERS: [&str; 11] = [
-    "digit", "digit-notice", "digit-control", "digit-dock", "digit-dock-menu", "digit-menu", "digit-launcher", "digit-switcher", "digit-spaces", "digit-dictate", "digit-layouts",
+const LAYERS: [&str; 12] = [
+    "digit", "digit-notice", "digit-control", "digit-dock", "digit-dock-menu", "digit-menu", "digit-launcher", "digit-switcher", "digit-spaces", "digit-dictate", "digit-helper", "digit-layouts",
 ];
 
 /// Fainter than this is no glass: above every shadow a panel casts, below the panels themselves.
