@@ -25,6 +25,11 @@ LibreOffice, Pandoc and Poppler do the work on this computer; `bash install.sh -
 **3D and CAD files:** press Space on a STEP, IGES, STL, 3MF, OBJ, GLB or DXF file, then drag to turn it.
 With KiCad installed (`sudo dnf install kicad`), its boards and schematics open the same way.
 
+**Downloads and screenshots:** both fly into Recent Files on the dock and are listed there. While something downloads its
+icon has a bar; point at it for the name and how far it is. Firefox tells how big a download is, so it gets a percent.
+Settings > Desktop > Dock > Show new files arriving turns the flying off. Reduce motion, which is on by itself without a
+graphics card, turns it off too.
+
 **Glass panels:** the tray, dock, launcher and menus are frosted glass. Settings > Appearance > Panels also has Solid, and
 Liquid, which bends what is behind the edges. Liquid is drawn by [HyprGlass](https://github.com/hyprnux/hyprglass).
 On niri the panels stay solid.
