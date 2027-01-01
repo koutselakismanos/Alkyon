@@ -1948,7 +1948,8 @@ impl Pane {
         self.filter.changed(gtk::FilterChange::Different);
         self.hush.set(false);
         self.sync_status();
-        if !reuse {
+        // Typed on into something that none of them has: it may be a slip, which takes a new look.
+        if !reuse || self.filtered.n_items() == 0 {
             self.queue_hunt();
         }
     }
