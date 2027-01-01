@@ -52,11 +52,11 @@ pub fn show(app: &Rc<App>, output: &str, rect: [f64; 4]) {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Top);
-    window.set_namespace(Some("digit-snap-zone"));
+    window.set_namespace(Some("alkyon-snap-zone"));
     window.set_keyboard_mode(KeyboardMode::None);
     window.set_exclusive_zone(-1);
     window.set_monitor(Some(&monitor));
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(edge, true);
     }

@@ -96,7 +96,7 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 fn atomic_write_with(path: &Path, write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    let tmp = dir.join(format!(".digit-save-{}.part", glib::uuid_string_random()));
+    let tmp = dir.join(format!(".alkyon-save-{}.part", glib::uuid_string_random()));
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
     let result = (|| {
         let permissions = match std::fs::metadata(path) {
@@ -220,7 +220,7 @@ pub fn notify(summary: &str, body: &str, image: Option<&std::path::Path>) {
         let actions: Vec<String> = Vec::new();
         let args = ("Screenshot", 0u32, crate::APP_ID, summary.as_str(), body.as_str(), actions, hints, 4000i32).to_variant();
         if let Err(e) = conn.call_future(Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify", Some(&args), None, gio::DBusCallFlags::NONE, 3000).await {
-            eprintln!("digit-snap: could not send notification: {e}");
+            eprintln!("alkyon-snap: could not send notification: {e}");
         }
     });
 }
@@ -235,7 +235,7 @@ pub fn swatch(rgb: (u8, u8, u8)) -> Option<PathBuf> {
         cr.fill().ok()?;
     }
     let tex = texture(&surface)?;
-    let path = glib::user_runtime_dir().join(format!("digit-color-{:02x}{:02x}{:02x}.png", rgb.0, rgb.1, rgb.2));
+    let path = glib::user_runtime_dir().join(format!("alkyon-color-{:02x}{:02x}{:02x}.png", rgb.0, rgb.1, rgb.2));
     tex.save_to_png(&path).ok()?;
     Some(path)
 }
@@ -292,7 +292,7 @@ fn wait_ocr(child: &mut std::process::Child, timeout: std::time::Duration) -> st
 
 fn read_text(png: &[u8], langs: &str) -> std::io::Result<String> {
     use std::os::unix::fs::DirBuilderExt;
-    let dir = glib::user_runtime_dir().join(format!("digit-ocr-{}", glib::uuid_string_random()));
+    let dir = glib::user_runtime_dir().join(format!("alkyon-ocr-{}", glib::uuid_string_random()));
     std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
     let result = (|| {
         let input = dir.join("input.png");
@@ -322,7 +322,7 @@ mod tests {
 
     #[test]
     fn atomic_save_preserves_original_on_failure_and_permissions_on_success() {
-        let dir = std::env::temp_dir().join(format!("digit-save-test-{}", glib::uuid_string_random()));
+        let dir = std::env::temp_dir().join(format!("alkyon-save-test-{}", glib::uuid_string_random()));
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("existing.png");
         std::fs::write(&path, b"original").unwrap();

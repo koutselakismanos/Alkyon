@@ -57,7 +57,7 @@ fn ramp(size: u32, kelvin: f64) -> Option<OwnedFd> {
         }
     }
     // SAFETY: a static NUL-terminated name and flags; returns a new descriptor or -1.
-    let fd = unsafe { libc::memfd_create(c"digit-gamma".as_ptr(), libc::MFD_CLOEXEC) };
+    let fd = unsafe { libc::memfd_create(c"alkyon-gamma".as_ptr(), libc::MFD_CLOEXEC) };
     if fd < 0 {
         return None;
     }

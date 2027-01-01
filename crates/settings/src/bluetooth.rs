@@ -75,7 +75,7 @@ pub fn build() -> gtk::Widget {
             });
         }
     });
-    kit::tag::set(&scroll, "digit-bluetooth", page.clone());
+    kit::tag::set(&scroll, "alkyon-bluetooth", page.clone());
     agent();
     watch(Rc::downgrade(&page));
     refresh(&page);

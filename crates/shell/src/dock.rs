@@ -134,10 +134,10 @@ enum Kind {
     Apps,
 }
 
-const APPS: &str = "digit:apps";
+const APPS: &str = "alkyon:apps";
 
-const RECENT: &str = "digit:recent";
-const TRASH: &str = "digit:trash";
+const RECENT: &str = "alkyon:recent";
+const TRASH: &str = "alkyon:trash";
 
 struct Item {
     kind: Kind,
@@ -304,7 +304,7 @@ fn save_pins(app: &App, pins: &[String]) {
             active.pins = Some(pins.to_vec());
             Ok(())
         });
-        if let Err(e) = result { eprintln!("digit: dock favorites: {e}"); }
+        if let Err(e) = result { eprintln!("alkyon: dock favorites: {e}"); }
         return;
     }
     let _ = kit::atomic::write(&pins_path(), pins.join("\n") + "\n");
@@ -544,7 +544,7 @@ fn trigger(app: &Rc<App>, monitor: &gdk::Monitor, side: Side) -> gtk::Window {
     let w = gtk::Window::new();
     w.init_layer_shell();
     crate::panel_corner::join(app, &w, &monitor.connector().map(|c| c.to_string()).unwrap_or_default());
-    w.set_namespace(Some("digit-dock-edge"));
+    w.set_namespace(Some("alkyon-dock-edge"));
     let edges: [Edge; 3] = match side {
         Side::Bottom => [Edge::Bottom, Edge::Left, Edge::Right],
         Side::Left => [Edge::Left, Edge::Top, Edge::Bottom],
@@ -556,7 +556,7 @@ fn trigger(app: &Rc<App>, monitor: &gdk::Monitor, side: Side) -> gtk::Window {
     w.set_exclusive_zone(-1);
     w.set_keyboard_mode(KeyboardMode::None);
     w.set_monitor(Some(monitor));
-    w.add_css_class("digit");
+    w.add_css_class("alkyon");
     let (pw, ph) = if side == Side::Bottom { (1, 2) } else { (2, 1) };
     w.set_default_size(pw, ph);
     let paint = Paint::new(pw, ph);
@@ -803,7 +803,7 @@ fn counts(app: &App) -> HashMap<String, usize> {
 
 /// Something just went to the trash from `at` (global logical coordinates, the item's centre)
 /// at `size` px: when the dock shows its Trash, the item flies into it. Returns whether it did.
-/// Digit's accent folder (as Files and the desktop draw it) as an icon for a trash flight.
+/// Alkyon's accent folder (as Files and the desktop draw it) as an icon for a trash flight.
 pub fn folder_icon(glyph: &str, size: f64) -> Option<gio::Icon> {
     let px = (stack::flight_size(size) * 2.0).ceil() as i32;
     kit::folder::texture(&kit::style::ink().accent, glyph, px).map(|t| t.upcast())
@@ -914,14 +914,14 @@ fn build(app: &Rc<App>, geo: Geo, monitor: Option<&gdk::Monitor>, output: String
     let keep = gtk::Window::new();
     keep.init_layer_shell();
     keep.set_layer(Layer::Bottom);
-    keep.set_namespace(Some("digit-dock-space"));
+    keep.set_namespace(Some("alkyon-dock-space"));
     for e in edges {
         keep.set_anchor(e, true);
     }
     keep.set_keyboard_mode(KeyboardMode::None);
     keep.set_exclusive_zone(0);
     keep.set_monitor(monitor);
-    keep.add_css_class("digit");
+    keep.add_css_class("alkyon");
     keep.set_default_size(1, 1);
     // With nothing drawn GTK never attaches a buffer, and Hyprland then answers every
     // commit with another configure, forever. A speck nobody can see ends that.
@@ -938,14 +938,14 @@ fn build(app: &Rc<App>, geo: Geo, monitor: Option<&gdk::Monitor>, output: String
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(layer);
-    window.set_namespace(Some("digit-dock"));
+    window.set_namespace(Some("alkyon-dock"));
     for e in edges {
         window.set_anchor(e, true);
     }
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::None);
     window.set_monitor(monitor);
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     let depth = geo.depth() as i32;
     let paint = if geo.side == Side::Bottom {
         window.set_default_size(-1, depth);
@@ -1242,9 +1242,9 @@ fn rebuild(st: &Shared) {
     let wanted: Vec<_> = items.iter().map(|it| {
         let icon = match it.kind {
             Kind::App => it.entry.and_then(|i| list.get(i)?.icon.clone()),
-            Kind::Recent => Some(crate::icons::stack_icon(&key, "digit-recent", &["folder-recent", "document-open-recent", "folder"])),
-            Kind::Trash if full => Some(crate::icons::stack_icon(&key, "digit-trash-full", &["user-trash-full", "user-trash"])),
-            Kind::Trash => Some(crate::icons::stack_icon(&key, "digit-trash", &["user-trash"])),
+            Kind::Recent => Some(crate::icons::stack_icon(&key, "alkyon-recent", &["folder-recent", "document-open-recent", "folder"])),
+            Kind::Trash if full => Some(crate::icons::stack_icon(&key, "alkyon-trash-full", &["user-trash-full", "user-trash"])),
+            Kind::Trash => Some(crate::icons::stack_icon(&key, "alkyon-trash", &["user-trash"])),
             Kind::Apps => None,
         };
         (it.key.clone(), icon)
@@ -1329,7 +1329,7 @@ fn paint_art(st: &Shared) {
     let mut art = HashMap::new();
     for (key, name, icon) in wanted {
         if key == APPS {
-            // Drawn by digit: a tile of colored squares, like Launchpad's.
+            // Drawn by alkyon: a tile of colored squares, like Launchpad's.
             if let Some(t) = kit::folder::grid_texture((px * paint.scale_factor().max(1) as f64).round() as i32) {
                 art.insert(key, t);
             }
@@ -2340,11 +2340,11 @@ fn show_menu(st: &Shared, i: usize, sound: Vec<Channel>) {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-dock-menu"));
+    window.set_namespace(Some("alkyon-dock-menu"));
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::Exclusive);
     window.set_monitor(monitor.as_ref());
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     window.set_anchor(anchor, true);
     window.set_margin(anchor, margin_side as i32);
     let start = if anchor == Edge::Bottom { Edge::Left } else { Edge::Top };
@@ -2633,7 +2633,7 @@ fn run(m: &Rc<RefCell<Menu>>, r: usize) {
             }
         }
         Act::OpenRecent => {
-            let _ = gio::Subprocess::newv(&[std::ffi::OsStr::new("digit-files"), std::ffi::OsStr::new("recent:///")], gio::SubprocessFlags::NONE);
+            let _ = gio::Subprocess::newv(&[std::ffi::OsStr::new("alkyon-files"), std::ffi::OsStr::new("recent:///")], gio::SubprocessFlags::NONE);
         }
     }
 }

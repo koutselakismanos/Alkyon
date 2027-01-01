@@ -2,6 +2,6 @@
 Name=Hyprland with Alkyon
 Comment=Hyprland with the Alkyon desktop
 TryExec=Hyprland
-Exec=digit-session hyprland
+Exec=alkyon-session hyprland
 Type=Application
 DesktopNames=Hyprland

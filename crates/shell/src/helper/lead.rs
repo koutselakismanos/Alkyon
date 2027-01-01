@@ -177,7 +177,7 @@ async fn local(model: &str, brief: &str) -> Result<String, String> {
 
 async fn ask(tool: Tool, program: &std::path::Path, brief: &str) -> Result<String, String> {
     // An empty directory of its own, so no project's files are loaded.
-    let dir = glib::user_cache_dir().join("digit/helper");
+    let dir = glib::user_cache_dir().join("alkyon/helper");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let mut argv = find::through(program);
     let (args, body): (&[&str], String) = match tool {

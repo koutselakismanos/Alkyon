@@ -26,7 +26,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Moved {
-        const NAME: &'static str = "DigitFilesMoved";
+        const NAME: &'static str = "AlkyonFilesMoved";
         type Type = super::Moved;
         type ParentType = gtk::Widget;
     }

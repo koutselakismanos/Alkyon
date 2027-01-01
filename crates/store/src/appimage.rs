@@ -1,5 +1,5 @@
 //! AppImages installed from a file: kept in ~/Applications, with a launcher and an icon so the app
-//! grid and Spotlight find them. Each launcher Digit writes carries `X-Digit-AppImage`, which is how
+//! grid and Spotlight find them. Each launcher Alkyon writes carries `X-Alkyon-AppImage`, which is how
 //! the Store lists and removes them later.
 use gtk::{gio, glib, prelude::*};
 use std::path::{Path, PathBuf};
@@ -9,9 +9,9 @@ pub mod update;
 /// Puts the new AppImage at the path given, failing if something is already there.
 type Publish = Box<dyn FnOnce(&Path) -> std::io::Result<()> + Send>;
 
-const ID: &str = "X-Digit-AppImage-Id";
-const VERSION: &str = "X-Digit-AppImage-Version";
-const KEY: &str = "X-Digit-AppImage";
+const ID: &str = "X-Alkyon-AppImage-Id";
+const VERSION: &str = "X-Alkyon-AppImage-Version";
+const KEY: &str = "X-Alkyon-AppImage";
 
 /// Where installed AppImages live.
 pub fn dir() -> PathBuf {
@@ -23,7 +23,7 @@ fn launchers() -> PathBuf {
 }
 
 fn icons() -> PathBuf {
-    glib::user_data_dir().join("icons/digit-appimage")
+    glib::user_data_dir().join("icons/alkyon-appimage")
 }
 
 /// An installed AppImage, as its launcher describes it.
@@ -121,7 +121,7 @@ fn name_of(path: &Path) -> String {
     if name.is_empty() { stem } else { name }
 }
 
-/// Lowercase letters, digits and dashes, for file names Digit writes.
+/// Lowercase letters, digits and dashes, for file names Alkyon writes.
 fn slug(name: &str) -> String {
     let s: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
     let s = s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
@@ -205,7 +205,7 @@ fn preview(path: &Path) -> Result<Peek, String> {
     let mut p = inspect(path, true)?;
     let source = path.canonicalize().map_err(|e| e.to_string())?;
     for app in list().into_iter().filter(managed) {
-        // Older Digit launchers omitted both identity and version. Read those from the installed image.
+        // Older Alkyon launchers omitted both identity and version. Read those from the installed image.
         let legacy = (app.id.is_empty() || desktop_stem(&app.id) != app.id)
             .then(|| inspect(&app.file, false).ok()).flatten();
         let id = legacy.as_ref().map_or(&app.id, |old| &old.id);
@@ -439,7 +439,7 @@ pub async fn install(p: std::sync::Arc<Peek>) -> Result<Installed, String> {
     gio::spawn_blocking(move || install_file(&p)).await.map_err(|_| "Couldn't install the AppImage.")?.map_err(|e| e.to_string())
 }
 
-/// AppImages Digit installed whose file is still there.
+/// AppImages Alkyon installed whose file is still there.
 pub fn list() -> Vec<Installed> {
     let Ok(entries) = std::fs::read_dir(launchers()) else { return Vec::new() };
     let mut out: Vec<Installed> = entries
@@ -464,7 +464,7 @@ pub fn list() -> Vec<Installed> {
     out
 }
 
-/// Removes the file, its launcher and its icon. Only paths Digit wrote are touched.
+/// Removes the file, its launcher and its icon. Only paths Alkyon wrote are touched.
 pub fn remove(app: &Installed) -> Result<(), String> {
     let _lock = lock().map_err(|e| e.to_string())?;
     if !managed(app) || !list().contains(app) {
@@ -554,17 +554,17 @@ mod tests {
     fn appimage_install_and_replace() {
         use std::{fs, process::Command};
         // GLib caches HOME and XDG paths. Set them only on a fresh child process.
-        if std::env::var_os("DIGIT_TEST_APPIMAGE_HOME").is_none() {
+        if std::env::var_os("ALKYON_TEST_APPIMAGE_HOME").is_none() {
             if ["mksquashfs", "unsquashfs"].iter().any(|cmd| glib::find_program_in_path(cmd).is_none()) { return; }
             let tmp = tempfile::tempdir().unwrap();
             let status = Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "appimage::tests::appimage_install_and_replace"])
-                .env("DIGIT_TEST_APPIMAGE_HOME", tmp.path()).env("HOME", tmp.path())
+                .env("ALKYON_TEST_APPIMAGE_HOME", tmp.path()).env("HOME", tmp.path())
                 .env("XDG_DATA_HOME", tmp.path().join("data")).status().unwrap();
             assert!(status.success());
             return;
         }
-        let home = PathBuf::from(std::env::var_os("DIGIT_TEST_APPIMAGE_HOME").unwrap());
+        let home = PathBuf::from(std::env::var_os("ALKYON_TEST_APPIMAGE_HOME").unwrap());
         assert_eq!(dir(), home.join("Applications"));
         assert_eq!(launchers(), home.join("data/applications"));
         let root = home.join("root");
@@ -606,7 +606,7 @@ mod tests {
         let same = preview(&old.file).unwrap();
         assert_eq!(same.action(), "Reinstall");
         assert_eq!(same.icon.as_ref().map(|i| fs::read(i).unwrap()), Some(b"picture".to_vec()));
-        // Simulate an older Digit launcher, which did not retain either key.
+        // Simulate an older Alkyon launcher, which did not retain either key.
         let original = launcher_text(&first.original, &old.file, old.icon.as_deref(), "Foo", "", "");
         fs::write(&old.launcher, &original).unwrap();
         let newer = bundle("Foo.AppImage", "foo", "1.10");
@@ -654,7 +654,7 @@ mod tests {
 
     #[test]
     fn only_appimages_are_valid() {
-        let dir = std::env::temp_dir().join(format!("digit-appimage-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-appimage-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("x.AppImage");
         std::fs::write(&p, b"#!/bin/sh\necho hi\n").unwrap();

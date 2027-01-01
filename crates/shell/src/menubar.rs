@@ -8,7 +8,7 @@ use std::rc::Rc;
 #[derive(Clone, PartialEq)]
 enum Mark {
     Distro,
-    Digit,
+    Alkyon,
     /// The user's own picture: its file, when it was last changed, and whether it takes the
     /// bar's text color.
     Own(std::path::PathBuf, Option<std::time::SystemTime>, bool),
@@ -17,7 +17,7 @@ enum Mark {
 fn chosen() -> Mark {
     let t = crate::config::table();
     match kit::prefs::text(&t, kit::logo::KEY, "distro").as_str() {
-        "digit" => Mark::Digit,
+        "alkyon" => Mark::Alkyon,
         "custom" => match kit::logo::file() {
             Some(path) => {
                 let stamp = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
@@ -42,7 +42,7 @@ pub fn prefs_changed(app: &Rc<App>) {
     }
 }
 
-/// Draws the Digit tile or the user's own picture; false leaves the distribution's logo.
+/// Draws the Alkyon tile or the user's own picture; false leaves the distribution's logo.
 pub fn logo(s: &gtk::Snapshot, app: &App, x: f64, y: f64, size: f64, scale: i32, ink: kit::palette::Rgb) -> bool {
     let mark = MARK.with(|m| m.borrow().clone());
     if let Mark::Own(path, _, tint) = &mark {
@@ -75,7 +75,7 @@ pub fn logo(s: &gtk::Snapshot, app: &App, x: f64, y: f64, size: f64, scale: i32,
         }
         return true;
     }
-    if mark != Mark::Digit {
+    if mark != Mark::Alkyon {
         return false;
     }
     let pal = app.palette_at(App::now());
@@ -105,17 +105,17 @@ pub fn system(app: &Rc<App>, monitor: Option<gdk::Monitor>, x: f64, y: f64) {
     // The keys each one is on now, as set in Settings > Keyboard.
     let keys = |id: &str| kit::keybinds::shown(id).unwrap_or_default();
     let rows = vec![
-        Row::item("About This Computer", || spawn(&["digit-settings", "overview"])),
+        Row::item("About This Computer", || spawn(&["alkyon-settings", "overview"])),
         Row::Sep,
-        Row::item("System Settings…", || spawn(&["digit-settings"])).hint(&keys("settings")),
-        Row::item("App Store…", || spawn(&["digit-store"])),
-        Row::item("Files", || spawn(&["digit-files"])).hint(&keys("files")),
+        Row::item("System Settings…", || spawn(&["alkyon-settings"])).hint(&keys("settings")),
+        Row::item("App Store…", || spawn(&["alkyon-store"])),
+        Row::item("Files", || spawn(&["alkyon-files"])).hint(&keys("files")),
         Row::item("Show All Windows", || blocking(crate::compositor::overview)).hint(&keys("overview")).off(kit::wm::which() == kit::wm::Wm::Hyprland),
         Row::Sep,
-        Row::item("Welcome Tour…", || spawn(&["digit-settings", "welcome"])),
+        Row::item("Welcome Tour…", || spawn(&["alkyon-settings", "welcome"])),
         Row::Sep,
-        Row::item("Lock Screen", || spawn(&["digitctl", "key", "lock"])).hint(&keys("lock")),
-        Row::item("Log Out…", || spawn(&["digitctl", "key", "session"])).hint(&keys("session")),
+        Row::item("Lock Screen", || spawn(&["alkyonctl", "key", "lock"])).hint(&keys("lock")),
+        Row::item("Log Out…", || spawn(&["alkyonctl", "key", "session"])).hint(&keys("session")),
     ];
     popmenu::show(app, monitor, x, y, &kit::distro::name(), rows);
 }
@@ -297,8 +297,8 @@ pub fn desktop_menu(app: &Rc<App>, monitor: Option<gdk::Monitor>, x: f64, y: f64
     let rows = vec![
         Row::item("Change Wallpaper", move || crate::picker::toggle(&a)).hint(&kit::keybinds::shown("wallpaper").unwrap_or_default()),
         Row::Sep,
-        Row::item("Desktop Settings…", || spawn(&["digit-settings", "desktop"])),
-        Row::item("Display Settings…", || spawn(&["digit-settings", "displays"])),
+        Row::item("Desktop Settings…", || spawn(&["alkyon-settings", "desktop"])),
+        Row::item("Display Settings…", || spawn(&["alkyon-settings", "displays"])),
     ];
     popmenu::show(app, monitor, x, y, "", rows);
 }
@@ -325,7 +325,7 @@ fn go_rows() -> Vec<Row> {
         }
     }
     rows.push(Row::Sep);
-    rows.push(Row::item("Trash", || spawn(&["digit-files", "trash:///"])));
+    rows.push(Row::item("Trash", || spawn(&["alkyon-files", "trash:///"])));
     rows
 }
 

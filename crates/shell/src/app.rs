@@ -817,7 +817,7 @@ impl App {
             // Window corners in a full Hyprland setup follow the same Corners setting.
             glib::spawn_future_local(async {
                 if let Ok(Err(e)) = gtk::gio::spawn_blocking(kit::setup::apply).await {
-                    eprintln!("digit: {e}");
+                    eprintln!("alkyon: {e}");
                 }
             });
         }

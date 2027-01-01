@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use zbus::{OwnedVariant as OwnedValue, Variant as Value};
 use kit::secret::wipe;
 
-const PATH: &str = "/dev/digit/PolkitAgent";
+const PATH: &str = "/dev/alkyon/PolkitAgent";
 const POLKIT: &str = "org.freedesktop.PolicyKit1";
 const SOCKET: &str = "/run/polkit/agent-helper.socket";
 const HELPERS: [&str; 2] = ["/usr/libexec/polkit-1/polkit-agent-helper-1", "/usr/lib/polkit-1/polkit-agent-helper-1"];
@@ -143,7 +143,7 @@ impl Agent {
         }
         let (tx, rx) = async_channel::bounded(1);
         let request = Request { cookie, message, action: action_id, details, users, reply: tx };
-        self.tx.send(Event::Begin(request)).await.map_err(|_| AgentError::Failed("digit is shutting down".into()))?;
+        self.tx.send(Event::Begin(request)).await.map_err(|_| AgentError::Failed("alkyon is shutting down".into()))?;
         match rx.recv().await {
             Ok(Outcome::Done) => Ok(()),
             Ok(Outcome::Cancelled) | Err(_) => Err(AgentError::Cancelled("Authentication was cancelled".into())),
@@ -351,7 +351,7 @@ fn css(app: &App) -> String {
     let c = crate::draw::css;
     format!(
         r#"
-window.digit-auth {{ background: rgba(0,0,0,0.55); }}
+window.alkyon-auth {{ background: rgba(0,0,0,0.55); }}
 .auth-card {{ background: {card}; border-radius: 28px; padding: 26px 26px 22px 26px; color: {main}; font-family: "{font}", sans-serif; }}
 .auth-mark {{ background: {accent}; color: {on}; border-radius: 18px; min-width: 52px; min-height: 52px; font-family: "{icons}"; font-size: 28px; }}
 .auth-title {{ font-size: 20px; font-weight: 650; }}
@@ -399,13 +399,13 @@ fn show(request: &Request, id: u64) -> Option<Dialog> {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-auth"));
+    window.set_namespace(Some("alkyon-auth"));
     for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(e, true);
     }
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::Exclusive);
-    window.add_css_class("digit-auth");
+    window.add_css_class("alkyon-auth");
     let output = crate::compositor::focused_output();
     window.set_monitor(crate::screens::for_output(output.as_deref()).as_ref());
     let card = gtk::Box::new(gtk::Orientation::Vertical, 10);
@@ -564,7 +564,7 @@ fn submit(id: u64) {
     let (tx, rx) = async_channel::bounded(1);
     let cancel = LIVE.with(|l| l.borrow().as_ref().filter(|l| l.id == id).map(|l| l.cancel.clone()));
     let Some(cancel) = cancel else { return };
-    let spawned = std::thread::Builder::new().name("digit-auth".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("alkyon-auth".into()).spawn(move || {
         let _ = tx.send_blocking(authenticate(&user, &cookie, secret, &cancel));
     });
     if spawned.is_err() {
@@ -643,11 +643,11 @@ pub fn start(app: &Rc<App>) {
     glib::spawn_future_local(async move {
         let Ok(conn) = crate::bus::system().await else { return };
         if conn.object_server().at(PATH, Agent { tx }).await.is_err() {
-            eprintln!("digit: polkit: could not export the agent");
+            eprintln!("alkyon: polkit: could not export the agent");
             return;
         }
         let Some(id) = session(&conn).await else {
-            eprintln!("digit: polkit: no login session");
+            eprintln!("alkyon: polkit: no login session");
             return;
         };
         let Ok(dbus) = zbus::fdo::DBusProxy::new(&conn).await else { return };
@@ -659,7 +659,7 @@ pub fn start(app: &Rc<App>) {
             match register(&conn, &id).await {
                 Ok(()) => {
                     REGISTERED.with(|r| *r.borrow_mut() = Some((id.clone(), conn.clone())));
-                    eprintln!("digit: polkit agent registered for session {id}");
+                    eprintln!("alkyon: polkit agent registered for session {id}");
                     while let Ok(change) = changes.recv().await {
                         let Ok(args) = change.args() else { continue };
                         if args.name().as_str() == POLKIT {
@@ -672,7 +672,7 @@ pub fn start(app: &Rc<App>) {
                 }
                 Err(e) => {
                     if !said {
-                        eprintln!("digit: polkit: {e}; retrying while another agent holds the session");
+                        eprintln!("alkyon: polkit: {e}; retrying while another agent holds the session");
                         said = true;
                     }
                     attempts += 1;

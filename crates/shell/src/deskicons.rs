@@ -457,18 +457,18 @@ pub fn style(display: &gdk::Display) {
         for n in at..at + added {
             if let Some(window) = windows.item(n).and_downcast::<gtk::Window>() {
                 window.connect_is_active_notify(|window| {
-                    if !window.has_css_class("digit-lock")
+                    if !window.has_css_class("alkyon-lock")
                         && window.is_active()
                         && window.is_layer_window()
-                        && paint::layer_namespace(window).as_deref() != Some("digit-desktop-icons")
+                        && paint::layer_namespace(window).as_deref() != Some("alkyon-desktop-icons")
                     {
                         defer_release_keyboard();
                     }
                 });
                 window.connect_map(|window| {
-                    if !window.has_css_class("digit-lock")
+                    if !window.has_css_class("alkyon-lock")
                         && window.is_layer_window()
-                        && paint::layer_namespace(window).as_deref() != Some("digit-desktop-icons")
+                        && paint::layer_namespace(window).as_deref() != Some("alkyon-desktop-icons")
                         && (matches!(window.layer(), Layer::Top | Layer::Overlay)
                             || window.keyboard_mode() != KeyboardMode::None)
                     {
@@ -690,10 +690,10 @@ fn acquire_after_release(d: &Rc<RefCell<Desktop>>) {
                 .into_iter()
                 .filter_map(|w| w.downcast::<gtk::Window>().ok())
                 .any(|w| {
-                    !w.has_css_class("digit-lock")
+                    !w.has_css_class("alkyon-lock")
                         && w.is_visible()
                         && w.is_layer_window()
-                        && paint::layer_namespace(&w).as_deref() != Some("digit-desktop-icons")
+                        && paint::layer_namespace(&w).as_deref() != Some("alkyon-desktop-icons")
                         && w.keyboard_mode() != KeyboardMode::None
                 });
             if overlay {
@@ -952,7 +952,7 @@ fn desktop_window(monitor: &gdk::Monitor, mode: KeyboardMode) -> gtk::Window {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Bottom);
-    window.set_namespace(Some("digit-desktop-icons"));
+    window.set_namespace(Some("alkyon-desktop-icons"));
     window.set_monitor(Some(monitor));
     // Selection can request the keyboard; external focus always revokes that request.
     window.set_keyboard_mode(mode);
@@ -960,7 +960,7 @@ fn desktop_window(monitor: &gdk::Monitor, mode: KeyboardMode) -> gtk::Window {
     for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(edge, true);
     }
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     window
 }
 
@@ -1312,7 +1312,7 @@ fn save(d: &Rc<RefCell<Desktop>>) {
             let result =
                 gio::spawn_blocking(move || write_state(&state_path(), &positions, &outputs)).await;
             if !matches!(result, Ok(Ok(()))) {
-                eprintln!("digit: desktop icon positions could not be saved: {result:?}");
+                eprintln!("alkyon: desktop icon positions could not be saved: {result:?}");
             }
         }
         WRITING.set(false);
@@ -1442,7 +1442,7 @@ fn refresh(d: &Rc<RefCell<Desktop>>) {
                 shared.borrow_mut().dirty = true;
             }
         } else {
-            eprintln!("digit: desktop folder could not be read");
+            eprintln!("alkyon: desktop folder could not be read");
         }
         let again = {
             let mut f = shared.borrow_mut();
@@ -1653,7 +1653,7 @@ fn open(app: Option<&Rc<App>>, data: &FileData) {
             if let Some(info) = gio_unix::DesktopAppInfo::from_filename(path)
                 && let Err(e) = info.launch(&[], gio::AppLaunchContext::NONE)
             {
-                eprintln!("digit: desktop launcher: {e}");
+                eprintln!("alkyon: desktop launcher: {e}");
             }
         });
     } else {
@@ -1664,7 +1664,7 @@ fn open(app: Option<&Rc<App>>, data: &FileData) {
             gio::Cancellable::NONE,
             |r| {
                 if let Err(e) = r {
-                    eprintln!("digit: desktop open: {e}");
+                    eprintln!("alkyon: desktop open: {e}");
                 }
             },
         );
@@ -1674,9 +1674,9 @@ fn desktop_folder() -> PathBuf {
     glib::user_special_dir(glib::UserDirectory::Desktop).unwrap_or_else(|| glib::home_dir().join("Desktop"))
 }
 pub fn show_files(path: &Path) {
-    let argv: [&std::ffi::OsStr; 2] = ["digit-files".as_ref(), path.as_os_str()];
+    let argv: [&std::ffi::OsStr; 2] = ["alkyon-files".as_ref(), path.as_os_str()];
     if let Err(e) = gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE) {
-        eprintln!("digit: open Files: {e}");
+        eprintln!("alkyon: open Files: {e}");
     }
 }
 /// Quick Look in Files for the selection, grown out of its icon. With one file selected the
@@ -1699,7 +1699,7 @@ fn quick_look(d: &Rc<RefCell<Desktop>>) {
         let paths: Vec<PathBuf> = shown.iter().map(|(_, i)| i.data.path.clone()).collect();
         (paths, at.to_string(), from, state.monitor.connector())
     };
-    let mut argv: Vec<&std::ffi::OsStr> = vec!["digit-files".as_ref(), "--look".as_ref(), "--at".as_ref(), at.as_ref(), "--from".as_ref(), from.as_ref()];
+    let mut argv: Vec<&std::ffi::OsStr> = vec!["alkyon-files".as_ref(), "--look".as_ref(), "--at".as_ref(), at.as_ref(), "--from".as_ref(), from.as_ref()];
     if let Some(output) = output.as_deref() {
         argv.extend::<[&std::ffi::OsStr; 2]>(["--output".as_ref(), output.as_ref()]);
     }
@@ -1735,7 +1735,7 @@ fn quick_look(d: &Rc<RefCell<Desktop>>) {
             let ended = look.clone();
             look.wait_async(gio::Cancellable::NONE, move |_| went(ended.has_exited().then(|| ended.exit_status())));
         }
-        Err(e) => eprintln!("digit: Quick Look: {e}"),
+        Err(e) => eprintln!("alkyon: Quick Look: {e}"),
     }
 }
 
@@ -1766,12 +1766,12 @@ fn refused(reason: gdk::DragCancelReason, end: DragEnd, since: i64) -> bool {
 }
 fn reveal_file(path: &Path) {
     let argv: [&std::ffi::OsStr; 3] = [
-        "digit-files".as_ref(),
+        "alkyon-files".as_ref(),
         "--select".as_ref(),
         path.as_os_str(),
     ];
     if let Err(e) = gio::Subprocess::newv(&argv, gio::SubprocessFlags::NONE) {
-        eprintln!("digit: show in Files: {e}");
+        eprintln!("alkyon: show in Files: {e}");
     }
 }
 fn controllers(d: &Rc<RefCell<Desktop>>, paint: &Paint) {

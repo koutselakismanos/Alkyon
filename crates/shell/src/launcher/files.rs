@@ -202,7 +202,7 @@ impl Launcher {
 /// Opens a file with its app, or shows where it is.
 pub(super) fn open(path: PathBuf, reveal: bool) {
     if reveal {
-        let argv: [&std::ffi::OsStr; 4] = ["digit-files".as_ref(), "--select".as_ref(), "--".as_ref(), path.as_os_str()];
+        let argv: [&std::ffi::OsStr; 4] = ["alkyon-files".as_ref(), "--select".as_ref(), "--".as_ref(), path.as_os_str()];
         let _ = gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE);
         return;
     }

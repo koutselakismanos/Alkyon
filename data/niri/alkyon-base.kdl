@@ -1,4 +1,4 @@
-// Session defaults: environment, layout and small fixes. Written by digit;
+// Session defaults: environment, layout and small fixes. Written by alkyon;
 // change any of it in user.kdl, which loads after this.
 
 environment {
@@ -10,7 +10,7 @@ hotkey-overlay {
     skip-at-startup
 }
 
-// digit's own screen corners open the workspaces and Control Center.
+// alkyon's own screen corners open the workspaces and Control Center.
 gestures {
     hot-corners {
         off

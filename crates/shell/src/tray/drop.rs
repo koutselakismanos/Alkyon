@@ -403,7 +403,7 @@ mod tests {
         let uri = gio::File::for_path(&dir).uri();
         assert_eq!(
             local_files(&format!(
-                "# a directory\n{uri}\nhttps://example.org/photo\nfile:///nonexistent/digit-drop-test"
+                "# a directory\n{uri}\nhttps://example.org/photo\nfile:///nonexistent/alkyon-drop-test"
             )),
             vec![dir]
         );

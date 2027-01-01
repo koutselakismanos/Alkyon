@@ -36,7 +36,7 @@ mod tests {
         if std::env::var_os("CI").is_none() && std::process::Command::new("bwrap").arg("--version").output().is_err() {
             return;
         }
-        let root = std::env::temp_dir().join(format!("digit-jail-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-jail-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let (dir, aside) = (root.join("downloads"), root.join("home"));
         let out = dir.join("a");

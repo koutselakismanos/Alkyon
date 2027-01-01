@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn instances_are_found_named_grouped_and_sorted_by_last_play() {
-        let root = std::env::temp_dir().join(format!("digit-prism-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-prism-{}", std::process::id()));
         let dir = root.join("instances");
         for (id, cfg) in [("a", "name=Alpha\nlastLaunchTime=10\n"), ("b", "name=Beta\nlastLaunchTime=20\n"), ("c", "lastLaunchTime=0\n")] {
             std::fs::create_dir_all(dir.join(id)).unwrap();

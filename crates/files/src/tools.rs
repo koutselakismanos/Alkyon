@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn pictures_with_one_name_are_converted_side_by_side() {
-        let dir = std::env::temp_dir().join(format!("digit-convert-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-convert-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let names = [("photo.jpg", "png", ""), ("photo.webp", "png", ""), ("photo.jpg", "jpg", " (smaller)")].map(|(from, ext, suffix)| out_path(&dir.join(from), ext, suffix).unwrap().file_name().unwrap().to_string_lossy().into_owned());
         assert_eq!(names, ["photo.png", "photo (2).png", "photo (smaller).jpg"]);

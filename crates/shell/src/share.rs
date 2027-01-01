@@ -147,7 +147,7 @@ pub fn send(app: &Rc<App>, device: &Device, files: Vec<PathBuf>) {
         Via::LocalSend { ip, port, https, fingerprint } => {
             set_status(&weak, &to, Some(Status::Waiting));
             let (tx, rx) = async_channel::unbounded::<Status>();
-            let _ = std::thread::Builder::new().name("digit-share".into()).spawn(move || {
+            let _ = std::thread::Builder::new().name("alkyon-share".into()).spawn(move || {
                 let progress = |_: &str, part: f64| {
                     let _ = tx.send_blocking(Status::Sending(part));
                 };

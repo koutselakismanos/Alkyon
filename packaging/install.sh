@@ -38,16 +38,16 @@ if [[ -z $root ]]; then
     flock -n 9 || { echo "Another installation is in progress." >&2; exit 1; }
 fi
 
-if [[ ! -x target/release/digit ]]; then
+if [[ ! -x target/release/alkyon ]]; then
     echo "Nothing is built yet. Run make first, without sudo." >&2
     exit 1
 fi
 for b in $BINS; do add 755 "target/release/$b" "$bin/$b"; done
-add 755 target/release/digit-device-support "$root/usr/lib/digit/device-support"
-add 755 data/session/digit-session "$bin/digit-session"
-add 644 data/wallpapers/Still.png "$share/backgrounds/digit-still.png"
+add 755 target/release/alkyon-device-support "$root/usr/lib/alkyon/device-support"
+add 755 data/session/alkyon-session "$bin/alkyon-session"
+add 644 data/wallpapers/Still.png "$share/backgrounds/alkyon-still.png"
 for app in $APPS; do
-    add 644 "data/applications/dev.digit.$app.desktop" "$share/applications/dev.digit.$app.desktop"
+    add 644 "data/applications/dev.alkyon.$app.desktop" "$share/applications/dev.alkyon.$app.desktop"
 done
 for icon in data/icons/hicolor/scalable/apps/*.svg; do
     add 644 "$icon" "$share/${icon#data/}"
@@ -56,15 +56,15 @@ add 644 data/shell/alkyon-done.sh "$root/etc/profile.d/alkyon-done.sh"
 add 644 data/shell/alkyon-done.fish "$share/fish/vendor_conf.d/alkyon-done.fish"
 if [[ -n $fonts ]]; then
     while read -r sum file url; do
-        add 644 "$fonts/$file" "$share/fonts/digit/$file"
+        add 644 "$fonts/$file" "$share/fonts/alkyon/$file"
         echo "$sum  $fonts/$file" | sha256sum --check --quiet
     done < packaging/fonts.txt
 fi
-if [[ ! -e $root/etc/pam.d/digit && ! -L $root/etc/pam.d/digit ]]; then
-    add 644 data/pam/digit "$root/etc/pam.d/digit"
+if [[ ! -e $root/etc/pam.d/alkyon && ! -L $root/etc/pam.d/alkyon ]]; then
+    add 644 data/pam/alkyon "$root/etc/pam.d/alkyon"
 fi
 for wm in hyprland niri; do
-    add 644 "data/session/digit-$wm.desktop" "$sessions/digit-$wm.desktop"
+    add 644 "data/session/alkyon-$wm.desktop" "$sessions/alkyon-$wm.desktop"
 done
 
 stages=()
@@ -101,11 +101,11 @@ read -ra install_cmd <<< "$INSTALL"
 for i in "${!targets[@]}"; do
     target=${targets[i]}
     mkdir -p -- "${target%/*}"
-    dir=$(mktemp -d "${target%/*}/.digit-install.XXXXXXXX")
+    dir=$(mktemp -d "${target%/*}/.alkyon-install.XXXXXXXX")
     stages+=("$dir")
     "${install_cmd[@]}" -m"${modes[i]}" -- "${sources[i]}" "$dir/new"
     if [[ $target == *.desktop && -n $from ]]; then
-        sed -i "s|^Exec=digit-|Exec=${from}digit-|" "$dir/new"
+        sed -i "s|^Exec=alkyon-|Exec=${from}alkyon-|" "$dir/new"
     fi
     if [[ -e $target || -L $target ]]; then
         ln -PT -- "$target" "$dir/old"
@@ -120,7 +120,7 @@ pending=0
 # The icon theme is thousands of files and links, so it goes in as one folder.
 if [[ -n $icons && -f $icons/index.theme ]]; then
     mkdir -p -- "$share/icons"
-    dir=$(mktemp -d "$share/icons/.digit-install.XXXXXXXX")
+    dir=$(mktemp -d "$share/icons/.alkyon-install.XXXXXXXX")
     stages+=("$dir")
     targets+=("$share/icons/Alkyon")
     cp -r --preserve=mode,links -- "$icons" "$dir/new"

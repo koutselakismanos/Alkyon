@@ -141,7 +141,7 @@ fn send_on(stream: UnixStream, fingerprint: &str, files: &[PathBuf], progress: &
     for (i, file) in files.iter().enumerate() {
         progress(i as f64 / files.len() as f64);
         let path = file.to_str().ok_or("That file's name can't be sent")?;
-        let id = format!("digit-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));
+        let id = format!("alkyon-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));
         say(&stream, &json!({"command": "send_file", "path": path, "operation_id": id, "target": fingerprint})).map_err(gone)?;
         let done = wait(&mut reader, |v| (v["command"] == "file_send_complete" && v["operation_id"] == id.as_str()).then(|| v.clone())).ok_or("Tether didn't answer")?;
         let said = done["message"].as_str().unwrap_or_default().to_string();

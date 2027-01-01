@@ -39,7 +39,7 @@ mod canvas {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Canvas {
-        const NAME: &'static str = "DigitSnapSelection";
+        const NAME: &'static str = "AlkyonSnapSelection";
         type Type = super::Canvas;
         type ParentType = gtk::Widget;
     }
@@ -183,7 +183,7 @@ pub fn open(app: &gtk::Application, shots: Vec<Shot>, pick: bool) {
         window.set_application(Some(app));
         window.add_css_class("snap");
         window.init_layer_shell();
-        window.set_namespace(Some("digit-snap"));
+        window.set_namespace(Some("alkyon-snap"));
         window.set_layer(Layer::Overlay);
         for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
             window.set_anchor(e, true);

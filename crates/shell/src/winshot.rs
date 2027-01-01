@@ -62,7 +62,7 @@ pub fn capture(wants: Vec<Want>) -> async_channel::Receiver<Picture> {
     if !wants.is_empty() {
         std::thread::spawn(move || {
             if run(&wants, &tx).is_none() {
-                eprintln!("digit: window pictures aren't available");
+                eprintln!("alkyon: window pictures aren't available");
             }
         });
     }
@@ -149,7 +149,7 @@ impl Shm {
         let len = (w as usize).checked_mul(h as usize)?.checked_mul(4).filter(|&l| l > 0 && l <= i32::MAX as usize)?;
         // SAFETY: memfd_create returns a new descriptor that nothing else owns.
         let fd = unsafe {
-            let raw = libc::memfd_create(c"digit-windows".as_ptr(), libc::MFD_CLOEXEC);
+            let raw = libc::memfd_create(c"alkyon-windows".as_ptr(), libc::MFD_CLOEXEC);
             if raw < 0 {
                 return None;
             }

@@ -89,7 +89,7 @@ fn overlay(monitor: Option<&gdk::Monitor>, namespace: &str, keys: bool) -> (gtk:
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(if keys { KeyboardMode::Exclusive } else { KeyboardMode::None });
     window.set_monitor(monitor);
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     let paint = Paint::new(1, 1);
     paint.set_hexpand(true);
     paint.set_vexpand(true);
@@ -406,7 +406,7 @@ fn show(st: &Shared, monitor: Option<gdk::Monitor>, from: ((f64, f64), f64), sid
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-dock-stack"));
+    window.set_namespace(Some("alkyon-dock-stack"));
     window.set_anchor(Edge::Top, true);
     window.set_anchor(Edge::Left, true);
     window.set_margin(Edge::Top, y0 as i32);
@@ -414,7 +414,7 @@ fn show(st: &Shared, monitor: Option<gdk::Monitor>, from: ((f64, f64), f64), sid
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(KeyboardMode::Exclusive);
     window.set_monitor(Some(&monitor));
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     window.set_default_size(w, h);
     let paint = Paint::new(w, h);
     window.set_child(Some(&paint));
@@ -492,12 +492,12 @@ fn show(st: &Shared, monitor: Option<gdk::Monitor>, from: ((f64, f64), f64), sid
         };
         match picked {
             Some(uri) if uri.is_empty() => {
-                let _ = gio::Subprocess::newv(&[std::ffi::OsStr::new("digit-files"), std::ffi::OsStr::new("recent:///")], gio::SubprocessFlags::NONE);
+                let _ = gio::Subprocess::newv(&[std::ffi::OsStr::new("alkyon-files"), std::ffi::OsStr::new("recent:///")], gio::SubprocessFlags::NONE);
             }
             Some(uri) => {
                 gio::AppInfo::launch_default_for_uri_async(&uri, None::<&gio::AppLaunchContext>, None::<&gio::Cancellable>, |r| {
                     if let Err(e) = r {
-                        eprintln!("digit: recent: {e}");
+                        eprintln!("alkyon: recent: {e}");
                     }
                 });
             }
@@ -666,7 +666,7 @@ pub fn fly(st: &Shared, at: (f64, f64), size: f64, icon: Option<gio::Icon>) -> b
         return true;
     }
     let fx = FX.with(|f| f.borrow().clone()).unwrap_or_else(|| {
-        let (window, paint) = overlay(Some(&monitor), "digit-dock-fx", false);
+        let (window, paint) = overlay(Some(&monitor), "alkyon-dock-fx", false);
         let fx = Rc::new(RefCell::new(Fx { dock: Rc::downgrade(st), window: window.clone(), paint: paint.clone(), flights: Vec::new() }));
         let weak = Rc::downgrade(&fx);
         paint.on_draw(move |s| {

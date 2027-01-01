@@ -31,7 +31,7 @@ pub fn schemes_in(config: PathBuf, data: PathBuf, dirs: Vec<PathBuf>, platform: 
             let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
                 continue;
             };
-            if stem.eq_ignore_ascii_case("digit") {
+            if stem.eq_ignore_ascii_case("alkyon") {
                 continue;
             }
             let name = if extension == "colors" {
@@ -71,7 +71,7 @@ pub fn schemes_in(config: PathBuf, data: PathBuf, dirs: Vec<PathBuf>, platform: 
 }
 
 pub fn effective<'a>(choice: Option<&'a str>, schemes: &[Scheme]) -> &'a str {
-    choice.filter(|c| *c == "style" || schemes.iter().any(|s| s.id == *c)).unwrap_or("digit")
+    choice.filter(|c| *c == "style" || schemes.iter().any(|s| s.id == *c)).unwrap_or("alkyon")
 }
 
 fn rgb(hex: &str) -> [u8; 3] {
@@ -158,7 +158,7 @@ pub fn palette(t: &Theme, accent: &str, on_accent: &str) -> String {
 pub fn kde(t: &Theme, accent: &str, on_accent: &str) -> String {
     let c = |r| t.hex(r);
     let mut out = format!(
-        "[General]\nName=Digit\nColorScheme=Digit\n[KDE]\ncontrast=4\n[ColorEffects:Disabled]\nChangeSelectionColor=false\nColor=56,56,56\nColorAmount=0\nColorEffect=0\nContrastAmount=0.65\nContrastEffect=1\nEnable=true\nIntensityAmount=0.1\nIntensityEffect=2\n[ColorEffects:Inactive]\nChangeSelectionColor=true\nColor=112,111,110\nColorAmount=0.025\nColorEffect=2\nContrastAmount=0.1\nContrastEffect=2\nEnable=false\nIntensityAmount=0\nIntensityEffect=0\n"
+        "[General]\nName=Alkyon\nColorScheme=Alkyon\n[KDE]\ncontrast=4\n[ColorEffects:Disabled]\nChangeSelectionColor=false\nColor=56,56,56\nColorAmount=0\nColorEffect=0\nContrastAmount=0.65\nContrastEffect=1\nEnable=true\nIntensityAmount=0.1\nIntensityEffect=2\n[ColorEffects:Inactive]\nChangeSelectionColor=true\nColor=112,111,110\nColorAmount=0.025\nColorEffect=2\nContrastAmount=0.1\nContrastEffect=2\nEnable=false\nIntensityAmount=0\nIntensityEffect=0\n"
     );
     for (section, bg, alt, normal, active, inactive, hover) in [
         ("Window", "surface_container", "surface_container_highest", "on_surface_variant", "primary", "outline", ""),
@@ -325,8 +325,8 @@ mod tests {
                     assert!((a.max(b) + 0.05) / (a.min(b) + 0.05) >= 4.5);
                 }
             }
-            assert_eq!(sections["[General]"]["Name"], "Digit");
-            assert_eq!(sections["[General]"]["ColorScheme"], "Digit");
+            assert_eq!(sections["[General]"]["Name"], "Alkyon");
+            assert_eq!(sections["[General]"]["ColorScheme"], "Alkyon");
             assert_eq!(sections["[KDE]"]["contrast"], "4");
             for (section, expected) in [
                 (
@@ -374,12 +374,12 @@ mod tests {
 
     #[test]
     fn discovery_filters_platform_deduplicates_and_prefers_user_names() {
-        let root = std::env::temp_dir().join(format!("digit-qt-schemes-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-qt-schemes-{}", std::process::id()));
         for (p, text) in [
             ("config/qt6ct/colors/Z.conf", ""),
             ("share/qt6ct/colors/A.conf", ""),
-            ("config/qt6ct/colors/digit.conf", ""),
-            ("share/color-schemes/Digit.colors", "[General]\nName=Digit\n"),
+            ("config/qt6ct/colors/alkyon.conf", ""),
+            ("share/color-schemes/Alkyon.colors", "[General]\nName=Alkyon\n"),
             ("data/color-schemes/User.colors", "[Other]\nName=Wrong\n[General]\nName = User name\n"),
             ("share/color-schemes/Fallback.colors", ""),
             ("share/qt6ct/colors/ignore.colors", ""),
@@ -398,9 +398,9 @@ mod tests {
         assert_eq!(all.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["A", "Fallback", "User name", "Z"]);
         assert!(all.iter().all(|s| std::path::Path::new(&s.id).is_absolute()));
         assert_eq!(effective(Some(&all[0].id), &all), all[0].id);
-        assert_eq!(effective(Some("/removed"), &all), "digit");
+        assert_eq!(effective(Some("/removed"), &all), "alkyon");
         assert_eq!(effective(Some("style"), &all), "style");
-        assert_eq!(effective(None, &all), "digit");
+        assert_eq!(effective(None, &all), "alkyon");
         std::fs::remove_dir_all(root).unwrap();
     }
 }

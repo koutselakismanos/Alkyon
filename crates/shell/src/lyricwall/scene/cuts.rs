@@ -1,5 +1,5 @@
 //! How one line gives way to the next: the view goes through it, draws back from it, turns over
-//! or is thrown to a side. Digit's own. And two styles that go from word to word like that.
+//! or is thrown to a side. Alkyon's own. And two styles that go from word to word like that.
 
 use crate::lyricwall::geom::Transform;
 use crate::lyricwall::lyrics::Line;

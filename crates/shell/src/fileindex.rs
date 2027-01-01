@@ -1,4 +1,4 @@
-//! Keeps the words inside files ready for Spotlight: `digit index` reads what's new, in a process
+//! Keeps the words inside files ready for Spotlight: `alkyon index` reads what's new, in a process
 //! of its own so that what it reads can't harm the shell, and out of the way of everything else.
 use gtk::{gio, glib};
 use kit::search::FileSearch;
@@ -28,14 +28,14 @@ pub fn options(p: &FileSearch) -> finder::Options {
     finder::Options { home: glib::home_dir(), skip: p.skip.clone(), inside: p.inside }
 }
 
-/// `digit index`: brings the index up to date and ends.
+/// `alkyon index`: brings the index up to date and ends.
 pub fn run(rebuild: bool) {
     // SAFETY: setpriority takes no pointers; it lowers this process only.
     unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 19) };
     // When memory runs out, this goes before anything that's in use.
     let _ = std::fs::write("/proc/self/oom_score_adj", "800");
     if let Err(e) = finder::update(&options(&prefs()), rebuild) {
-        eprintln!("digit index: {e}");
+        eprintln!("alkyon index: {e}");
         std::process::exit(1);
     }
 }

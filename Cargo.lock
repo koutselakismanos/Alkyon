@@ -174,7 +174,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
-name = "digit-files"
+name = "alkyon-files"
 version = "0.1.0"
 dependencies = [
  "finder",
@@ -190,7 +190,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "digit-settings"
+name = "alkyon-settings"
 version = "0.1.0"
 dependencies = [
  "finder",
@@ -207,7 +207,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "digit-shell"
+name = "alkyon-shell"
 version = "0.1.0"
 dependencies = [
  "async-channel",
@@ -238,7 +238,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "digit-snap"
+name = "alkyon-snap"
 version = "0.1.0"
 dependencies = [
  "gtk4",
@@ -253,7 +253,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "digit-store"
+name = "alkyon-store"
 version = "0.1.0"
 dependencies = [
  "gio-unix",
@@ -269,7 +269,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "digitctl"
+name = "alkyonctl"
 version = "0.1.0"
 dependencies = [
  "libc",

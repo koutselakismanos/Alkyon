@@ -1,4 +1,4 @@
--- Session defaults: environment, layouts and small fixes. Written by digit;
+-- Session defaults: environment, layouts and small fixes. Written by alkyon;
 -- change any of it in user.lua, which loads after this.
 
 {{cursor}}

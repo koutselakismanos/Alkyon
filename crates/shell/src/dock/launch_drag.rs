@@ -3,7 +3,7 @@
 
 use super::*;
 
-const MIME: &str = "application/x-digit-dock-app";
+const MIME: &str = "application/x-alkyon-dock-app";
 
 /// The picture that follows the pointer. The dock draws the app while it's over the dock, so
 /// the picture is empty there; GTK puts up its first frames late and off their place.
@@ -37,7 +37,7 @@ pub(super) fn wire(st: &Shared, paint: &Paint) {
         }
         *candidate.borrow_mut() = drag_from(&s, x, y);
         candidate.borrow().as_ref()?;
-        Some(gdk::ContentProvider::for_bytes(MIME, &glib::Bytes::from_static(b"digit")))
+        Some(gdk::ContentProvider::for_bytes(MIME, &glib::Bytes::from_static(b"alkyon")))
     });
     let weak = Rc::downgrade(st);
     source.connect_drag_begin(move |_, system| {
@@ -144,11 +144,11 @@ fn show_target(st: &Shared) {
     let window = gtk::Window::new();
     window.init_layer_shell();
     window.set_layer(Layer::Overlay);
-    window.set_namespace(Some("digit-dock-drop"));
+    window.set_namespace(Some("alkyon-dock-drop"));
     window.set_monitor(Some(&monitor));
     window.set_keyboard_mode(KeyboardMode::None);
     window.set_exclusive_zone(-1);
-    window.add_css_class("digit");
+    window.add_css_class("alkyon");
     for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         window.set_anchor(edge, true);
     }

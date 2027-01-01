@@ -6,8 +6,8 @@ use kit::xkb::{self, Id};
 use std::rc::Rc;
 
 /// On each row: its layout, and what says it's the default.
-const ID: &str = "digit-layout";
-const DEFAULT: &str = "digit-default";
+const ID: &str = "alkyon-layout";
+const DEFAULT: &str = "alkyon-default";
 
 struct Tile {
     pick: gtk::DropDown,
@@ -45,7 +45,7 @@ pub fn tile(switch: &gtk::Box) -> gtk::Box {
         change(&tile, |list| add(list, &layout.id));
     });
     // The rows' buttons only borrow it.
-    kit::tag::set(&tile, "digit-layouts", shared);
+    kit::tag::set(&tile, "alkyon-layouts", shared);
     tile
 }
 

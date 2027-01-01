@@ -4,7 +4,7 @@ set -euo pipefail
 export LC_ALL=C
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-spec=packaging/fedora/digit.spec
+spec=packaging/fedora/alkyon.spec
 bash -n packaging/install.sh
 sh -n packaging/fedora/srpm.sh
 
@@ -32,15 +32,15 @@ chmod +x "$tmp/helper" "$tmp/query"
 
 base=$(rpmspec -q --srpm --qf '%{VERSION}' "$spec")
 snapshot=20260101000000.gitabcdef0
-for package in digit digit-git; do
+for package in alkyon alkyon-git; do
     echo "Checking $package on $1"
     opts=(--define 'debug_package %{nil}')
     version=$base
-    export OTHER=digit-git
-    if [[ $package == digit-git ]]; then
+    export OTHER=alkyon-git
+    if [[ $package == alkyon-git ]]; then
         opts+=(--define "snapshot $snapshot")
         version="$base^$snapshot"
-        export OTHER=digit
+        export OTHER=alkyon
     fi
     query() { rpmspec "${opts[@]}" -q "$@" "$spec"; }
     query --qf '%{NAME}\n' > "$tmp/name"
@@ -48,8 +48,8 @@ for package in digit digit-git; do
     query --srpm --qf '%{VERSION}\n' > "$tmp/version"
     require version "$version"
     query --srpm --qf '[%{SOURCE}\n]' > "$tmp/sources"
-    require sources "digit-$base.tar.gz"
-    require sources "digit-$base-vendor.tar.zst"
+    require sources "alkyon-$base.tar.gz"
+    require sources "alkyon-$base-vendor.tar.zst"
     while read -r _ file _; do require sources "$file"; done < packaging/fonts.txt
     query --conflicts > "$tmp/conflicts"
     require conflicts "$OTHER"
@@ -69,14 +69,14 @@ for package in digit digit-git; do
 
     rpmspec "${opts[@]}" -P "$spec" > "$tmp/spec"
     sed -n '/^%files$/,$p' "$tmp/spec" > "$tmp/files"
-    for binary in digit digitctl digit-session digit-files digit-snap digit-settings digit-store; do
+    for binary in alkyon alkyonctl alkyon-session alkyon-files alkyon-snap alkyon-settings alkyon-store; do
         require files "/usr/bin/$binary"
     done
-    require files '/usr/lib/digit/'
-    require files '/usr/share/wayland-sessions/digit-*.desktop'
-    require files '%config(noreplace) /etc/pam.d/digit'
+    require files '/usr/lib/alkyon/'
+    require files '/usr/share/wayland-sessions/alkyon-*.desktop'
+    require files '%config(noreplace) /etc/pam.d/alkyon'
 
-    query --qf '%{PREUN}\n' | sed "s|/usr/lib/digit/device-support|$tmp/helper|g; s|/usr/bin/rpm|$tmp/query|g" > "$tmp/preun"
+    query --qf '%{PREUN}\n' | sed "s|/usr/lib/alkyon/device-support|$tmp/helper|g; s|/usr/bin/rpm|$tmp/query|g" > "$tmp/preun"
     sh -n "$tmp/preun"
     : > "$LOG"
     SWAP=no sh "$tmp/preun" 1

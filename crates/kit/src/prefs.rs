@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 pub fn path() -> PathBuf {
-    gtk::glib::user_config_dir().join("digit/config.toml")
+    gtk::glib::user_config_dir().join("alkyon/config.toml")
 }
 
 fn backup() -> PathBuf {
@@ -24,7 +24,7 @@ fn current(snapshot: bool) -> Option<Loaded> {
         Ok(bytes) => if let Ok(settings) = parse(&bytes) {
             if snapshot && std::fs::read(backup()).ok().as_deref() != Some(&bytes) {
                 if let Err(e) = remember(&bytes) {
-                    eprintln!("digit: could not back up config.toml: {e}");
+                    eprintln!("alkyon: could not back up config.toml: {e}");
                 }
             }
             return Some(settings);
@@ -235,12 +235,12 @@ mod tests {
     fn recovery_preserves_raw_files_and_rejects_stale_actions() {
         use std::fs;
         use std::os::unix::fs::PermissionsExt;
-        if std::env::var_os("DIGIT_RECOVERY_TEST").is_none() {
-            let root = std::env::temp_dir().join(format!("digit-recovery-{}", std::process::id()));
+        if std::env::var_os("ALKYON_RECOVERY_TEST").is_none() {
+            let root = std::env::temp_dir().join(format!("alkyon-recovery-{}", std::process::id()));
             fs::create_dir(&root).unwrap();
             let out = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "prefs::tests::recovery_preserves_raw_files_and_rejects_stale_actions", "--nocapture"])
-                .env("DIGIT_RECOVERY_TEST", "1").env("XDG_CONFIG_HOME", &root).output().unwrap();
+                .env("ALKYON_RECOVERY_TEST", "1").env("XDG_CONFIG_HOME", &root).output().unwrap();
             fs::remove_dir_all(root).unwrap();
             assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
             return;
@@ -288,7 +288,7 @@ mod tests {
     #[test]
     fn concurrent_writers_preserve_every_key() {
         const CASE: &str = "prefs::tests::concurrent_writers_preserve_every_key";
-        if std::env::var_os("DIGIT_PREFS_CONCURRENT_TEST").is_some() {
+        if std::env::var_os("ALKYON_PREFS_CONCURRENT_TEST").is_some() {
             let barrier = std::sync::Arc::new(std::sync::Barrier::new(16));
             let threads: Vec<_> = (0..16).map(|i| {
                 let barrier = barrier.clone();
@@ -325,10 +325,10 @@ mod tests {
             assert!(std::fs::read_dir(path().parent().unwrap()).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".new")));
             return;
         }
-        let root = std::env::temp_dir().join(format!("digit-prefs-concurrent-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-prefs-concurrent-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", CASE, "--nocapture"]).env("DIGIT_PREFS_CONCURRENT_TEST", "1").env("XDG_CONFIG_HOME", &root).output().unwrap();
+            .args(["--exact", CASE, "--nocapture"]).env("ALKYON_PREFS_CONCURRENT_TEST", "1").env("XDG_CONFIG_HOME", &root).output().unwrap();
         std::fs::remove_dir_all(root).unwrap();
         assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     }
@@ -336,7 +336,7 @@ mod tests {
     #[test]
     fn writes_preserve_unreadable_and_broken_settings() {
         const CASE: &str = "prefs::tests::writes_preserve_unreadable_and_broken_settings";
-        if std::env::var_os("DIGIT_PREFS_TEST").is_some() {
+        if std::env::var_os("ALKYON_PREFS_TEST").is_some() {
             assert!(problem().is_none());
             set("answer", 42.into()).unwrap();
             assert_eq!(read().get("answer").and_then(toml::Value::as_integer), Some(42));
@@ -363,10 +363,10 @@ mod tests {
             assert!(set("answer", 43.into()).is_err());
             return;
         }
-        let root = std::env::temp_dir().join(format!("digit-prefs-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-prefs-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", CASE, "--nocapture"]).env("DIGIT_PREFS_TEST", "1").env("XDG_CONFIG_HOME", &root).output().unwrap();
+            .args(["--exact", CASE, "--nocapture"]).env("ALKYON_PREFS_TEST", "1").env("XDG_CONFIG_HOME", &root).output().unwrap();
         std::fs::remove_dir_all(root).unwrap();
         assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     }

@@ -1,11 +1,11 @@
-//! The terminal digit opens: Super+Return, Open Terminal Here in Files, commands from Settings
+//! The terminal alkyon opens: Super+Return, Open Terminal Here in Files, commands from Settings
 //! and Store. One choice in Settings > Apps decides it everywhere.
 
 use crate::art::Style;
 use gio_unix::DesktopAppInfo;
 use gtk::{gio, prelude::*};
 
-/// Terminals digit knows how to start, as (program, name), in the order "Automatic" tries them.
+/// Terminals alkyon knows how to start, as (program, name), in the order "Automatic" tries them.
 pub const KNOWN: [(&str, &str); 10] = [
     ("kitty", "Kitty"),
     ("ghostty", "Ghostty"),
@@ -36,8 +36,8 @@ const DRAWN: [(&str, &[&str]); 11] = [
 fn drawn(id: &str) -> String {
     let id = id.to_ascii_lowercase();
     match DRAWN.iter().find(|(_, ids)| ids.iter().any(|i| id.contains(i))) {
-        Some((name, _)) => format!("dev.digit.Terminal.{name}"),
-        None => "dev.digit.Terminal".into(),
+        Some((name, _)) => format!("dev.alkyon.Terminal.{name}"),
+        None => "dev.alkyon.Terminal".into(),
     }
 }
 
@@ -125,12 +125,12 @@ mod tests {
             ("xfce4-terminal.desktop", "xfce4-terminal"),
             ("debian-uxterm.desktop", "xterm"),
         ] {
-            assert_eq!(drawn(id), format!("dev.digit.Terminal.{icon}"), "{id}");
+            assert_eq!(drawn(id), format!("dev.alkyon.Terminal.{icon}"), "{id}");
         }
-        assert_eq!(drawn("com.gexperts.Tilix.desktop"), "dev.digit.Terminal");
+        assert_eq!(drawn("com.gexperts.Tilix.desktop"), "dev.alkyon.Terminal");
         let icons = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/icons/hicolor/scalable/apps");
         for (name, _) in DRAWN {
-            assert!(icons.join(format!("dev.digit.Terminal.{name}.svg")).is_file(), "{name}");
+            assert!(icons.join(format!("dev.alkyon.Terminal.{name}.svg")).is_file(), "{name}");
         }
     }
 }

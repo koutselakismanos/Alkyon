@@ -132,9 +132,9 @@ impl Frost {
         let pane = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         pane.set_can_target(false);
         pane.set_visible(false);
-        pane.add_css_class("digit-frost");
+        pane.add_css_class("alkyon-frost");
         let css = gtk::CssProvider::new();
-        css.load_from_string(".digit-frost { backdrop-filter: blur(20px); }");
+        css.load_from_string(".alkyon-frost { backdrop-filter: blur(20px); }");
         #[allow(deprecated)]
         pane.style_context().add_provider(&css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
         under.put(&pane, 0.0, 0.0);
@@ -196,9 +196,9 @@ pub fn glass(window: &gtk::Window, content: &impl gtk::prelude::IsA<gtk::Widget>
     let pane = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     pane.set_can_target(false);
     pane.set_visible(GLASS.get());
-    pane.add_css_class("digit-pane");
+    pane.add_css_class("alkyon-pane");
     let css = gtk::CssProvider::new();
-    css.load_from_string(".digit-pane { backdrop-filter: blur(20px); }");
+    css.load_from_string(".alkyon-pane { backdrop-filter: blur(20px); }");
     #[allow(deprecated)]
     pane.style_context().add_provider(&css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     overlay.set_child(Some(&pane));
@@ -257,7 +257,7 @@ pub fn content(window: &gtk::Window) -> Option<gtk::Widget> {
     use gtk::prelude::*;
     let child = window.child()?;
     match child.downcast_ref::<gtk::Overlay>() {
-        Some(o) if o.child().is_some_and(|c| c.has_css_class("digit-pane")) => o.last_child(),
+        Some(o) if o.child().is_some_and(|c| c.has_css_class("alkyon-pane")) => o.last_child(),
         _ => Some(child),
     }
 }

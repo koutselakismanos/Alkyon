@@ -3,8 +3,8 @@
 if [ -n "${BASH_VERSION-}${ZSH_VERSION-}" ] && [ "${ALKYON_DONE-}" != off ]; then
 case $- in *i*)
     _alkyon_report() {  # status, seconds, command
-        [ "$2" -ge 30 ] && command -v digitctl >/dev/null 2>&1 || return 0
-        (digitctl msg done "$1" "$2" "$$" "$3" >/dev/null 2>&1 &)
+        [ "$2" -ge 30 ] && command -v alkyonctl >/dev/null 2>&1 || return 0
+        (alkyonctl msg done "$1" "$2" "$$" "$3" >/dev/null 2>&1 &)
     }
     if [ -n "${ZSH_VERSION-}" ]; then
         _alkyon_preexec() { _alkyon_at=$SECONDS _alkyon_cmd=$1; }

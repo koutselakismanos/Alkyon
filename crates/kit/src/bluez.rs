@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant as OwnedValue};
 
-const AGENT: &str = "/dev/digit/bluez/agent";
+const AGENT: &str = "/dev/alkyon/bluez/agent";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Adapter {

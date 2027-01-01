@@ -95,7 +95,7 @@ fn source() -> Option<(PathBuf, String)> {
 }
 
 fn cache_file() -> PathBuf {
-    gtk::glib::user_cache_dir().join("digit/store/index.json")
+    gtk::glib::user_cache_dir().join("alkyon/store/index.json")
 }
 
 pub fn load() -> Option<Catalog> {

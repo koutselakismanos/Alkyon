@@ -32,7 +32,7 @@ pub enum Reach {
     Switcher { ids: Vec<String>, entry: Option<usize> },
     Store,
     Files,
-    /// digit Settings, searched for what is typed.
+    /// alkyon Settings, searched for what is typed.
     Settings,
 }
 
@@ -187,15 +187,15 @@ pub fn scopes(app: &App, table: &toml::Table) -> Vec<Scope> {
             out.push(Scope { key: key.into(), name: e.name.clone(), reach: Reach::Url(url.into()), icon: e.icon.clone(), symbol: "search", app: true });
         }
     }
-    if glib::find_program_in_path("digit-files").is_some() {
-        let icon = app.apps.find("dev.digit.Files").and_then(|i| list.get(i)).and_then(|e| e.icon.clone())
-            .or_else(|| Some(gio::ThemedIcon::new("dev.digit.Files").upcast()));
+    if glib::find_program_in_path("alkyon-files").is_some() {
+        let icon = app.apps.find("dev.alkyon.Files").and_then(|i| list.get(i)).and_then(|e| e.icon.clone())
+            .or_else(|| Some(gio::ThemedIcon::new("dev.alkyon.Files").upcast()));
         out.push(Scope { key: "f".into(), name: "Files".into(), reach: Reach::Files, icon, symbol: "folder", app: true });
     }
-    if glib::find_program_in_path("digit-settings").is_some() {
+    if glib::find_program_in_path("alkyon-settings").is_some() {
         out.push(Scope { key: "set".into(), name: "Settings".into(), reach: Reach::Settings, icon: None, symbol: "settings", app: false });
     }
-    if glib::find_program_in_path("digit-store").is_some() {
+    if glib::find_program_in_path("alkyon-store").is_some() {
         out.push(Scope { key: "app".into(), name: "Alkyon Store".into(), reach: Reach::Store, icon: None, symbol: "storefront", app: false });
     }
     for (key, name, url, symbol) in [

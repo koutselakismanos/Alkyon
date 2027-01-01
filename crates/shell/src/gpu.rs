@@ -16,11 +16,11 @@ fn nvidia_vendor() -> Option<String> {
 
 pub fn prepare() {
     let inherited = INHERITED.map(|key| (key, std::env::var(key).ok()));
-    kit::effects::select("DIGIT_RENDERER");
+    kit::effects::select("ALKYON_RENDERER");
     // SAFETY: called from main before GTK starts or any thread exists, so nothing reads the environment meanwhile.
     unsafe {
         for (key, value) in &inherited {
-            std::env::set_var(format!("DIGIT_CHILD_{key}"), value.as_deref().unwrap_or("\u{1}"));
+            std::env::set_var(format!("ALKYON_CHILD_{key}"), value.as_deref().unwrap_or("\u{1}"));
         }
         if std::env::var_os(VENDOR).is_none() && kit::effects::drivers() == ["nvidia"] {
             if let Some(file) = nvidia_vendor() {
@@ -34,7 +34,7 @@ pub fn child_env() -> Vec<(String, Option<String>)> {
     INHERITED
         .iter()
         .map(|key| {
-            let value = std::env::var(format!("DIGIT_CHILD_{key}")).ok().filter(|v| v != "\u{1}");
+            let value = std::env::var(format!("ALKYON_CHILD_{key}")).ok().filter(|v| v != "\u{1}");
             (key.to_string(), value)
         })
         .collect()

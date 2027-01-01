@@ -67,7 +67,7 @@ fn fit(w: i32, h: i32) -> (i32, i32) {
 /// A file for dragging when the screenshot was only copied.
 pub fn keep(tex: &gdk::Texture) -> Option<PathBuf> {
     use std::os::unix::fs::DirBuilderExt;
-    let dir = glib::user_runtime_dir().join("digit-snap");
+    let dir = glib::user_runtime_dir().join("alkyon-snap");
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).ok()?;
     let mut p = crate::out::prefs();
     p.dir = dir;
@@ -82,7 +82,7 @@ pub fn show(app: &gtk::Application, tex: &gdk::Texture, path: PathBuf, saved: bo
     window.set_application(Some(app));
     window.add_css_class("snap");
     window.init_layer_shell();
-    window.set_namespace(Some("digit-snap-float"));
+    window.set_namespace(Some("alkyon-snap-float"));
     window.set_layer(Layer::Overlay);
     window.set_keyboard_mode(KeyboardMode::None);
     window.set_anchor(Edge::Bottom, true);
@@ -170,7 +170,7 @@ pub fn show(app: &gtk::Application, tex: &gdk::Texture, path: PathBuf, saved: bo
         Some(gdk::ContentProvider::new_union(&[
             gdk::ContentProvider::for_value(&files.to_value()),
             gdk::ContentProvider::for_value(&image.to_value()),
-            // Digit's own folders move what is dropped on them unless told to leave it.
+            // Alkyon's own folders move what is dropped on them unless told to leave it.
             gdk::ContentProvider::for_bytes(kit::drag::KEEP, &glib::Bytes::from_static(b"1")),
         ]))
     });

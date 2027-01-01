@@ -532,7 +532,7 @@ fn names(count: usize) -> Vec<String> {
 }
 fn temp() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "digit-deskicons-{}-{}",
+        "alkyon-deskicons-{}-{}",
         std::process::id(),
         glib::random_int()
     ))
@@ -1123,7 +1123,7 @@ fn desktop_icons_default_on_with_explicit_off_switch() {
 }
 #[test]
 fn a_name_in_use_gets_the_next_number_and_copies_leave_the_source() {
-    let root = std::env::temp_dir().join(format!("digit-desk-names-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("alkyon-desk-names-{}", std::process::id()));
     std::fs::create_dir_all(root.join("test")).unwrap();
     std::fs::create_dir_all(root.join("test (2)")).unwrap();
     let free = collision_name(std::ffi::OsStr::new("test"), true, |c| root.join(c).symlink_metadata().is_ok());

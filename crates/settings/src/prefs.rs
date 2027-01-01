@@ -15,7 +15,7 @@ fn mark() {
 }
 
 pub fn path() -> PathBuf {
-    gtk::glib::user_config_dir().join("digit/config.toml")
+    gtk::glib::user_config_dir().join("alkyon/config.toml")
 }
 
 pub use kit::prefs::read;

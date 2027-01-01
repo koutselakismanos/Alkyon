@@ -17,7 +17,7 @@ pub fn build() -> gtk::Widget {
     let (scroll, body) = ui::page("Window rules", "A rule matches an app, and optionally words in the window's title.");
     if kit::setup::kind().is_none() {
         let card = ui::card();
-        let (row, _) = ui::row(Some("warning"), "digit can't change this compositor's rules", "Window rules are written to Hyprland's or niri's config. Add them in your compositor's own config instead");
+        let (row, _) = ui::row(Some("warning"), "alkyon can't change this compositor's rules", "Window rules are written to Hyprland's or niri's config. Add them in your compositor's own config instead");
         card.append(&row);
         body.append(&card);
         return scroll.upcast();
@@ -265,7 +265,7 @@ fn card(list: &gtk::Box, rules: &Rules, open: &Open, i: usize) -> gtk::Box {
     switch("picture_in_picture", "Float", "", rule.float, |r, on| r.float = on);
     switch("fullscreen", "Open maximized", "", rule.maximize, |r, on| r.maximize = on);
     switch("fit_screen", "Open fullscreen", "", rule.fullscreen, |r, on| r.fullscreen = on);
-    switch("visibility_off", "Hide from screen sharing", "digit's own recordings still show it", rule.no_share, |r, on| r.no_share = on);
+    switch("visibility_off", "Hide from screen sharing", "alkyon's own recordings still show it", rule.no_share, |r, on| r.no_share = on);
     switch("do_not_touch", "Open without focus", "", rule.no_focus, |r, on| r.no_focus = on);
     // niri's workspaces have no numbers to open on, and niri doesn't tear.
     if kit::setup::kind() != Some(kit::setup::Kind::Niri) {

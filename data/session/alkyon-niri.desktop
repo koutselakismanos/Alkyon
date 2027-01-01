@@ -2,6 +2,6 @@
 Name=niri with Alkyon
 Comment=niri with the Alkyon desktop
 TryExec=niri
-Exec=digit-session niri
+Exec=alkyon-session niri
 Type=Application
 DesktopNames=niri

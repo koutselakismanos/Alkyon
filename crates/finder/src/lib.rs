@@ -18,10 +18,10 @@ pub struct Options {
     pub inside: bool,
 }
 
-/// `$XDG_CACHE_HOME/digit/search`, or `~/.cache/digit/search`.
+/// `$XDG_CACHE_HOME/alkyon/search`, or `~/.cache/alkyon/search`.
 pub fn cache_dir() -> PathBuf {
     let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
-    cache.unwrap_or_else(|| std::env::home_dir().unwrap_or_else(|| "/tmp".into()).join(".cache")).join("digit/search")
+    cache.unwrap_or_else(|| std::env::home_dir().unwrap_or_else(|| "/tmp".into()).join(".cache")).join("alkyon/search")
 }
 
 /// Lowercase without accents, so that what's typed plainly finds what's written properly.

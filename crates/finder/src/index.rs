@@ -502,7 +502,7 @@ pub(crate) mod tests {
 
     fn home() -> Home {
         let temp = tempfile::tempdir().unwrap();
-        let (dir, home) = (temp.path().join("cache/digit/search"), temp.path().join("home"));
+        let (dir, home) = (temp.path().join("cache/alkyon/search"), temp.path().join("home"));
         fs::create_dir(&home).unwrap();
         Home { dir, o: Options { home, skip: Vec::new(), inside: true }, _temp: temp }
     }

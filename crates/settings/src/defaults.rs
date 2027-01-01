@@ -21,7 +21,7 @@ const KINDS: [Kind; 11] = [
 fn candidates(mime: &str) -> Vec<gio::AppInfo> {
     let mut out: Vec<gio::AppInfo> = Vec::new();
     for a in gio::AppInfo::recommended_for_type(mime).into_iter().chain(gio::AppInfo::all_for_type(mime)) {
-        if !a.should_show() && a.id().is_none_or(|id| id.as_str() != "dev.digit.Files.desktop") {
+        if !a.should_show() && a.id().is_none_or(|id| id.as_str() != "dev.alkyon.Files.desktop") {
             continue;
         }
         if out.iter().any(|o| o.id() == a.id()) {
@@ -96,7 +96,7 @@ pub fn section(body: &gtk::Box) {
     body.append(&card);
 }
 
-/// The terminal Super+Return, Open Terminal Here and digit's own commands open.
+/// The terminal Super+Return, Open Terminal Here and alkyon's own commands open.
 fn terminal(card: &gtk::Box) {
     let terms = kit::terminal::installed();
     if terms.is_empty() {

@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn uninstall_preserves_custom_files_and_symlinks_without_devices() {
-        let root = std::env::temp_dir().join(format!("digit-cleanup-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("alkyon-cleanup-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         fs::create_dir_all(root.join("etc/udev/rules.d")).unwrap();
         let path = |m: Model| root.join(m.path().trim_start_matches('/'));
@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn changes_only_its_own_rule() {
-        let dir = std::env::temp_dir().join(format!("digit-rule-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("alkyon-rule-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let file = dir.join("test.rules");
         change(&file, "rule", true).unwrap();

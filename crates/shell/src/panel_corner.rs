@@ -167,12 +167,12 @@ pub fn triggers(app: &Rc<App>, monitor: &gdk::Monitor) -> Vec<gtk::Window> {
             let window = gtk::Window::new();
             window.init_layer_shell();
             join(app, &window, &output);
-            window.set_namespace(Some("digit-corner"));
+            window.set_namespace(Some("alkyon-corner"));
             anchor(&window, corner);
             window.set_exclusive_zone(-1);
             window.set_keyboard_mode(KeyboardMode::None);
             window.set_monitor(Some(monitor));
-            window.add_css_class("digit");
+            window.add_css_class("alkyon");
             window.set_default_size(2, 2);
             let paint = crate::paint::Paint::new(2, 2);
             paint.present();

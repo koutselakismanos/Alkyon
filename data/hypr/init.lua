@@ -1,10 +1,10 @@
--- digit's part of the Hyprland config, loaded by require("digit") in hyprland.lua.
--- digit writes every file in this folder; changes made here are replaced.
-require("digit.digit-base")
-require("digit.digit-decorations")
-require("digit.digit-rules")
-require("digit.digit-workspaces")
-require("digit.digit-monitors")
-require("digit.digit-primary")
-require("digit.digit-keybinds")
-require("digit.digit-autostart")
+-- alkyon's part of the Hyprland config, loaded by require("alkyon") in hyprland.lua.
+-- alkyon writes every file in this folder; changes made here are replaced.
+require("alkyon.alkyon-base")
+require("alkyon.alkyon-decorations")
+require("alkyon.alkyon-rules")
+require("alkyon.alkyon-workspaces")
+require("alkyon.alkyon-monitors")
+require("alkyon.alkyon-primary")
+require("alkyon.alkyon-keybinds")
+require("alkyon.alkyon-autostart")

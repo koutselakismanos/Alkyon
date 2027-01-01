@@ -1,7 +1,7 @@
 # <img src="docs/alkyon.svg" width="220" alt="Alkyon">
 
 Our version of [Digit](https://github.com/altugcetin/digit) by altugcetin, under its MIT [licence](LICENSE).
-The commands, settings folder and app ids are still called `digit`, so Digit's updates fit and settings carry over.
+The commands, settings folder and app ids are still called `alkyon`, so Alkyon's updates fit and settings carry over.
 
 **What is different:** four hot corners, recent files that can be dragged out of the dock, a full-screen Workspaces
 view with window pictures, speaking instead of typing in any app, a key on every window while Super is held, macOS-style
@@ -39,13 +39,13 @@ can only read a project; what may change something waits four seconds so you can
 Settings > Spotlight > Helper has who decides (Claude, Codex or a local model) and the rest.
 
 **Bring in a newer Digit:** `git pull --no-rebase https://github.com/altugcetin/digit main`. Git keeps our changes and
-names the files where the two clash. Digit's own README follows.
+names the files where the two clash. Alkyon's own README follows.
 
 ---
 
 <div align="center">
 
-<a href="https://digit.rocks/"><img src="docs/wordmark.svg" width="152" alt="digit"></a>
+<a href="https://digit.rocks/"><img src="docs/wordmark.svg" width="152" alt="alkyon"></a>
 
 **A Wayland desktop for Hyprland and niri, built with Rust and GTK 4.**
 
@@ -53,7 +53,7 @@ names the files where the two clash. Digit's own README follows.
 
 </div>
 
-![Digit desktop with the notch, Control Center and Fastfetch open](docs/assets/desktop.png)
+![Alkyon desktop with the notch, Control Center and Fastfetch open](docs/assets/desktop.png)
 
 ## Highlights
 
@@ -75,13 +75,13 @@ windows and drag them into another app.
 
 ### [Sync RGB lighting with your accent](https://digit.rocks/#colors)
 
-Choose an accent or let Digit pick one from your wallpaper. With
+Choose an accent or let Alkyon pick one from your wallpaper. With
 [OpenRGB](docs/install.md#optional-rgb-lighting), supported devices can follow
 each change. GTK and Qt apps can use the same palette.
 
 ### [Lyrics on your wallpaper](https://digit.rocks/#lyrics)
 
-Watch the words move in time with your music. Digit reads local lyric files
+Watch the words move in time with your music. Alkyon reads local lyric files
 and can look up missing lyrics on [lrc.red](https://lrc.red).
 
 ![Animated lyrics over a green mountain landscape](docs/assets/lyrics.webp)
@@ -95,11 +95,11 @@ between windows and around the screen with a single click.
 ![Scrolling through visual presets in Appearance, then layouts, gaps and effects in Windows](docs/assets/settings.webp)
 
 You can also arrange monitors, remap shortcuts and set window rules.
-**Your compositor config stays untouched.** Digit saves changes to
+**Your compositor config stays untouched.** Alkyon saves changes to
 [its own Hyprland or niri config](https://digit.rocks/#compositor) under
-`~/.config/digit/`. You can switch back to your usual session at login.
+`~/.config/alkyon/`. You can switch back to your usual session at login.
 
-Digit also includes a menu bar, Spotlight search (files by name or by the words
+Alkyon also includes a menu bar, Spotlight search (files by name or by the words
 inside them), Control Center, a lock screen, Files, Store, screenshots and a screen
 recorder with instant replay.
 
@@ -111,11 +111,11 @@ Choose your distribution below or [get commands for your compositor](https://dig
 <summary><strong>Arch Linux</strong> (AUR)</summary>
 
 ```bash
-yay -S digit-git
+yay -S alkyon-git
 ```
 
-If you don't have a compositor yet, run `yay -S digit-git hyprland` or
-`yay -S digit-git niri` instead.
+If you don't have a compositor yet, run `yay -S alkyon-git hyprland` or
+`yay -S alkyon-git niri` instead.
 
 </details>
 
@@ -124,11 +124,11 @@ If you don't have a compositor yet, run `yay -S digit-git hyprland` or
 
 ```bash
 sudo dnf copr enable elrondforwin/digit
-sudo dnf install digit-git
+sudo dnf install alkyon-git
 ```
 
 If neither compositor is installed, the package pulls in Hyprland.
-For niri, use `sudo dnf install digit-git niri` in the second step.
+For niri, use `sudo dnf install alkyon-git niri` in the second step.
 
 </details>
 
@@ -137,11 +137,11 @@ For niri, use `sudo dnf install digit-git niri` in the second step.
 
 ```bash
 sudo zypper addrepo --refresh https://copr.fedorainfracloud.org/coprs/elrondforwin/digit-opensuse/repo/opensuse-tumbleweed/elrondforwin-digit-opensuse-opensuse-tumbleweed.repo
-sudo zypper install digit-git
+sudo zypper install alkyon-git
 ```
 
 If neither compositor is installed, the package pulls in Hyprland.
-For niri, use `sudo zypper install digit-git niri` in the second step.
+For niri, use `sudo zypper install alkyon-git niri` in the second step.
 
 </details>
 
@@ -184,7 +184,7 @@ Build as your regular user, then install to `/usr/local`.
 
 ```bash
 git clone https://github.com/altugcetin/digit.git
-cd digit
+cd alkyon
 make
 sudo make install
 ```
@@ -197,7 +197,7 @@ See the [installation guide](docs/install.md) for optional packages, updates and
 
 ## First login
 
-Log out and select **Hyprland with Digit** or **niri with Digit** on the login screen.
+Log out and select **Hyprland with Alkyon** or **niri with Alkyon** on the login screen.
 
 | Shortcut | Action |
 | --- | --- |
@@ -211,8 +211,8 @@ Log out and select **Hyprland with Digit** or **niri with Digit** on the login s
 | `Alt+,` | Open Settings |
 | `Super+K` | Show your shortcuts |
 
-To add your own compositor rules, edit `~/.config/digit/hyprland/user.lua` or
-`~/.config/digit/niri/user.kdl`. Digit loads your file last and never overwrites it.
+To add your own compositor rules, edit `~/.config/alkyon/hyprland/user.lua` or
+`~/.config/alkyon/niri/user.kdl`. Alkyon loads your file last and never overwrites it.
 
 [Modes](https://digit.rocks/customize/#modes) &emsp; [Hooks](https://digit.rocks/customize/#hooks) &emsp; [Command line](https://digit.rocks/customize/#cli) &emsp; [Security](docs/security.md)
 
@@ -220,4 +220,4 @@ To add your own compositor rules, edit `~/.config/digit/hyprland/user.lua` or
 
 [Chat on Discord](https://discord.gg/A9VF7gcgNN) · [Issue tracker](https://issues.digit.rocks/) · [Report a bug or suggest a feature](https://github.com/altugcetin/digit/issues/new/choose) · [Contribution guide](CONTRIBUTING.md) · [Security guidelines](SECURITY.md)
 
-Digit is [MIT licensed](LICENSE). Fonts and third-party components retain their own licenses.
+Alkyon is [MIT licensed](LICENSE). Fonts and third-party components retain their own licenses.
