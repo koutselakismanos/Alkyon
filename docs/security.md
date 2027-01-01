@@ -127,6 +127,20 @@ for console access and recovery options.
 - Password fields, and fields an app marks as private, are left alone.
 - When you take a fix back with Backspace, that one word is kept in
   `~/.local/share/digit/typing-words.txt`, so it isn't changed again. Settings > Keyboard shows these words.
+## Helper
+
+The helper (`crates/shell/src/helper.rs`) gives what you say to Claude Code and Codex projects on this computer.
+
+- It runs your own `claude` and `codex` commands with your sign-in. It has no keys and reads none.
+- A question goes to a copy of the conversation that can only read: Claude gets its Read, Grep and Glob tools alone, Codex
+  its read-only sandbox.
+- A request runs with the permissions that project already has in Claude Code or Codex. What those would ask about is
+  asked in the bubble, and only a click on **Allow once** there allows it.
+- What decides between projects has no tools in Claude, and a read-only sandbox in Codex. It gets what you said, your
+  projects' names and latest titles, and the answers of the projects it asked, so one project's answer can reach another
+  project and the other company. An answer written to mislead it could make it propose a request you didn't want. Such a
+  request is shown for four seconds before it goes, and never goes while the bubble is closed. Turn
+  **Settings > Spotlight > Helper > Send by itself** off to have everything wait for you.
 
 ## Polkit agent
 
@@ -153,6 +167,7 @@ when. Whoever is asked also sees your IP address, as with any web request.
 | A request for the picture | The address it was dragged from | You drop a picture from a browser on the tray | |
 | Searches and requests for apps and updates | Your distribution's repositories, Flathub, the AUR, and GitHub or the address in an AppImage for its updates | You use Store or look for updates in Settings | |
 | A question you ask | Claude, through your own Claude Code | **Settings > Spotlight > Answers from** is Claude (it's This computer by default), and you press Enter on a question; or you pick Continue in Claude | Answers from: This computer, which asks a model running here |
+| What you tell the helper, your projects' names and latest titles, and their answers | Claude or OpenAI, through your own Claude Code or Codex | You say or type something to the helper | **Who decides**: This computer. The projects it uses still run in Claude Code or Codex |
 | This computer's name, and the files you chose | Devices on your network, over LocalSend or Tether | You open the share panel, and send | |
 
 A calendar's password is kept in `~/.local/share/digit/calendars.toml`, which only your user

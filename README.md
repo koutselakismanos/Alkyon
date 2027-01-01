@@ -29,6 +29,11 @@ On niri the panels stay solid.
 on the computer answers, or Claude through your own Claude Code: choose in Settings > Spotlight. The first question
 offers to set it up.
 
+**Helper:** the kingfisher on the desktop leads your Claude Code and Codex projects. Press or hold Super+J (or click the
+bird) and say or type what you want. It chooses the projects, asks or tells them, and brings back one answer. Questions
+can only read a project; what may change something waits four seconds so you can stop it, and permissions come to you.
+Settings > Spotlight > Helper has who decides (Claude, Codex or a local model) and the rest.
+
 **Bring in a newer Digit:** `git pull --no-rebase https://github.com/altugcetin/digit main`. Git keeps our changes and
 names the files where the two clash. Digit's own README follows.
 

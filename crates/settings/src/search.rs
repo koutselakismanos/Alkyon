@@ -53,6 +53,7 @@ fn row_words(title: &str) -> &'static str {
         "Smooth scrolling" => "mouse wheel glide",
         "Smooth caret" => "cursor spotlight typing blink",
         "Answers from" | "Set up" | "Claude model" | "Local model" | "Offer answers in search" => "ai llm chatbot question ollama claude",
+        "Kingfisher on the desktop" | "Who decides" | "Send by itself" => "helper orchestrator bird pet companion voice talk ai agent claude codex project",
         "Widget animations" => "clock digits roll rings",
         "Clock format" => "time 12 24 hour am pm",
         "Unlock animation" => "lock screen wallpaper clock",

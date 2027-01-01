@@ -44,6 +44,7 @@ mod gamebar;
 mod glide;
 mod glow;
 mod hear;
+mod helper;
 mod hints;
 mod gpu;
 mod gsr;
@@ -414,6 +415,7 @@ fn run(supervised: bool) {
                     snow::apply(&app);
                     shade::apply(&app);
                     corners::apply(&app);
+                    helper::apply(&app);
                 }
             });
         }
@@ -460,6 +462,7 @@ fn run(supervised: bool) {
     snow::apply(&app);
     shade::apply(&app);
     corners::apply(&app);
+    helper::apply(&app);
     if app.cfg.clipboard {
         clip::start(&app);
     }
@@ -691,6 +694,7 @@ fn watch_config(app: &Rc<App>, refresh_devices: async_channel::Sender<()>) {
                 if before[..6] != next[..6] { theming::changed(before[5] != next[5]); }
                 if before[6..] != next[6..] { theming::cursor_changed(); }
                 app.apply_prefs(config::Prefs::from(&config::load()));
+                helper::apply(&app);
                 picker::prefs_changed(&app);
             }
         });

@@ -118,6 +118,9 @@ fn directed(what: &str, d: Dir, across: bool) -> String {
     format!("{what} {} or{to} the {side} workspace", d.name())
 }
 
+/// The shortcuts that listen while their keys are held.
+pub const TALKS: [&str; 2] = ["dictate", "helper"];
+
 /// What a shortcut does that its name can't say, shown under it in Settings.
 pub fn note(b: &Bind, across: bool) -> Option<String> {
     let place = |d: Dir| match d {
@@ -132,9 +135,9 @@ pub fn note(b: &Bind, across: bool) -> Option<String> {
         Act::Window(Win::Move(d)) if crosses(d, across) => Some(format!("Moves the window {}; at the edge, to the {} workspace", match d { Dir::Up => "up", Dir::Down => "down", Dir::Left => "left", Dir::Right => "right" }, side(d))),
         Act::Window(Win::StepWorkspace(1) | Win::MoveStepWorkspace(1)) => Some("The next one in use; after the last, a new empty one".into()),
         Act::Window(Win::StepWorkspace(_) | Win::MoveStepWorkspace(_)) => Some("The previous one in use".into()),
-        _ if b.id == "dictate" && crate::wm::which() == crate::wm::Wm::Hyprland => Some("Hold while you talk, or tap to start and again when done".into()),
+        _ if TALKS.contains(&b.id.as_str()) && crate::wm::which() == crate::wm::Wm::Hyprland => Some("Hold while you talk, or tap to start and again when done".into()),
         _ if b.id == "fix-language" => Some("Press again to put the words back".into()),
-        _ if b.id == "dictate" => Some("Once to start, again when done".into()),
+        _ if TALKS.contains(&b.id.as_str()) => Some("Once to start, again when done".into()),
         _ if b.id == "dock" => Some("Does nothing while the dock is off".into()),
         _ => None,
     }
@@ -190,6 +193,8 @@ pub fn defaults() -> Vec<Bind> {
         // Only while nothing else is on Super+Backspace.
         bind("fix-language", "Shell", "Fix words typed in the wrong language", "SUPER + BACKSPACE", ctl("key fix-language"), n, false),
         bind("dictate-cancel", "Shell", "Stop listening and type nothing", "", ctl("dictate cancel"), n, false),
+        // Only while nothing else is on Super+J (see `IF_FREE`).
+        bind("helper", "Shell", "Talk to your projects", "SUPER + J", ctl("key helper"), n, false),
         bind("control", "Shell", "Control Center", "ALT + C, XF86NotificationCenter", ctl("key control"), n, false),
         bind("gamebar", "Shell", "Game Bar", "ALT + Z", ctl("gamebar toggle"), n, false),
         bind("spaces", "Shell", "Workspaces", "SUPER, SUPER + O", ctl("key spaces"), n, false),
@@ -324,7 +329,7 @@ const WINDOW_KEYS: [&str; 8] = ["A", "S", "G", "H", "L", "W", "R", "U"];
 
 /// Shortcuts that came after people had put their own on the same keys: their default keys
 /// count only while no other shortcut, digit's or the user's own, is on them.
-const IF_FREE: [&str; 11] = ["shortcuts", "dictate", "fix-language", "window-1", "window-2", "window-3", "window-4", "window-5", "window-6", "window-7", "window-8"];
+const IF_FREE: [&str; 12] = ["shortcuts", "dictate", "fix-language", "helper", "window-1", "window-2", "window-3", "window-4", "window-5", "window-6", "window-7", "window-8"];
 
 /// Drops the default keys of an [`IF_FREE`] shortcut the user hasn't set that another shortcut
 /// in `binds` or `custom` is already on.
