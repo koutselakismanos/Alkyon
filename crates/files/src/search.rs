@@ -33,13 +33,15 @@ pub enum Outcome {
 
 pub struct Cache {
     pub query: String,
+    /// Nothing had exactly what was typed, so these are names that come close.
+    pub near: bool,
     pub outcome: Outcome,
 }
 
 impl Cache {
     pub fn can_narrow(&self, previous: &str, query: &str) -> bool {
         // A partial/capped search cannot prove that all narrower matches are cached.
-        self.outcome == Outcome::Complete && narrows(previous, query) && narrows(&self.query, query)
+        self.outcome == Outcome::Complete && !self.near && narrows(previous, query) && narrows(&self.query, query)
     }
 }
 
@@ -48,7 +50,7 @@ impl Cache {
 /// by `map` on the worker, never by the receiver on GTK's main thread.
 pub fn scan<T>(
     root: &Path,
-    query: &str,
+    wanted: impl Fn(&str) -> bool,
     hidden: bool,
     cancel: &gio::Cancellable,
     mut map: impl FnMut(PathBuf) -> Option<T>,
@@ -81,7 +83,7 @@ pub fn scan<T>(
         let Ok(kind) = entry.file_type() else {
             continue;
         };
-        if matches(&name, query)
+        if wanted(&name)
             && let Some(item) = map(entry.path())
         {
             batch.push(item);
@@ -242,7 +244,10 @@ impl Hit {
 
 pub enum Message {
     Batch(Vec<Hit>),
-    Finished(Outcome),
+    /// What follows only comes close to what was typed.
+    Near,
+    /// The outcome, and whether names that only come close were taken too.
+    Finished(Outcome, bool),
 }
 
 #[cfg(test)]
@@ -283,7 +288,7 @@ mod tests {
         let mut batches = Vec::new();
         let outcome = scan(
             &tree.0,
-            query,
+            |name| matches(name, query),
             hidden,
             &gio::Cancellable::new(),
             Some,
@@ -313,6 +318,7 @@ mod tests {
         let (outcome, batches) = collect(&tree, "re", false);
         let cache = Cache {
             query: "re".into(),
+            near: false,
             outcome,
         };
         assert!(cache.can_narrow("re", "report"));
@@ -335,10 +341,13 @@ mod tests {
             "Backspace must restart"
         );
         assert!(!cache.can_narrow("report", "other"));
+        // Another typo can bring names that the last one didn't.
+        assert!(!Cache { query: "re".into(), near: true, outcome: Outcome::Complete }.can_narrow("re", "report"));
         for outcome in [Outcome::Limited, Outcome::Cancelled] {
             assert!(
                 !Cache {
                     query: "re".into(),
+                    near: false,
                     outcome
                 }
                 .can_narrow("re", "report")
@@ -373,7 +382,7 @@ mod tests {
         let mut flushed_at = Vec::new();
         let outcome = scan(
             &tree.0,
-            "match",
+            |name| matches(name, "match"),
             false,
             &gio::Cancellable::new(),
             |path| {
@@ -402,7 +411,7 @@ mod tests {
         let mut emitted = 0;
         let outcome = scan(
             &tree.0,
-            "match",
+            |name| matches(name, "match"),
             false,
             &cancel,
             |path| {
@@ -423,7 +432,7 @@ mod tests {
         assert_eq!(
             scan(
                 &tree.0,
-                "match",
+                |name| matches(name, "match"),
                 false,
                 &cancel,
                 |_| -> Option<PathBuf> { panic!("cancelled query read metadata") },
@@ -440,7 +449,7 @@ mod tests {
         let mut visited = 0;
         let outcome = scan(
             &tree.0,
-            "match",
+            |name| matches(name, "match"),
             false,
             &gio::Cancellable::new(),
             |path| {
@@ -565,7 +574,7 @@ mod tests {
         for query in ["match-0", "match-00", "match-0", "match-", "match"] {
             let cancel = gio::Cancellable::new();
             let mut emitted = 0;
-            let outcome = scan(&tree.0, query, false, &cancel, Some, |batch| {
+            let outcome = scan(&tree.0, |name| matches(name, query), false, &cancel, Some, |batch| {
                 emitted += batch.len();
                 cancel.cancel();
                 true

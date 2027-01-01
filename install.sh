@@ -89,7 +89,7 @@ fi
 echo "1/4  Tools"
 sudo dnf -y install git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel pam-devel \
     wtype slurp playerctl upower polkit gvfs xdg-desktop-portal-gtk tar bzip2 \
-    bubblewrap f3d f3d-python3 python3-ezdxf python3-cairo python3-pillow \
+    bubblewrap poppler-utils f3d f3d-python3 python3-ezdxf python3-cairo python3-pillow \
     python3-gobject python3-numpy libxkbcommon-devel hunspell-en-US hunspell-en-GB hunspell-el
 echo "2/4  Source"
 if [ "${1:-}" = --original ]; then repo=https://github.com/altugcetin/digit; branch=main; fi

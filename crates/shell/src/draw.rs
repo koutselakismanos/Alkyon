@@ -315,6 +315,39 @@ pub fn text(s: &gtk::Snapshot, widget: &impl IsA<gtk::Widget>, cfg: &Config, tex
     s.restore();
 }
 
+/// A line of [`text`] with parts of it, byte ranges in `marks`, in `strong` and bolder.
+#[allow(clippy::too_many_arguments)]
+pub fn marked(s: &gtk::Snapshot, widget: &impl IsA<gtk::Widget>, cfg: &Config, text: &str, marks: &[(usize, usize)], px: f64, color: Rgb, strong: Rgb, x: f64, mid: f64, width: f64) {
+    if width <= 4.0 || text.is_empty() {
+        return;
+    }
+    let k = zoom();
+    let l = layout(widget, cfg, text, px * k, Face::Text(420));
+    l.set_width((width * k * pango::SCALE as f64) as i32);
+    l.set_ellipsize(pango::EllipsizeMode::End);
+    let bold = layout(widget, cfg, "", px * k, Face::Text(560)).font_description();
+    let part = |v: f64| (v.clamp(0.0, 1.0) * 65535.0) as u16;
+    let attrs = pango::AttrList::new();
+    for &(from, to) in marks {
+        let add = |mut a: pango::Attribute| {
+            a.set_start_index(from as u32);
+            a.set_end_index(to as u32);
+            attrs.insert(a);
+        };
+        add(pango::AttrColor::new_foreground(part(strong.r), part(strong.g), part(strong.b)).upcast());
+        if let Some(bold) = &bold {
+            add(pango::AttrFontDesc::new(bold).upcast());
+        }
+    }
+    l.set_attributes(Some(&attrs));
+    let h = l.pixel_extents().1.height() as f64 / k;
+    let (x, y) = if k == 1.0 { (x.round(), (mid - h / 2.0).round()) } else { (x, mid - h / 2.0) };
+    s.save();
+    s.translate(&graphene::Point::new(x as f32, y as f32));
+    put(s, &l, color, k);
+    s.restore();
+}
+
 /// The layout [`text`] draws, and where its corner goes.
 #[allow(clippy::too_many_arguments)]
 fn placed(widget: &impl IsA<gtk::Widget>, cfg: &Config, text: &str, px: f64, face: Face, x: f64, mid: f64, width: f64, align: pango::Alignment) -> (pango::Layout, f64, f64) {

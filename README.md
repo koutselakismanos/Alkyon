@@ -29,6 +29,10 @@ With KiCad installed (`sudo dnf install kicad`), its boards and schematics open 
 Liquid, which bends what is behind the edges. Liquid is drawn by [HyprGlass](https://github.com/hyprnux/hyprglass).
 On niri the panels stay solid.
 
+**File search:** type roughly what you remember in the launcher, typos and all, or words that are inside the file.
+Enter opens it, Ctrl+Enter shows it in its folder. Settings > Spotlight has what it reads; the index stays on your
+computer.
+
 **Quick ask:** type a short question in the launcher (Super+Space), or `ask` and anything, and press Enter. A small model
 on the computer answers, or Claude through your own Claude Code: choose in Settings > Spotlight. The first question
 offers to set it up.

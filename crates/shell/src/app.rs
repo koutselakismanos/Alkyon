@@ -744,6 +744,7 @@ impl App {
         // hand it back once things have settled.
         kit::app::trim_later(2500);
         crate::screens::set_chosen(&next.primary_monitor);
+        crate::fileindex::prefs_changed();
         let before = self.prefs.replace(next.clone());
         if before.clock != next.clock {
             kit::clock::follow(&next.clock);

@@ -41,6 +41,7 @@ mod dock;
 mod draw;
 mod emoji;
 mod feel;
+mod fileindex;
 mod filemanager;
 mod free;
 mod gamebar;
@@ -147,6 +148,7 @@ fn main() {
         Some("wallpaper") => wallpaper_cli(&args[1..]),
         Some("key") => key_cli(&args[1..]),
         Some("hear") => hear::run(),
+        Some("index") => fileindex::run(args.get(1).is_some_and(|a| a == "--rebuild")),
         Some("correct") => correct::run(),
         Some("auth") => auth::helper(args.get(1).is_some_and(|a| a == auth::KEYRING)),
         Some("supervise") if args.len() == 1 => {
@@ -471,6 +473,7 @@ fn run(supervised: bool) {
     if app.cfg.clipboard {
         clip::start(&app);
     }
+    fileindex::watch();
     picker::slideshow(&app);
     if app.cfg.wallpaper { wallpaper::watch_layout(&app); }
     if !kit::theme::state_dir().join("onboarded").exists() {
