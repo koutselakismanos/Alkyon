@@ -1,3 +1,25 @@
+# Alkyon
+
+Our version of [Digit](https://github.com/altugcetin/digit) by altugcetin, under its MIT [licence](LICENSE).
+The apps and the login screen still say Digit.
+
+**What is different:** four hot corners, recent files that can be dragged out of the dock, a full-screen Workspaces
+view with window pictures, a key on every window while Super is held, macOS-style default shortcuts, app switching,
+and [Tether](https://github.com/zackb/tether) for the iPhone in place of KDE Connect.
+
+**Install or update** on Fedora 44 or newer, with Hyprland already installed:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/koutselakismanos/Alkyon/main/install.sh && bash install.sh
+```
+
+`bash install.sh --iphone` adds Tether. `bash install.sh --original` puts plain Digit back.
+
+**Bring in a newer Digit:** `git pull --no-rebase https://github.com/altugcetin/digit main`. Git keeps our changes and
+names the files where the two clash. Digit's own README follows.
+
+---
+
 <div align="center">
 
 <a href="https://digit.rocks/"><img src="docs/wordmark.svg" width="152" alt="digit"></a>
