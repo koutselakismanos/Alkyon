@@ -515,6 +515,7 @@ impl Control {
             me.kick();
             let was = std::mem::replace(&mut me.0.borrow_mut().dragging, false);
             if was {
+                kit::sounds::volume();
                 return;
             }
             if me.sliding_app() {

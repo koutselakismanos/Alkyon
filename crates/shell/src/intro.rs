@@ -8,7 +8,6 @@ use std::rc::Rc;
 
 mod scene;
 mod sound;
-pub(crate) use sound::play as play_file;
 pub use scene::Rest;
 
 thread_local! {
@@ -57,7 +56,7 @@ fn cover(app: &Rc<App>, monitor: &gdk::Monitor, start: &Rc<Cell<Option<i64>>>, s
         let now = paint.frame_clock().map(|c| c.frame_time()).unwrap_or_else(glib::monotonic_time);
         if begun.get().is_none() {
             begun.set(Some(now));
-            if let Some(path) = sound.take() { sound::play(&path); }
+            if let Some(path) = sound.take() { kit::sounds::play_file(&path); }
         }
         let pal = app.palette_at(now);
         let colors = scene::Colors { body: pal.body, ink: pal.ink_main, accent: pal.accent };

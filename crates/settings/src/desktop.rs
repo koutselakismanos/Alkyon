@@ -731,7 +731,7 @@ pub type Section = fn(&gtk::Box, &toml::Table);
 
 pub fn sections(page: &str) -> &'static [Section] {
     match page {
-        "appearance" => &[shell_look, app_look, roundness, window_buttons, app_themes, effects],
+        "appearance" => &[shell_look, app_look, roundness, window_buttons, app_themes, effects, sounds],
         "dock" => &[dock],
         "notch" => &[notch, menu_bar, workspaces],
         "desktop" => &[crate::wallpaper::section_for, desktop, desktop_effects, screen_edges],
@@ -1155,6 +1155,23 @@ fn effects(body: &gtk::Box, t: &toml::Table) {
     kit::effects::invalidate();
     let effects_detail = if kit::effects::automatic() { "On automatically for software rendering" } else { "No shadows, blur or frosted panels; smoother on older laptops" };
     toggle(&look, "speed", "Reduce effects", effects_detail, "reduced_effects", kit::effects::reduced());
+}
+
+/// The small sounds, and the folder their files go in.
+fn sounds(body: &gtk::Box, t: &toml::Table) {
+    let card = section(body, "Sounds");
+    toggle(&card, "music_note", "Small sounds", "For screenshots, the Trash, volume, the charger and finished work", kit::sounds::KEY, kit::sounds::on(t));
+    let (row, end) = ui::row(Some("folder"), "Sounds folder", "Put in screenshot, trash, empty-trash, volume, charger, done or startup, as wav, aiff, flac, ogg or mp3");
+    let open = ui::button("Open", "");
+    open.connect_clicked(|_| {
+        let dir = kit::sounds::dir();
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            eprintln!("alkyon: sounds folder: {e}");
+        }
+        ui::open_uri(&gtk::gio::File::for_path(dir).uri());
+    });
+    end.append(&open);
+    card.append(&row);
 }
 
 /// Every roundness in one place: the apps', and the notch and screen corners that can follow it.

@@ -52,6 +52,7 @@ pub mod power;
 pub mod prefs;
 pub mod wallfocus;
 pub mod recent;
+pub mod sounds;
 pub mod trash;
 pub mod typing;
 pub mod screentime;

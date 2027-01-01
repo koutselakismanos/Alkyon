@@ -101,8 +101,12 @@ pub fn refresh(app: &Rc<App>) {
         READING.with(|r| r.set(false));
         LAST.with(|l| l.set(now));
         let Some(app) = weak.upgrade() else { return };
-        if app.battery.replace(now) == now {
+        let was = app.battery.replace(now);
+        if was == now {
             return;
+        }
+        if plugged_in(was, now) {
+            kit::sounds::play(kit::sounds::CHARGER);
         }
         crate::batterylog::note(&app);
         crate::batterywidget::changed();
@@ -113,6 +117,11 @@ pub fn refresh(app: &Rc<App>) {
             n.restrip();
         }
     });
+}
+
+/// Not when the battery is first read: the charger was there before.
+fn plugged_in(was: Option<Own>, now: Option<Own>) -> bool {
+    was.is_some_and(|b| !b.powered()) && now.is_some_and(|b| b.powered())
 }
 
 pub fn start(app: &Rc<App>) {
@@ -141,6 +150,16 @@ pub fn start(app: &Rc<App>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_charger_is_heard_only_as_it_goes_in() {
+        let own = |charging, plugged| Some(Own { level: 50, charging, plugged });
+        assert!(plugged_in(own(false, false), own(true, true)));
+        assert!(plugged_in(own(false, false), own(false, true)));
+        assert!(!plugged_in(None, own(true, true)));
+        assert!(!plugged_in(own(false, true), own(true, true)));
+        assert!(!plugged_in(own(true, true), own(false, false)));
+    }
 
     fn cell(now: f64, full: f64, capacity: f64, status: &str) -> Reading {
         Reading { now: Some(now), full: Some(full), capacity: Some(capacity), status: status.into() }

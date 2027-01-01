@@ -10,11 +10,17 @@ const CHIME: &[u8] = include_bytes!("../../../data/sounds/done.wav");
 const COMMAND: u64 = 30;
 
 pub fn chime() {
+    if !kit::sounds::on(&kit::prefs::read()) {
+        return;
+    }
+    if let Some(own) = kit::sounds::find(kit::sounds::DONE) {
+        return kit::sounds::play_file(&own);
+    }
     let path = glib::user_runtime_dir().join("alkyon-done.wav");
     if !path.exists() && kit::atomic::write(&path, CHIME).is_err() {
         return;
     }
-    crate::intro::play_file(&path);
+    kit::sounds::play_file(&path);
 }
 
 /// Programs you sit in: leaving one is not something finishing.

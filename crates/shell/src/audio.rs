@@ -806,6 +806,9 @@ pub fn press(app: &Rc<App>, action: &str) -> bool {
     }
     app.history_changed();
     app.request(Peek::Volume { level: next, muted: mute });
+    if !mute {
+        kit::sounds::volume();
+    }
     true
 }
 

@@ -48,9 +48,14 @@ pub fn watch(f: impl Fn(bool) + 'static) -> Option<gio::FileMonitor> {
 
 pub fn put(paths: Vec<PathBuf>) {
     gio::spawn_blocking(move || {
+        let mut any = false;
         for path in paths {
-            if let Err(e) = gio::File::for_path(path).trash(gio::Cancellable::NONE) { eprintln!("alkyon: trash: {e}"); }
+            match gio::File::for_path(path).trash(gio::Cancellable::NONE) {
+                Ok(()) => any = true,
+                Err(e) => eprintln!("alkyon: trash: {e}"),
+            }
         }
+        if any { crate::sounds::play(crate::sounds::TRASH); }
     });
 }
 
@@ -68,7 +73,9 @@ pub fn empty() {
         let trash = gio::File::for_uri("trash:///");
         let result = (|| -> Result<(), glib::Error> {
             let children = trash.enumerate_children("standard::name", gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS, gio::Cancellable::NONE)?;
+            let mut heard = false;
             while let Some(info) = children.next_file(gio::Cancellable::NONE)? {
+                if !std::mem::replace(&mut heard, true) { crate::sounds::play(crate::sounds::EMPTY_TRASH); }
                 if let Err(e) = delete(&children.child(&info)) { eprintln!("alkyon: empty trash: {e}"); }
             }
             Ok(())
