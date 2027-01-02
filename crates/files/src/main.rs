@@ -1,3 +1,4 @@
+mod archives;
 mod ark;
 mod art;
 mod audio;
@@ -16,7 +17,6 @@ mod tabs;
 mod thumbs;
 mod toast;
 mod tools;
-mod unpack;
 mod wallpaper;
 
 /// Runs the test `name` in a process of its own, and says whether this is that process. GTK
@@ -311,6 +311,8 @@ pub fn rebuild_side() {
 pub fn overlay_add(w: &gtk::Box) {
     if let Some(f) = files() {
         f.overlay.add_overlay(w);
+    } else if let Some(layer) = archives::layer() {
+        layer.add_overlay(w);
     }
 }
 
@@ -320,6 +322,9 @@ pub fn overlay_remove(w: &gtk::Box) {
         if let Some(p) = active() {
             p.focus();
         }
+    } else if let Some(layer) = archives::layer() {
+        layer.remove_overlay(w);
+        archives::closed();
     }
 }
 
@@ -943,16 +948,16 @@ fn actions(window: &gtk::ApplicationWindow) {
             ops::new_folder(p.location());
         }
     });
-    for (name, each) in [("compress", false), ("compress-each", true)] {
-        let a = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
-        a.connect_activate(move |_, v| {
-            let ext = v.and_then(|v| v.get::<String>()).unwrap_or_default();
-            if let Some(p) = active() {
-                ops::compress(p.selected_files(), &ext, each);
-            }
-        });
-        window.add_action(&a);
-    }
+    action(window, "compress", || {
+        if let Some(p) = active() {
+            archives::compress(p.selected_files());
+        }
+    });
+    action(window, "compress-as", || {
+        if let Some(p) = active() {
+            archives::compress_as(p.selected_files());
+        }
+    });
     action(window, "install", || {
         if let Some(p) = active()
             && let [info] = p.selected().as_slice()
@@ -964,7 +969,7 @@ fn actions(window: &gtk::ApplicationWindow) {
     });
     action(window, "extract", || {
         if let Some(p) = active() {
-            unpack::extract(p.selected().iter().filter(|i| ops::archive(i)).filter_map(pane::file_of).collect());
+            archives::extract(p.selected().iter().filter(|i| ops::archive(i)).filter_map(pane::file_of).collect());
         }
     });
     action(window, "undo", || {
@@ -1137,7 +1142,9 @@ pub fn menu(p: &Rc<Pane>, at: Option<(f64, f64)>, items: bool) {
             if picked.len() == 1 && ops::installable(&picked[0]) {
                 m.push(act("install_desktop", "Install", "win.install"));
             }
-            m.push(act("open_in_new", "Open", "win.open"));
+            // Opening an archive extracts it, so the menu says that.
+            let extracts = picked.iter().all(|i| p.extracts(i));
+            m.push(if extracts { act("unarchive", "Extract", "win.open") } else { act("open_in_new", "Open", "win.open") });
             if picked.iter().any(|i| !pane::is_dir(i)) {
                 m.push(act("apps", "Open With…", "win.open-with"));
             }
@@ -1157,18 +1164,10 @@ pub fn menu(p: &Rc<Pane>, at: Option<(f64, f64)>, items: bool) {
                 m.push(act("drive_file_move", "Move to Other Pane", "win.move-other"));
             }
             m.push(Item::Sep);
-            // Pick the format here; the archive is made at once and named in place.
-            let formats = ops::archive_formats();
-            if !formats.is_empty() {
-                let mut items: Vec<Item> = formats.iter().map(|(ext, _)| act_with("folder_zip", &format!("To {ext}"), "win.compress", ext.to_variant())).collect();
-                if picked.len() > 1 {
-                    items.push(Item::Sep);
-                    items.extend(formats.iter().map(|(ext, _)| act_with("folder_zip", &format!("Each to {ext}"), "win.compress-each", ext.to_variant())));
-                }
-                m.push(sub("folder_zip", "Compress", items));
-            }
-            if picked.iter().any(ops::archive) {
-                m.push(act("unarchive", "Extract Here", "win.extract"));
+            m.push(act("folder_zip", "Compress", "win.compress"));
+            m.push(act("tune", "Compress As…", "win.compress-as"));
+            if !extracts && picked.iter().any(ops::archive) {
+                m.push(act("unarchive", "Extract", "win.extract"));
             }
             let mut edit: Vec<Item> = tools::targets(&picked).into_iter().map(|f| act_with("transform", &format!("To {}", f.label), "win.convert", f.ext.to_variant())).collect();
             if !edit.is_empty() {
@@ -1184,7 +1183,7 @@ pub fn menu(p: &Rc<Pane>, at: Option<(f64, f64)>, items: bool) {
                 edit.push(act_with("wallpaper", "Set as Wallpaper", "win.set-wallpaper", path.to_variant()));
             }
             if edit.iter().any(|i| !matches!(i, Item::Sep)) {
-                m.push(sub("tune", "Convert and Edit", edit));
+                m.push(sub("transform", "Convert and Edit", edit));
             }
             let mut more = vec![act("library_add", "Duplicate", "win.duplicate"), act("link", "Copy Path", "win.copy-path")];
             if picked.iter().any(|i| !pane::is_dir(i)) {
@@ -1520,6 +1519,8 @@ gridview.grid > child:hover .thumbbox {{ background: alpha({main}, 0.05); }}
 gridview.grid > child:selected .thumbbox, gridview.grid > child:active .thumbbox {{ background: alpha({main}, 0.13); }}
 gridview.grid > child:active label.fname {{ background: alpha({accent}, 0.75); color: {on_accent}; }}
 gridview.grid > child:focus-visible .thumbbox {{ box-shadow: inset 0 0 0 1.5px alpha({accent}, 0.7); }}
+/* Room for the ending "Compress As…" shows in its name field. */
+.dialog entry.ending {{ padding-right: 68px; }}
 textview.inline-rename {{ padding: 1px 7px; border: none; outline: none; box-shadow: none; background: @d_field; color: {main}; border-radius: 7px; font-size: inherit; }}
 textview.inline-rename > text {{ background: transparent; color: inherit; }}
 textview.inline-rename.grid-name {{ font-size: 13px; }}
@@ -2045,6 +2046,11 @@ fn side_grip(wrap: &gtk::Overlay, side: &gtk::Box) {
 
 fn main() -> glib::ExitCode {
     kit::app::lean("ALKYON_FILES_RENDERER");
+    // A card for the desktop is this process's own: a running Files is never asked.
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|a| a == "--sheet") {
+        return archives::sheet(&args[1..]);
+    }
     // GApplication forwards command lines to the primary. NON_UNIQUE would leave searches in a
     // fresh process without its windows.
     let app = gtk::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_COMMAND_LINE);

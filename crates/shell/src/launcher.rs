@@ -1683,6 +1683,7 @@ impl Launcher {
                 }
                 None => {}
             },
+            Act::File(path) if !reveal && crate::archives::opens(&path) => crate::archives::extract_and_show(&app, path),
             Act::File(path) => files::open(path, reveal),
             Act::Spawn(argv) => {
                 let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();

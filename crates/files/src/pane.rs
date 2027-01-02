@@ -720,7 +720,7 @@ impl Pane {
             let b = gtk::Box::new(gtk::Orientation::Vertical, 3);
             b.add_css_class("cell");
             b.set_valign(gtk::Align::Start);
-            let frame = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            let frame = gtk::Overlay::new();
             frame.add_css_class("thumbbox");
             frame.set_halign(gtk::Align::Center);
             let img = gtk::Image::new();
@@ -728,7 +728,8 @@ impl Pane {
             img.set_halign(gtk::Align::Center);
             img.set_valign(gtk::Align::Center);
             img.set_vexpand(true);
-            frame.append(&img);
+            frame.set_child(Some(&img));
+            frame.add_overlay(&crate::archives::bar());
             let l = gtk::Label::new(None);
             l.add_css_class("fname");
             l.set_halign(gtk::Align::Center);
@@ -764,6 +765,9 @@ impl Pane {
                 }
             }
             l.set_text(&info.display_name());
+            if let Some(bar) = frame.last_child().and_downcast::<gtk::DrawingArea>() {
+                crate::archives::mark(&bar, target_of(&info).and_then(|f| f.path()));
+            }
             let opacity = me.upgrade().map_or(1.0, |p| p.item_opacity(&info));
             b.set_opacity(opacity);
             if px >= 56 {
@@ -791,7 +795,10 @@ impl Pane {
                     b.add_css_class("namecell");
                     let img = gtk::Image::new();
                     img.set_pixel_size(22);
-                    b.append(&img);
+                    let frame = gtk::Overlay::new();
+                    frame.set_child(Some(&img));
+                    frame.add_overlay(&crate::archives::bar());
+                    b.append(&frame);
                 }
                 let l = gtk::Label::new(None);
                 l.set_xalign(0.0);
@@ -830,7 +837,10 @@ impl Pane {
                 let Some(l) = b.last_child().and_downcast::<gtk::Label>() else { return };
                 match which {
                     0 => {
-                        if let Some(img) = b.first_child().and_downcast::<gtk::Image>() {
+                        if let Some(bar) = b.first_child().and_then(|f| f.last_child()).and_downcast::<gtk::DrawingArea>() {
+                            crate::archives::mark(&bar, target_of(&info).and_then(|f| f.path()));
+                        }
+                        if let Some(img) = item_image(&b) {
                             let px = me.upgrade().map_or(22, |p| LIST_SIZES[p.list_zoom.get()]);
                             match is_dir(&info).then(|| target_of(&info)).flatten() {
                                 Some(dir) => crate::art::set(&img, &dir, px),
@@ -1625,9 +1635,16 @@ impl Pane {
         let Some(file) = target_of(&info) else { return };
         if is_dir(&info) {
             self.go(&file, true);
+        } else if self.extracts(&info) {
+            crate::archives::extract(vec![file]);
         } else {
             ops::open(&[file]);
         }
+    }
+
+    /// Whether opening `info` extracts it rather than starting an app.
+    pub fn extracts(&self, info: &gio::FileInfo) -> bool {
+        target_of(info).is_some_and(|f| crate::archives::extracts(&f.basename().unwrap_or_default().to_string_lossy(), is_dir(info), f.is_native() && !ops::pane_of_trash(self)))
     }
 
     pub fn open_selected(self: &Rc<Self>) {
@@ -1640,8 +1657,9 @@ impl Pane {
                 return;
             }
         }
-        let files: Vec<gio::File> = infos.iter().filter(|i| !is_dir(i)).filter_map(target_of).collect();
-        ops::open(&files);
+        let (archives, others): (Vec<_>, Vec<_>) = infos.iter().filter(|i| !is_dir(i)).partition(|i| self.extracts(i));
+        crate::archives::extract(archives.into_iter().filter_map(target_of).collect());
+        ops::open(&others.into_iter().filter_map(target_of).collect::<Vec<_>>());
         for i in infos.iter().filter(|i| is_dir(i)) {
             if let Some(f) = target_of(i) {
                 crate::new_tab(&f);
@@ -1821,7 +1839,7 @@ impl Pane {
             self.glide_icons(from as i32, LIST_SIZES[z], move |px| {
                 let Some(p) = me.upgrade() else { return };
                 for (_, cell) in item_widgets(p.list.upcast_ref()) {
-                    if let Some(img) = cell.first_child().and_downcast::<gtk::Image>() {
+                    if let Some(img) = item_image(&cell) {
                         img.set_pixel_size(px);
                     }
                 }
@@ -1902,7 +1920,7 @@ impl Pane {
     fn size_list(&self) {
         let px = LIST_SIZES[self.list_zoom.get()];
         for (pos, cell) in item_widgets(self.list.upcast_ref()) {
-            let (Some(img), Some(info)) = (cell.first_child().and_downcast::<gtk::Image>(), self.info_at(pos)) else { continue };
+            let (Some(img), Some(info)) = (item_image(&cell), self.info_at(pos)) else { continue };
             match is_dir(&info).then(|| target_of(&info)).flatten() {
                 Some(dir) => crate::art::set(&img, &dir, px),
                 None => img.set_pixel_size(px),

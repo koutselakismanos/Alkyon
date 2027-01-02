@@ -443,6 +443,28 @@ pub fn slab(s: &gtk::Snapshot, parts: &kit::shape::Parts, color: Rgb) {
     }
 }
 
+/// The bar of something on its way, along the foot of an icon: `level` of it full, or, not
+/// knowing how much there is, a piece going there and back.
+pub fn load_bar(s: &gtk::Snapshot, (bx, by, bw, bh): (f64, f64, f64, f64), shown: f64, level: Option<f64>, now: i64) {
+    if shown < 0.01 {
+        return;
+    }
+    let ink = |v: f64| Rgb::new(v, v, v);
+    s.push_opacity(shown);
+    fill(s, &round(bx, by, bw, bh, bh / 2.0), ink(0.0).alpha(0.6));
+    let (bx, by, bw, bh) = (bx + 1.5, by + 1.5, bw - 3.0, bh - 3.0);
+    let (from, len) = match level {
+        Some(level) => (0.0, bh + (bw - bh) * level.clamp(0.0, 1.0)),
+        None => {
+            // There and back again, slowing at the ends.
+            let t = if kit::motion::reduced() { 0.5 } else { 0.5 - 0.5 * (now as f64 / 1_600_000.0 * std::f64::consts::TAU).cos() };
+            (t * bw * 0.62, bw * 0.38)
+        }
+    };
+    fill(s, &round(bx + from, by, len, bh, bh / 2.0), ink(1.0).alpha(1.0));
+    s.pop();
+}
+
 pub fn round(x: f64, y: f64, w: f64, h: f64, r: f64) -> gsk::RoundedRect {
     gsk::RoundedRect::from_rect(graphene::Rect::new(x as f32, y as f32, w as f32, h as f32), r as f32)
 }

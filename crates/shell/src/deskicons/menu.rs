@@ -25,6 +25,10 @@ pub(super) enum MenuAction {
     SelectAll,
     AllowLaunching,
     QuickLook,
+    Extract,
+    Compress,
+    CompressAs,
+    Stop,
 }
 impl MenuAction {
     pub(super) fn label(self) -> &'static str {
@@ -50,6 +54,10 @@ impl MenuAction {
             Self::SelectAll => "Select All",
             Self::AllowLaunching => "Allow Launching",
             Self::QuickLook => "Quick Look",
+            Self::Extract => "Extract",
+            Self::Compress => "Compress",
+            Self::CompressAs => "Compress As…",
+            Self::Stop => "Stop",
         }
     }
 
@@ -77,6 +85,10 @@ impl MenuAction {
             Self::SelectAll => "select_all",
             Self::AllowLaunching => "verified_user",
             Self::QuickLook => "visibility",
+            Self::Extract => "unarchive",
+            Self::Compress => "folder_zip",
+            Self::CompressAs => "tune",
+            Self::Stop => "close",
         }
     }
 
@@ -89,13 +101,15 @@ impl MenuAction {
             Self::Undo => "Ctrl+Z",
             Self::Rename => "F2",
             Self::Trash => "Delete",
-            Self::Open => "Enter",
+            Self::Open | Self::Extract => "Enter",
             Self::QuickLook => "Space",
             _ => "",
         }
     }
 }
-pub(super) fn menu_entries(on_icon: bool, selected: usize, undo: bool, untrusted: bool) -> Vec<MenuAction> {
+/// `archive`: one file that opening extracts. `working`: the selection is being compressed or
+/// extracted.
+pub(super) fn menu_entries(on_icon: bool, selected: usize, undo: bool, untrusted: bool, archive: bool, working: bool) -> Vec<MenuAction> {
     use MenuAction::*;
     if !on_icon {
         let mut rows = vec![NewFolder, Paste, SelectAll];
@@ -103,14 +117,23 @@ pub(super) fn menu_entries(on_icon: bool, selected: usize, undo: bool, untrusted
             rows.push(Undo);
         }
         rows.extend([Separator, Terminal, Sort, OpenFolder, Separator, Wallpaper, DesktopSettings, DisplaySettings]);
-        rows
-    } else if selected > 1 {
-        vec![Open, QuickLook, Separator, Cut, Copy, Duplicate, Separator, Trash]
-    } else if untrusted {
-        vec![Open, QuickLook, AllowLaunching, Reveal, Separator, Cut, Copy, CopyPath, Separator, Rename, Duplicate, Separator, Trash]
-    } else {
-        vec![Open, QuickLook, Reveal, Separator, Cut, Copy, CopyPath, Separator, Rename, Duplicate, Separator, Trash]
+        return rows;
     }
+    let mut rows = if selected > 1 {
+        vec![Open, QuickLook, Separator, Cut, Copy, Duplicate, Separator]
+    } else if untrusted {
+        vec![Open, QuickLook, AllowLaunching, Reveal, Separator, Cut, Copy, CopyPath, Separator, Rename, Duplicate, Separator]
+    } else {
+        vec![Open, QuickLook, Reveal, Separator, Cut, Copy, CopyPath, Separator, Rename, Duplicate, Separator]
+    };
+    rows.extend([Compress, CompressAs, Separator, Trash]);
+    if archive && selected == 1 {
+        rows[0] = Extract;
+    }
+    if working {
+        rows.splice(0..0, [Stop, Separator]);
+    }
+    rows
 }
 /// `widget`: the desktop widget clicked on, whose settings head the menu.
 pub(super) fn menu(d: &Rc<RefCell<Desktop>>, on_icon: bool, x: f64, y: f64, widget: Option<&'static str>) {
@@ -124,11 +147,11 @@ pub(super) fn menu(d: &Rc<RefCell<Desktop>>, on_icon: bool, x: f64, y: f64, widg
         let Some(app) = state.app.upgrade() else {
             return;
         };
-        (
-            app,
-            state.monitor.clone(),
-            menu_entries(on_icon, state.selected.len(), can_undo(), state.items.iter().any(|i| state.selected.contains(&i.data.name) && i.data.launcher && !i.data.trusted)),
-        )
+        let chosen: Vec<&FileData> = state.items.iter().filter(|i| state.selected.contains(&i.data.name)).map(|i| &i.data).collect();
+        let untrusted = chosen.iter().any(|f| f.launcher && !f.trusted);
+        let archive = chosen.iter().any(|f| !f.directory && f.path.file_name().is_some_and(|n| kit::archive::opens(&n.to_string_lossy())));
+        let working = chosen.iter().any(|f| crate::archives::progress(&f.path).is_some());
+        (app, state.monitor.clone(), menu_entries(on_icon, state.selected.len(), can_undo(), untrusted, archive, working))
     };
     let mut rows = rows(d, &app, entries, (x, y));
     if let Some(name) = widget {
@@ -292,6 +315,31 @@ fn rows(d: &Rc<RefCell<Desktop>>, app: &Rc<App>, entries: Vec<MenuAction>, (x, y
                         refresh(&d);
                     }
                 }
+                MenuAction::Extract => {
+                    if let (Some(app), Some(file)) = (app.upgrade(), files.first()) {
+                        unpack(&app, file.path.clone());
+                    }
+                }
+                MenuAction::Compress | MenuAction::CompressAs => {
+                    if let (Some(app), Some(d)) = (app.upgrade(), weak.upgrade()) {
+                        let paths: Vec<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
+                        if action == MenuAction::Compress {
+                            match kit::archive::Order::plain(&paths) {
+                                Ok(order) => compress(&app, paths, order, true),
+                                Err(text) => app.request(crate::app::Peek::Note { text }),
+                            }
+                        } else {
+                            let output = d.borrow().output.clone();
+                            let weak = Rc::downgrade(&app);
+                            crate::archives::order(&app, &output, paths.clone(), move |order| {
+                                if let Some(app) = weak.upgrade() {
+                                    compress(&app, paths, order, false);
+                                }
+                            });
+                        }
+                    }
+                }
+                MenuAction::Stop => files.iter().for_each(|f| crate::archives::stop(&f.path)),
                 MenuAction::QuickLook => {
                     if let Some(d) = weak.upgrade() {
                         quick_look(&d);
@@ -327,6 +375,14 @@ fn rows(d: &Rc<RefCell<Desktop>>, app: &Rc<App>, entries: Vec<MenuAction>, (x, y
             }
         })
         .collect()
+}
+/// Compresses desktop files and selects what that makes.
+fn compress(app: &Rc<App>, paths: Vec<PathBuf>, order: kit::archive::Order, rename: bool) {
+    let made = RefCell::new(Vec::new());
+    crate::archives::compress(app, paths.clone(), order, move |out| {
+        made.borrow_mut().push(out);
+        arrived(&paths, &made.borrow(), None, rename && made.borrow().len() == 1);
+    });
 }
 /// The menu bar's File menu for the desktop on `output`. Without desktop icons, or while the
 /// lyrics hide them, nothing that lands there would be seen, so only its folder is offered.

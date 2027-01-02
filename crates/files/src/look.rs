@@ -102,7 +102,7 @@ thread_local! {
 /// Keeps this process's output, which the program that started it to show a card reads how it
 /// went from, for that alone: the output itself turns to /dev/null, so nothing this process
 /// prints, or opens and leaves its output to, holds that program's pipe or writes into it.
-fn take_output() {
+pub fn take_output() {
     use std::os::fd::{AsFd, AsRawFd};
     let stdout = std::io::stdout();
     let lock = stdout.lock();
@@ -115,6 +115,11 @@ fn take_output() {
     }
     drop(lock);
     OUT.with(|o| *o.borrow_mut() = Some(std::fs::File::from(out)));
+}
+
+/// What [`take_output`] kept, to write to.
+pub fn output() -> Option<std::fs::File> {
+    OUT.with(|o| o.borrow_mut().take())
 }
 
 fn handed() -> Option<std::rc::Rc<Handed>> {

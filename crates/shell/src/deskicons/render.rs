@@ -123,7 +123,7 @@ pub(super) fn draw_desktop(d: &Rc<RefCell<Desktop>>, s: &gtk::Snapshot) {
         .unwrap_or_else(glib::monotonic_time);
     // Paintables can run their own snapshot code. Clone the visible frame first,
     // so even drawing never calls GTK with the desktop model borrowed.
-    let (app, items, rubber, page, pages, grid, geometry) = {
+    let (app, items, bars, rubber, page, pages, grid, geometry) = {
         let Ok(state) = d.try_borrow() else { return };
         let Some(app) = state.app.upgrade() else {
             return;
@@ -141,9 +141,20 @@ pub(super) fn draw_desktop(d: &Rc<RefCell<Desktop>>, s: &gtk::Snapshot) {
                 appear: i.appear.value(now),
             })
             .collect();
+        let bars: Vec<_> = state
+            .items
+            .iter()
+            .filter(|i| state.visible(i))
+            .filter_map(|i| {
+                let (shown, level) = crate::archives::bar(&i.data.path, now)?;
+                let r = i.rect(now);
+                Some((r.x.round(), r.y.round(), shown, level))
+            })
+            .collect();
         (
             app,
             items,
+            bars,
             state.rubber.as_ref().map(|r| Rect::between(r.start, r.end)),
             state.page,
             state.positions.values().map(|p| p.page).max().unwrap_or(0) + 1,
@@ -168,6 +179,10 @@ pub(super) fn draw_desktop(d: &Rc<RefCell<Desktop>>, s: &gtk::Snapshot) {
         draw_item(s, &app, item);
     }
     draw_labels(s, &app, &pal, &items);
+    for (x, y, shown, level) in bars {
+        let (w, h) = (f64::from(ICON), (f64::from(ICON) * 0.12).round());
+        draw::load_bar(s, (x + f64::from(CELL_W - ICON) / 2.0, y + w - 1.5 * h, w, h), shown, Some(level), now);
+    }
     let incoming = { d.borrow().incoming.clone() };
     if let Some(IncomingDrag {
         preview,

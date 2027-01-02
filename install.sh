@@ -96,7 +96,7 @@ stage() { if [ -n "$gui" ]; then printf 'stage\t%s\n' "$1"; else echo "$2"; fi; 
 stage tools "1/4  Tools"
 tools=(git make gcc cargo gtk4-devel gtk4-layer-shell-devel wayland-devel pam-devel \
     wtype slurp playerctl upower polkit gvfs xdg-desktop-portal-gtk tar bzip2 \
-    bubblewrap poppler-utils f3d f3d-python3 python3-ezdxf python3-cairo python3-pillow \
+    bubblewrap 7zip zip unzip poppler-utils f3d f3d-python3 python3-ezdxf python3-cairo python3-pillow \
     python3-gobject python3-numpy libxkbcommon-devel hunspell-en-US hunspell-en-GB hunspell-el)
 if [ "${1:-}" != --update ]; then
     sudo dnf -y install "${tools[@]}"

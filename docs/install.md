@@ -63,8 +63,8 @@ ending it: log in on a console and set `lock_at_login = false` in
 | Screenshots that stay on the clipboard | `wl-clipboard` | `wl-clipboard` | `wl-clipboard` |
 | Screen recording | `gpu-screen-recorder` | `gpu-screen-recorder` (in the Hyprland COPR) | `gpu-screen-recorder` |
 | X11 apps on niri | `xwayland-satellite` | `xwayland-satellite` | `xwayland-satellite` |
-| Creating and extracting ZIP files | `zip unzip` | `zip unzip` | `zip unzip` |
-| 7-Zip extraction in Files | `7zip bubblewrap` | `7zip bubblewrap` | `7zip bubblewrap` |
+| Extracting and making archives in Files | `7zip bubblewrap` | `7zip bubblewrap` | `7zip bubblewrap` |
+| ZIP files without 7-Zip | `zip unzip` | `zip unzip` | `zip unzip` |
 | 3D and CAD files in Quick Look | not checked | `f3d f3d-python3 bubblewrap` | not checked |
 | DXF drawings in Quick Look | not checked | `python3-ezdxf python3-cairo python3-pillow bubblewrap` | not checked |
 | KiCad boards and schematics in Quick Look | not checked | `kicad f3d-python3 python3-numpy python3-gobject python3-cairo bubblewrap` | not checked |

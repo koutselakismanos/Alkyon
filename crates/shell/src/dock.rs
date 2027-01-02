@@ -2284,25 +2284,9 @@ impl State {
 
     /// How far the downloads are, along the foot of the icon.
     fn draw_bar(&self, s: &gtk::Snapshot, x: f64, y: f64, w: f64, now: i64) {
-        let shown = self.bar.value(now);
-        if shown < 0.01 {
-            return;
-        }
-        let ink = |v: f64| kit::palette::Rgb::new(v, v, v);
         let (bw, bh) = ((w * 0.66).round(), (w * 0.15).round().max(5.0));
         let (bx, by) = ((x + (w - bw) / 2.0).round(), (y + w * 0.7).round());
-        s.push_opacity(shown);
-        draw::fill(s, &draw::round(bx, by, bw, bh, bh / 2.0), ink(0.0).alpha(0.6));
-        let (bx, by, bw, bh) = (bx + 1.5, by + 1.5, bw - 3.0, bh - 3.0);
-        let (from, len) = if self.rolling() {
-            // There and back again, slowing at the ends.
-            let t = if motion::reduced() { 0.5 } else { 0.5 - 0.5 * (now as f64 / 1_600_000.0 * std::f64::consts::TAU).cos() };
-            (t * bw * 0.62, bw * 0.38)
-        } else {
-            (0.0, bh + (bw - bh) * self.level.value(now).clamp(0.0, 1.0))
-        };
-        draw::fill(s, &draw::round(bx + from, by, len, bh, bh / 2.0), ink(1.0).alpha(1.0));
-        s.pop();
+        draw::load_bar(s, (bx, by, bw, bh), self.bar.value(now), (!self.rolling()).then(|| self.level.value(now)), now);
     }
 
     fn draw_tip(&self, s: &gtk::Snapshot, text: &str, center: f64, far: f64, pal: &kit::palette::Palette, tip: f64) {

@@ -1,4 +1,5 @@
 use crate::pane::{Pane, file_of, target_of};
+use kit::archive::Fail;
 use gtk::{gdk, gio, glib, pango, prelude::*};
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -33,31 +34,13 @@ struct Shared {
     answer: Option<(Answer, bool)>,
     undo: Option<Undo>,
     refused: Vec<gio::File>,
-    wrong: bool,
-}
-
-/// A password on its way to a tool, wiped when it has been used.
-pub struct Secret(Vec<u8>);
-
-impl Secret {
-    pub fn new(text: &str) -> Self {
-        // In one allocation, so no copy is left where it grew.
-        let mut line = Vec::with_capacity(text.len() + 1);
-        line.extend_from_slice(text.as_bytes());
-        line.push(b'\n');
-        Self(line)
-    }
-}
-
-impl Drop for Secret {
-    fn drop(&mut self) {
-        kit::secret::wipe(&mut self.0);
-    }
+    /// An archive needs a password; true when the one given wasn't it.
+    locked: Option<bool>,
 }
 
 /// Starts `cmd` away from the terminal Files itself may belong to. A tool that asks something
 /// there, as unzip does for a password, would wait for an answer nobody sees it needs.
-pub fn detach(cmd: &mut std::process::Command) {
+fn detach(cmd: &mut std::process::Command) {
     use std::os::unix::process::CommandExt;
     // SAFETY: the child only calls setsid, which is async-signal-safe and touches no memory.
     unsafe {
@@ -72,6 +55,7 @@ pub use kit::convert::{claim, split_ext, unique};
 use kit::convert::exists;
 
 type State = Arc<(Mutex<Shared>, Condvar)>;
+pub type Job = Box<dyn FnOnce(&gio::Cancellable, &dyn Fn(f64)) -> Result<PathBuf, Fail> + Send>;
 
 pub enum Plan {
     Copy(Vec<gio::File>, gio::File),
@@ -80,10 +64,8 @@ pub enum Plan {
     Trash(Vec<gio::File>),
     Delete(Vec<gio::File>),
     Run(Vec<String>, PathBuf, Option<PathBuf>),
-    Extract { argv: Vec<String>, dir: PathBuf, stage: PathBuf, name: String },
-    /// A tool that makes `made` in the folder `stage` of its own, which then takes the place of
-    /// `out`, a name from [`claim`].
-    Staged { argv: Vec<String>, cwd: PathBuf, stage: PathBuf, made: PathBuf, out: PathBuf },
+    /// Extracting or making an archive, told how far it is; see `archives`.
+    Archive(Job),
     Native(Box<dyn FnOnce() -> Result<(), String> + Send>),
     /// A file, and the extension of what [`kit::convert`] makes of it.
     Convert(PathBuf, String),
@@ -257,11 +239,12 @@ pub fn run(label: &str, plan: Plan) {
 }
 
 /// Runs `plan` as a job, and `after` once this job is over (done, failed or cancelled), whatever
-/// other jobs are still going. A tool is given `password`, and `after` told whether it was wrong.
-fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box<dyn FnOnce(bool)>>) {
+/// other jobs are still going; it's told when an archive needs a password. The icon of `on`
+/// shows how far it is.
+fn run_with(label: &str, plan: Plan, on: Option<PathBuf>, after: Option<Box<dyn FnOnce(Option<bool>)>>) {
     let mut after = after;
     // What these make is the thing to look at next.
-    let select = matches!(plan, Plan::Extract { .. } | Plan::Convert(..));
+    let select = matches!(plan, Plan::Archive(..) | Plan::Convert(..));
     // A move or a trashing you asked for offers to undo it; undoing one doesn't.
     let moving = match &plan {
         Plan::Move(files, _) => Some((files.clone(), false)),
@@ -276,11 +259,15 @@ fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box
     let state: State = Arc::new((Mutex::new(Shared::default()), Condvar::new()));
     let cancel = gio::Cancellable::new();
     let row = crate::jobs_row(label, &cancel);
+    if let Some(on) = &on {
+        row.2.set_text(&on.file_name().unwrap_or_default().to_string_lossy());
+        crate::archives::show(on, 0.0);
+    }
     let (what, began, stopped) = (label.to_string(), std::time::Instant::now(), cancel.clone());
     let st = state.clone();
     let c = cancel.clone();
     std::thread::spawn(move || {
-        work_with(plan, password, &st, &c, flights);
+        work(plan, &st, &c, flights);
         let (m, _) = &*st;
         if let Ok(mut s) = m.lock() {
             s.finished = true;
@@ -290,7 +277,11 @@ fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box
         let (m, cv) = &*state;
         let Ok(mut s) = m.lock() else { return glib::ControlFlow::Break };
         if s.total > 0 {
-            row.1.set_fraction((s.done as f64 / s.total as f64).clamp(0.0, 1.0));
+            let part = (s.done as f64 / s.total as f64).clamp(0.0, 1.0);
+            row.1.set_fraction(part);
+            if let Some(on) = &on {
+                crate::archives::show(on, part);
+            }
         } else if !s.finished {
             row.1.pulse();
         }
@@ -318,9 +309,12 @@ fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box
         let errors = std::mem::take(&mut s.errors);
         let undo = s.undo.take();
         let refused = std::mem::take(&mut s.refused);
-        let wrong = s.wrong;
+        let locked = s.locked;
         drop(s);
         crate::jobs_done(&row.0);
+        if let Some(on) = &on {
+            crate::archives::hide(on);
+        }
         if began.elapsed() >= kit::done::LONG && !stopped.is_cancelled() && !crate::looking() {
             let summary = if errors.is_empty() { "Finished" } else { "Finished with problems" };
             kit::done::notify("Files", "dev.alkyon.Files", summary, &what);
@@ -353,7 +347,7 @@ fn run_with(label: &str, plan: Plan, password: Option<Secret>, after: Option<Box
         }
         crate::refresh_all();
         if let Some(after) = after.take() {
-            after(wrong);
+            after(locked);
         }
         glib::ControlFlow::Break
     });
@@ -661,12 +655,7 @@ fn inside(child: &gio::File, parent: &gio::File) -> bool {
     child.equal(parent) || child.has_prefix(parent)
 }
 
-#[cfg(test)]
 fn work(plan: Plan, st: &State, cancel: &gio::Cancellable, flights: Vec<crate::pane::TrashFlight>) {
-    work_with(plan, None, st, cancel, flights);
-}
-
-fn work_with(plan: Plan, password: Option<Secret>, st: &State, cancel: &gio::Cancellable, flights: Vec<crate::pane::TrashFlight>) {
     let mut ctx = Ctx { st, cancel, policy: None, made: Vec::new(), moved: Vec::new(), base: 0 };
     let mut errors = Vec::new();
     match plan {
@@ -785,7 +774,7 @@ fn work_with(plan: Plan, password: Option<Secret>, st: &State, cancel: &gio::Can
             }
         }
         Plan::Run(argv, cwd, made) => {
-            if tool(&argv, &cwd, made.as_deref(), password, st, cancel, &mut errors)
+            if tool(&argv, &cwd, made.as_deref(), st, cancel, &mut errors)
                 && let Some(path) = made
             {
                 if std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() == 0) {
@@ -797,27 +786,13 @@ fn work_with(plan: Plan, password: Option<Secret>, st: &State, cancel: &gio::Can
                 }
             }
         }
-        Plan::Staged { argv, cwd, stage, made, out } => {
-            let placed = tool(&argv, &cwd, Some(&stage), password, st, cancel, &mut errors).then(|| std::fs::rename(&made, &out));
-            if let Some(Ok(())) = placed {
-                note(st, |s| s.undo = Some(Undo::Created(vec![gio::File::for_path(out)])));
-            } else {
-                if placed.is_some() {
-                    errors.push(format!("{} couldn't make “{}”", program(&argv), out.file_name().unwrap_or_default().to_string_lossy()));
-                }
-                let _ = std::fs::remove_file(&out);
-            }
-            let _ = std::fs::remove_dir_all(&stage);
-        }
-        Plan::Extract { argv, dir, stage, name } => {
-            if tool(&argv, &dir, Some(&stage), password, st, cancel, &mut errors) {
-                match crate::unpack::finish(&dir, &stage, &name) {
-                    Ok(path) => note(st, |s| s.undo = Some(Undo::Created(vec![gio::File::for_path(path)]))),
-                    Err(e) => errors.push(format!("Extracted to {}: {e}", stage.display())),
-                }
-            } else {
-                // A spawn failure leaves the empty directory we made before launching.
-                let _ = std::fs::remove_dir(stage);
+        Plan::Archive(job) => {
+            note(st, |s| s.total = 1000);
+            match job(cancel, &|part| note(st, |s| s.done = (part * 1000.0) as u64)) {
+                Ok(path) => note(st, |s| s.undo = Some(Undo::Created(vec![gio::File::for_path(path)]))),
+                Err(Fail::Said(said)) => errors.push(said),
+                Err(Fail::Locked { wrong }) => note(st, |s| s.locked = Some(wrong)),
+                Err(Fail::Stopped) => {}
             }
         }
     }
@@ -879,13 +854,13 @@ pub fn empty_trash() {
     });
 }
 
-/// Runs a tool to its end, giving it `password` if it has one to read.
-fn tool(argv: &[String], cwd: &std::path::Path, made: Option<&std::path::Path>, password: Option<Secret>, st: &State, cancel: &gio::Cancellable, errors: &mut Vec<String>) -> bool {
+/// Runs a tool to its end.
+fn tool(argv: &[String], cwd: &std::path::Path, made: Option<&std::path::Path>, st: &State, cancel: &gio::Cancellable, errors: &mut Vec<String>) -> bool {
     use std::process::Stdio;
     let name = program(argv);
     note(st, |s| s.now = name.clone());
     let mut cmd = std::process::Command::new(&argv[0]);
-    cmd.args(&argv[1..]).current_dir(cwd).stdin(if password.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::null()).stderr(Stdio::piped());
+    cmd.args(&argv[1..]).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     detach(&mut cmd);
     let unmake = || {
         if let Some(m) = made {
@@ -902,11 +877,6 @@ fn tool(argv: &[String], cwd: &std::path::Path, made: Option<&std::path::Path>, 
     };
     // Read while it runs: a full pipe would stop the tool for good.
     let complaint = child.stderr.take().map(|e| std::thread::spawn(move || complaint(e)));
-    let locked = password.is_some();
-    if let (Some(password), Some(mut stdin)) = (password, child.stdin.take()) {
-        use std::io::Write;
-        let _ = stdin.write_all(&password.0);
-    }
     loop {
         if cancel.is_cancelled() {
             let _ = child.kill();
@@ -916,12 +886,7 @@ fn tool(argv: &[String], cwd: &std::path::Path, made: Option<&std::path::Path>, 
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return true,
             Ok(Some(_)) => {
-                let (last, wrong) = complaint.and_then(|c| c.join().ok()).unwrap_or_default();
-                if locked && wrong {
-                    note(st, |s| s.wrong = true);
-                } else {
-                    errors.push(last.map_or_else(|| format!("{name} failed"), plainly));
-                }
+                errors.push(complaint.and_then(|c| c.join().ok()).flatten().unwrap_or_else(|| format!("{name} failed")));
                 // What a tool that gave up had begun writing (often nothing yet: an empty
                 // file) goes, as on a cancel. It is always a new name this job claimed, never
                 // something that was there.
@@ -937,23 +902,14 @@ fn tool(argv: &[String], cwd: &std::path::Path, made: Option<&std::path::Path>, 
 }
 
 fn program(argv: &[String]) -> String {
-    let real = if argv.first().is_some_and(|a| a == "bwrap") { argv.iter().skip_while(|w| *w != "--").nth(1) } else { argv.first() };
-    real.map(|p| std::path::Path::new(p).file_name().map_or_else(|| p.clone(), |n| n.to_string_lossy().into_owned())).unwrap_or_default()
+    argv.first().map(|p| std::path::Path::new(p).file_name().map_or_else(|| p.clone(), |n| n.to_string_lossy().into_owned())).unwrap_or_default()
 }
 
-/// What a tool said last, and whether it ever said its password was wrong.
-fn complaint(stream: impl std::io::Read) -> (Option<String>, bool) {
+/// What a tool said last.
+fn complaint(stream: impl std::io::Read) -> Option<String> {
     use std::io::BufRead;
     let lines = std::io::BufReader::new(stream).split(b'\n').map_while(Result::ok);
-    lines.map(|l| String::from_utf8_lossy(&l).trim().to_string()).filter(|l| !l.is_empty()).fold((None, false), |(_, wrong), l| {
-        let wrong = wrong || l.contains("Wrong password");
-        (Some(l), wrong)
-    })
-}
-
-/// A tool's words, where they say little to someone who didn't start it.
-fn plainly(said: String) -> String {
-    if said.contains("unable to get password") || said.contains("need PK compat") { "This archive needs 7-Zip to open (install 7zip)".into() } else { said }
+    lines.map(|l| String::from_utf8_lossy(&l).trim().to_string()).filter(|l| !l.is_empty()).last()
 }
 
 pub fn undo() {
@@ -1340,78 +1296,8 @@ fn has(bin: &str) -> bool {
     glib::find_program_in_path(bin).is_some()
 }
 
-/// The archive formats a tool is installed for: (extension, tool).
-pub fn archive_formats() -> Vec<(&'static str, &'static str)> {
-    let mut formats = Vec::new();
-    if has("zip") {
-        formats.push((".zip", "zip"));
-    }
-    if has("tar") {
-        formats.extend([(".tar.gz", "tar"), (".tar.xz", "tar"), (".tar.zst", "tar")]);
-    }
-    if has("7z") {
-        formats.push((".7z", "7z"));
-    }
-    formats
-}
-
-/// Compresses `files` into one archive of format `ext` (the first available if empty), or each
-/// into its own. A single new archive is then renamed in place, like Finder's Compress.
-pub fn compress(files: Vec<gio::File>, ext: &str, each: bool) {
-    let Some(dir) = files.first().and_then(|f| f.parent()) else { return };
-    let (Some(cwd), true) = (dir.path(), files.iter().all(|f| f.parent().is_some_and(|p| p.equal(&dir)) && f.is_native())) else {
-        crate::toast("Compressing works on local files in one folder");
-        return;
-    };
-    let formats = archive_formats();
-    let Some(&(ext, tool)) = formats.iter().find(|f| f.0 == ext).or(formats.first()) else {
-        crate::toast("No archive tool found (zip, tar or 7z)");
-        return;
-    };
-    let names: Vec<String> = files.iter().map(name).collect();
-    let groups: Vec<(String, Vec<String>)> = if each && names.len() > 1 {
-        names.iter().map(|n| (split_ext(n).0, vec![n.clone()])).collect()
-    } else {
-        let stem = if names.len() == 1 { split_ext(&names[0]).0 } else { "Archive".to_string() };
-        vec![(stem, names.clone())]
-    };
-    let single = groups.len() == 1;
-    for (stem, members) in groups {
-        // zip and 7z take an empty file for a broken archive: they write beside it.
-        let Some(stage) = glib::mkdtemp_full(cwd.join(".alkyon-compress-XXXXXX"), 0o777) else {
-            return crate::toast("Couldn't compress in this folder");
-        };
-        let outp = match claim(&cwd, &format!("{stem}{ext}")) {
-            Ok(path) => path,
-            Err(e) => {
-                let _ = std::fs::remove_dir(stage);
-                return crate::toast(&format!("Couldn't compress: {e}"));
-            }
-        };
-        let (out, made) = (gio::File::for_path(&outp), stage.join(format!("archive{ext}")));
-        let to = made.to_string_lossy().into_owned();
-        let mut argv: Vec<String> = match tool {
-            "zip" => vec!["zip".into(), "-r".into(), "-q".into(), "-y".into(), to, "--".into()],
-            "7z" => vec!["7z".into(), "a".into(), "-bd".into(), "-y".into(), to, "--".into()],
-            _ => vec!["tar".into(), "-c".into(), "-a".into(), "-f".into(), to, "--".into()],
-        };
-        argv.extend(members);
-        let plan = Plan::Staged { argv, cwd: cwd.clone(), stage, made, out: outp };
-        if single {
-            run_then("Compressing", plan, move || {
-                if out.query_exists(None::<&gio::Cancellable>) {
-                    crate::rename_later(&out);
-                }
-            });
-        } else {
-            run("Compressing", plan);
-        }
-    }
-}
-
 pub fn archive(info: &gio::FileInfo) -> bool {
-    let n = info.name().to_string_lossy().to_lowercase();
-    [".zip", ".tar", ".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.zst", ".tar.bz2", ".tbz2", ".7z", ".rar", ".gz", ".xz", ".zst", ".bz2", ".iso", ".jar", ".apk", ".deb", ".rpm", ".cab"].iter().any(|e| n.ends_with(e))
+    kit::archive::archive(&info.name().to_string_lossy())
 }
 
 /// An app the Store can install straight from the file: a Flatpak bundle or link, an AppImage,
@@ -1445,9 +1331,9 @@ pub fn run_then(label: &str, plan: Plan, after: impl FnOnce() + 'static) {
     run_with(label, plan, None, Some(Box::new(move |_| after())));
 }
 
-/// Runs `plan`, a tool that reads `password`, as a job. `after` is told whether it was wrong.
-pub fn run_unlocking(label: &str, plan: Plan, password: Secret, after: impl FnOnce(bool) + 'static) {
-    run_with(label, plan, Some(password), Some(Box::new(after)));
+/// Runs `plan` as a job shown on the icon of `on`, then `after`, told when it needs a password.
+pub fn run_on(label: &str, on: PathBuf, plan: Plan, after: impl FnOnce(Option<bool>) + 'static) {
+    run_with(label, plan, Some(on), Some(Box::new(after)));
 }
 
 pub fn terminal(dir: &gio::File) {
@@ -1775,27 +1661,10 @@ pub fn is_trash(f: &gio::File) -> bool {
 }
 
 
-/// Runs `plan` with `password` here and now: whether it was wrong, and how many errors came.
-#[cfg(test)]
-pub fn unlocked(plan: Plan, password: Secret) -> (bool, usize) {
-    let st: State = Arc::new((Mutex::new(Shared::default()), Condvar::new()));
-    work_with(plan, Some(password), &st, &gio::Cancellable::new(), Vec::new());
-    let s = st.0.lock().unwrap();
-    (s.wrong, s.errors.len())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
-
-    #[test]
-    fn a_sandboxed_tool_goes_by_its_own_name() {
-        let argv = |w: &[&str]| w.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(program(&argv(&["7z", "x", "--", "a.7z"])), "7z");
-        assert_eq!(program(&argv(&["bwrap", "--ro-bind", "/usr", "/usr", "--", "/usr/bin/tar", "-x", "--", "a"])), "tar");
-        assert_eq!(program(&[]), "");
-    }
 
     #[test]
     fn copy_and_move_preserve_non_utf8_names() {
@@ -1878,24 +1747,16 @@ mod tests {
         stopped.cancel();
         let going = gio::Cancellable::new();
         for (argv, cancel) in [(sh("exit 1"), &going), (sh("sleep 5"), &stopped), (sh("true"), &going), (vec!["alkyon-no-such-tool".to_string()], &going)] {
-            for staged in [false, true] {
-                let t = Scratch::new("claim-fail");
-                let first = claim(&t.0, "photo.png").unwrap();
-                fs::write(&first, "done").unwrap();
-                let out = claim(&t.0, "photo.png").unwrap();
-                let plan = if staged {
-                    fs::create_dir(t.0.join("stage")).unwrap();
-                    Plan::Staged { argv: argv.clone(), cwd: t.0.clone(), stage: t.0.join("stage"), made: t.0.join("stage/made"), out }
-                } else {
-                    Plan::Run(argv.clone(), t.0.clone(), Some(out))
-                };
-                let st = state();
-                work(plan, &st, cancel, Vec::new());
-                assert_eq!(t.names(""), ["photo.png"], "{argv:?} {staged}");
-                assert_eq!(fs::read_to_string(first).unwrap(), "done");
-                let s = st.0.lock().unwrap();
-                assert!(s.undo.is_none() && s.errors.len() == usize::from(!cancel.is_cancelled()), "{argv:?} {staged} {:?}", s.errors);
-            }
+            let t = Scratch::new("claim-fail");
+            let first = claim(&t.0, "photo.png").unwrap();
+            fs::write(&first, "done").unwrap();
+            let out = claim(&t.0, "photo.png").unwrap();
+            let st = state();
+            work(Plan::Run(argv.clone(), t.0.clone(), Some(out)), &st, cancel, Vec::new());
+            assert_eq!(t.names(""), ["photo.png"], "{argv:?}");
+            assert_eq!(fs::read_to_string(first).unwrap(), "done");
+            let s = st.0.lock().unwrap();
+            assert!(s.undo.is_none() && s.errors.len() == usize::from(!cancel.is_cancelled()), "{argv:?} {:?}", s.errors);
         }
     }
 
@@ -1921,52 +1782,22 @@ mod tests {
     }
 
     #[test]
-    fn what_a_tool_made_aside_takes_the_claimed_name_and_can_be_undone() {
-        let t = Scratch::new("staged");
-        fs::create_dir(t.0.join("stage")).unwrap();
-        let out = claim(&t.0, "a.zip").unwrap();
-        let argv = ["sh", "-c", "printf x > stage/made"].map(String::from).to_vec();
-        let st = state();
-        work(Plan::Staged { argv, cwd: t.0.clone(), stage: t.0.join("stage"), made: t.0.join("stage/made"), out: out.clone() }, &st, &gio::Cancellable::new(), Vec::new());
-        assert_eq!((t.names(""), fs::read_to_string(&out).unwrap()), (vec!["a.zip".to_string()], "x".to_string()));
-        assert!(matches!(&st.0.lock().unwrap().undo, Some(Undo::Created(files)) if files[0].equal(&file(&out))));
-    }
-
-    #[test]
-    fn extraction_records_the_published_item_for_undo() {
-        for (entry, expected) in [("foo/doc", "foo"), ("docs/doc", "docs"), ("doc", "doc")] {
-            let t = Scratch::new("extract");
-            t.write(&format!("stage/{entry}"), "data");
-            let plan = Plan::Extract {
-                argv: vec!["true".into()], dir: t.0.clone(), stage: t.0.join("stage"), name: "foo".into(),
-            };
+    fn an_archive_job_can_be_undone_says_why_it_failed_and_asks_for_a_password() {
+        let end = |result: Result<PathBuf, Fail>| {
             let st = state();
-            work(plan, &st, &gio::Cancellable::new(), Vec::new());
+            work(Plan::Archive(Box::new(move |_, progress| {
+                progress(0.5);
+                result
+            })), &st, &gio::Cancellable::new(), Vec::new());
             let s = st.0.lock().unwrap();
-            assert!(s.errors.is_empty(), "{:?}", s.errors);
-            assert_eq!(t.names(""), [expected]);
-            assert_eq!(fs::read_to_string(t.0.join(entry)).unwrap(), "data");
-            assert!(matches!(&s.undo, Some(Undo::Created(files)) if files.len() == 1 && files[0].equal(&file(&t.0.join(expected)))));
-        }
-    }
-
-    #[test]
-    fn extraction_keeps_the_wrapper_for_multiple_entries_or_an_occupied_name() {
-        let t = Scratch::new("extract-conflict");
-        std::os::unix::fs::symlink("missing", t.0.join("doc")).unwrap();
-        t.write("stage/doc", "data");
-        let finish = || crate::unpack::finish(&t.0, &t.0.join("stage"), "foo").unwrap();
-        assert_eq!(finish(), t.0.join("foo"));
-        assert!(t.0.join("doc").is_symlink());
-        assert_eq!(fs::read_to_string(t.0.join("foo/doc")).unwrap(), "data");
-        t.write("stage/a", "a");
-        t.write("stage/b", "b");
-        assert_eq!(finish(), t.0.join("foo (2)"));
-        assert_eq!(t.names("foo (2)"), ["a", "b"]);
-        t.write("stage/foo/doc", "new");
-        assert_eq!(finish(), t.0.join("foo (3)"));
-        assert_eq!(fs::read_to_string(t.0.join("foo (3)/doc")).unwrap(), "new");
-        assert_eq!(fs::read_to_string(t.0.join("foo/doc")).unwrap(), "data");
+            assert_eq!((s.done, s.total), (500, 1000));
+            let made = matches!(&s.undo, Some(Undo::Created(files)) if files[0].equal(&file(std::path::Path::new("/d/a"))));
+            (made, s.errors.clone(), s.locked)
+        };
+        assert_eq!(end(Ok("/d/a".into())), (true, vec![], None));
+        assert_eq!(end(Err(Fail::Said("Damaged".into()))), (false, vec!["Damaged".to_string()], None));
+        assert_eq!(end(Err(Fail::Locked { wrong: true })), (false, vec![], Some(true)));
+        assert_eq!(end(Err(Fail::Stopped)), (false, vec![], None));
     }
 
     #[test]
