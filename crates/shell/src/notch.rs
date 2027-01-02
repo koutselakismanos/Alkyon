@@ -494,14 +494,17 @@ impl Notch {
         motion.connect_enter(move |_, x, y| {
             if let Some(v) = weak.upgrade() {
                 let y = lifted(&v, y);
-                Notch(v).point(Some((x, y)));
+                // It may be the notch that came to the pointer, as it opens.
+                let still = v.borrow().w.settled(App::now());
+                let notch = Notch(v);
+                if still { notch.travel(x, y) } else { notch.point(Some((x, y))) }
             }
         });
         let weak = Rc::downgrade(&self.0);
         motion.connect_motion(move |_, x, y| {
             if let Some(v) = weak.upgrade() {
                 let y = lifted(&v, y);
-                Notch(v).point(Some((x, y)));
+                Notch(v).travel(x, y);
             }
         });
         let weak = Rc::downgrade(&self.0);
