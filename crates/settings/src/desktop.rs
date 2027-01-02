@@ -1362,7 +1362,7 @@ fn notch(body: &gtk::Box, t: &toml::Table) {
     notch.append(&row);
     media_players(&notch, t);
     toggle(&notch, "mic_off", "Block idle microphone", "Silences voice apps like Discord outside calls", "mic_guard", prefs::get_bool(&t, "mic_guard", true));
-    toggle(&notch, "touch_app", "Open on hover", "", "hover", prefs::get_bool(&t, "hover", true));
+    toggle(&notch, "touch_app", "Open on hover", "The notch, and its tabs once it's open", "hover", prefs::get_bool(&t, "hover", true));
     toggle(&notch, "fit_screen", "Volume and brightness over fullscreen apps", "", "fullscreen_peeks", prefs::get_bool(t, "fullscreen_peeks", true));
     toggle(&notch, "battery_full", "Battery percentage in the bar", "", "battery_percent", prefs::get_bool(t, "battery_percent", false));
     // One choice for every panel that opens from the notch, the corners and the date.

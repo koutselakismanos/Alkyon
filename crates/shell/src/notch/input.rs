@@ -3,6 +3,9 @@
 use super::*;
 use super::edit::Tool;
 
+/// How long the pointer rests on a tab before it opens.
+const TAB_DWELL_MS: u64 = 120;
+
 impl Notch {
     pub(super) fn hover(&self, inside: bool) {
         let (open, peek, hover) = {
@@ -75,6 +78,36 @@ impl Notch {
             canvas.set_cursor_from_name(pointer.then_some("pointer"));
             self.kick();
         }
+    }
+
+    /// The pointer moved. Resting on a tab opens it; one it only passes over stays closed.
+    pub(super) fn travel(&self, x: f64, y: f64) {
+        let was = self.0.borrow().hot;
+        self.point(Some((x, y)));
+        let (hot, generation) = {
+            let mut v = self.0.borrow_mut();
+            // A tab that came up under a pointer at rest doesn't count, only going to one.
+            if v.hot == was || !matches!(v.hot, Some(Hot::Tab(_))) || !v.app.prefs.borrow().hover {
+                return;
+            }
+            v.dwell += 1;
+            (v.hot, v.dwell)
+        };
+        let weak = Rc::downgrade(&self.0);
+        glib::timeout_add_local_once(Duration::from_millis(TAB_DWELL_MS), move || {
+            let Some(v) = weak.upgrade() else { return };
+            let tab = {
+                let v = v.borrow();
+                let held = v.sliding || v.scrub.is_some() || v.dropping || v.edit.on;
+                match hot {
+                    Some(Hot::Tab(i)) if v.dwell == generation && v.hot == hot && v.open && !held => v.tabs().get(i).map(|t| t.0),
+                    _ => None,
+                }
+            };
+            if let Some(tab) = tab {
+                Notch(v).switch_tab(tab);
+            }
+        });
     }
 
     pub(super) fn press(&self, x: f64, y: f64) {
